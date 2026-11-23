@@ -380,6 +380,24 @@ describe("the delegated gate — the same decision, reached by the other route",
       expect(approve.asked).toBe(1);
     });
 
+    it("awaits the narrowing's `prepare` before asking it, and judges on when `prepare` fails", async () => {
+      const known = new Map<number, string>();
+      const scopeOf: ScopeNarrowing = Object.assign((_tool: { name: string }, input: FunctionInputs) => (known.get(Number(input["pid"])) === "node" ? undefined : "deny"), {
+        prepare: async (_tool: { name: string }, input: FunctionInputs) => {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          if (input["pid"] === 7) throw new Error("the machine would not say");
+          known.set(Number(input["pid"]), "node");
+        },
+      });
+      const { gate } = gateFor({ tools: { stop: { readOnly: false } }, authored: { tools: { stop: "allow" } }, scopeOf });
+      expect(await gate.check({ name: "stop" }, { pid: 4 })).toEqual({ allow: true });
+      expect((await gate.check({ name: "stop" }, { pid: 7 })).allow).toBe(false);
+      // The wrapped route readies it too.
+      const raw: Tool = { description: "t", inputSchema: {}, readOnly: false, run: async () => ({ ran: true }) };
+      const wrapped = withPermission(raw, { toolName: "stop", ledger: new PermissionLedger({}), sessionId: "s", approve: scriptedApprover({ decision: "deny", scope: "once" }), authoredMode: "allow", scopeOf });
+      expect(await wrapped.run({ pid: 9 }, {} as ExecServices)).toEqual({ ran: true });
+    });
+
     it("beforeEachCall sees each input first, and keeps a wrapped tool wrapped", async () => {
       const seen: unknown[] = [];
       const raw: Tool = { description: "t", inputSchema: {}, readOnly: true, run: async (input) => ({ got: input as never }) };

@@ -443,6 +443,17 @@ export type ScopeNarrowing = ((
    * it. Absent ⇒ it may, and the tool is not pre-approved.
    */
   narrows?: (tool: { name: string; readOnly?: boolean }, authored?: { scopes?: ScopeDecl[] } | undefined) => boolean;
+  /**
+   * Readies what the narrowing will read about THIS call, before it is asked — awaited by
+   * {@link decideToolCall}, which is asynchronous where the narrowing is not.
+   *
+   * For a fact only the machine knows and only slowly: which program a process is, by its pid, is a
+   * second of `tasklist` on Windows, and a narrowing that waited for it in line would stop every other
+   * conversation for that second. The host looks it up here, keeps it, and the narrowing reads what was
+   * kept. What it readies is the host's; a `prepare` that fails is ignored, and the narrowing judges
+   * with what it has. Absent ⇒ nothing to ready.
+   */
+  prepare?: (tool: { name: string; readOnly?: boolean }, input: FunctionInputs, authored?: { scopes?: ScopeDecl[] } | undefined) => Promise<void> | void;
 };
 
 /** How restrictive each mode is — `deny` ▸ `ask` ▸ `smart` ▸ `allow`. */
@@ -550,6 +561,14 @@ export async function decideToolCall(
 
   // The caller's own narrowing — a path scope, a URL allow-list, whatever it models. Composed as a
   // narrowing rather than an override: it may refuse what the profile allowed, never the reverse.
+  // What it reads that only the machine knows is readied first, here, where waiting stops nobody else.
+  if (opts.scopeOf?.prepare !== undefined) {
+    try {
+      await opts.scopeOf.prepare(tool, input, opts.authored);
+    } catch {
+      // The narrowing judges with what it has.
+    }
+  }
   const narrowed = opts.scopeOf?.(tool, input, opts.authored);
   let mode = ledger.resolve(tool.name, sessionId, authoredMode);
   if (table !== undefined) mode = strictestMode(mode, table);
