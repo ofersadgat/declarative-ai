@@ -265,6 +265,15 @@ function convertObjectBody(type: TS.Type, context: Context): JsonSchema {
     }
     const schema: Record<string, unknown> = { type: "object", properties };
     if (required.length > 0) schema.required = required;
+    // A MAP — a string index signature, which is what `Record<string, T>` and `{ [key: string]: T }`
+    // are — takes any other key, each with a value of its type. Read before the object is closed below,
+    // which made every map "an object with no members allowed", and so refused every map that had one.
+    const index = checker.getIndexInfosOfType(type).find((info) => (info.keyType.flags & context.ts.TypeFlags.String) !== 0);
+    if (index !== undefined) {
+      const inner = { ...context, where: `${context.where}[string]`, depth: context.depth + 1 };
+      schema.additionalProperties = stripAbsence(index.type, inner).schema;
+      return schema as JsonSchema;
+    }
     // Closed by default, which is what makes §6.2's object-width check mean anything: an open object
     // accepts extra members, and a producer that may emit them is not a subtype of one that may not.
     schema.additionalProperties = false;

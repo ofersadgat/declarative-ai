@@ -102,6 +102,21 @@ describe("the return type", () => {
     });
   });
 
+  // A map's keys are not known in advance, so it takes any key with a value of its type — closing it,
+  // as every other object is, refused every map that had a member (for JaiRA, 2026-11-24: a script's
+  // `settings` carries the composer's permission set, a map by tool).
+  it("leaves a map open to any key, each with a value of its type", async () => {
+    const { returns } = await signatureOf("export default function (): Record<string, number> { return {}; }");
+    expect(returns).toMatchObject({ type: "object", properties: {}, additionalProperties: { type: "number" } });
+  });
+
+  it("keeps an object's own members beside its index signature, and the map's values typed", async () => {
+    const source = "export default function (): { layers?: string[]; [tool: string]: 'allow' | 'deny' | string[] | undefined } { return {}; }";
+    const { returns } = await signatureOf(source);
+    expect(returns).toMatchObject({ type: "object", properties: { layers: { type: "array", items: { type: "string" } } } });
+    expect((returns as { additionalProperties: unknown }).additionalProperties).toMatchObject({ anyOf: expect.any(Array) });
+  });
+
   it("unwraps a Promise — a function may be async, and the caller sees what it resolves with", async () => {
     const { returns } = await signatureOf("export default async function () { return 42; }");
     expect(returns).toMatchObject({ type: "number" });

@@ -181,3 +181,20 @@ describe("a literal producer is checked as a VALUE, not as a schema", () => {
     expect(r.ok === false && r.reason).toMatch(/requires property 'b'/);
   });
 });
+
+// For JaiRA, 2026-11-24: a conversation taking a newer version of its own program is wired its
+// `settings`, a type that holds a union (a permission-set line is a mode or `{ mode, implementation }`).
+describe("a schema is a subtype of itself, whatever it holds", () => {
+  const line: Schema = { anyOf: [{ type: "string", enum: ["allow", "ask", "deny"] }, { type: "object", properties: { mode: { type: "string" } }, required: ["mode"], additionalProperties: false }] };
+  const settings: Schema = { type: "object", properties: { model: { type: "string" }, permissionSet: { type: "object", properties: {}, additionalProperties: line } }, additionalProperties: false };
+
+  it("accepts an identical schema with a union in it, at the top or nested", () => {
+    expect(isSubschema(line, structuredClone(line)).ok).toBe(true);
+    expect(isSubschema(settings, structuredClone(settings)).ok).toBe(true);
+  });
+
+  it("still refuses a union against a schema that differs", () => {
+    const wider: Schema = { anyOf: [...(line.anyOf as Schema[]), { type: "number" }] };
+    expect(isSubschema(line, wider)).toMatchObject({ ok: false, reason: expect.stringMatching(/not supported in v1/) });
+  });
+});

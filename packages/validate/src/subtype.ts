@@ -111,6 +111,12 @@ function check(subIn: Schema, supIn: Schema, resolve: ResolveRef | undefined, se
   // it — the opposite of this module's conservative contract.
   if (typeof sup.$ref === "string") return fail(`consumer '$ref: ${sup.$ref}' could not be resolved`);
 
+  // A schema is a subtype of ITSELF — whatever it says, a value it allows the slot allows. Decided before
+  // the union refusal below, which would otherwise refuse wiring a value to a slot of its own, unchanged
+  // type the moment that type held a union anywhere (for JaiRA, 2026-11-24: a conversation taking a
+  // newer version of its own program is wired its `settings`, whose permission-set lines are a union).
+  if (deepEqual(sub, sup)) return OK;
+
   for (const kw of UNION_KEYWORDS) {
     if (kw in sub) return fail(`producer uses '${kw}' (unions/conditionals not supported in v1)`);
     if (kw in sup) return fail(`consumer uses '${kw}' (unions/conditionals not supported in v1)`);
