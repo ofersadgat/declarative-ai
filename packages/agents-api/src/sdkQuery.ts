@@ -656,7 +656,9 @@ async function* sdkMessages(
     done();
     turns.close();
     input.close();
-    // Only a stop leaves an agent running here, and the process would sit out its own bound for it.
-    if (turns.running) q.close?.();
+    // Only a stop leaves an agent running here, and the process would sit out its own bound for it. And
+    // a stopped run is over whatever it holds: a message that joined the stopped turn is taken up by the
+    // CLI as a turn of its own, which would otherwise run on unread behind the answer (2026-12-05).
+    if (turns.running || turns.stopped) q.close?.();
   }
 }

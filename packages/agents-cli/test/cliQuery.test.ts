@@ -661,7 +661,7 @@ describe("a replay the agent can seed", () => {
 
 describe("steering — ending a turn without ending the process", () => {
   it("sends a control_request the CLI understands, not the shape it silently ignores", async () => {
-    const { spawn, written } = fakeSpawn(['{"type":"result","result":"done"}']);
+    const { spawn, written } = fakeSpawn(['{"type":"system","subtype":"status"}', '{"type":"result","result":"done"}']);
     const run = createCliAgentQuery({ spawn, contextUsage: false })({ prompt: "count to 400" });
     // Pull one message so the process exists — before that there is nothing to interrupt.
     const it0 = run[Symbol.asyncIterator]();
@@ -677,7 +677,7 @@ describe("steering — ending a turn without ending the process", () => {
   });
 
   it("is idempotent, and says nothing at all when there is no process to say it to", async () => {
-    const { spawn, written } = fakeSpawn(['{"type":"result","result":"done"}']);
+    const { spawn, written } = fakeSpawn(['{"type":"system","subtype":"status"}', '{"type":"result","result":"done"}']);
     const run = createCliAgentQuery({ spawn, contextUsage: false })({ prompt: "hi" });
     // Before the stream is pulled the generator has not run, so no child exists yet.
     await expect(run.interrupt!()).resolves.toBeUndefined();
@@ -750,6 +750,48 @@ describe("a run with a background agent — a result ends the turn, not the run"
     while (!(await it0.next()).done);
     expect(ended()).toBe(true);
     expect(killed()).toBe(true);
+  });
+
+  it("ends the turn the CLI begins for a message that joined a stopped turn, once the run has its result", async () => {
+    // Measured (claude 2.1.329): a message sent into a turn, then a Stop — the interrupt is acknowledged
+    // and the CLI at once begins a turn of its own for the message. Left alone it ran to the end with its
+    // input closed, and every later Stop was written into the closed pipe.
+    const STOPPED = '{"type":"result","subtype":"error_during_execution","terminal_reason":"aborted_streaming","is_error":true}';
+    const { spawn, written, killed } = fakeSpawn([INIT, "{}", STOPPED, INIT, '{"type":"assistant","message":{"content":[{"type":"text","text":"the joined message answered"}]}}', '{"type":"result","result":"FINISHED"}']);
+    const run = createCliAgentQuery({ spawn, contextUsage: false })({ prompt: "go" });
+    const it0 = run[Symbol.asyncIterator]();
+    await it0.next();
+    await run.send!("actually, do this instead");
+    await run.interrupt!();
+    const seen: string[] = [];
+    for (let r = await it0.next(); !r.done; r = await it0.next()) seen.push(JSON.stringify(r.value));
+    expect(killed()).toBe(true);
+    expect(seen.join("\n")).not.toMatch(/the joined message answered|FINISHED/);
+    expect(written.filter((line) => JSON.parse(line).request?.subtype === "interrupt")).toHaveLength(1);
+  });
+
+  it("interrupts a turn the CLI begins after a Stop when no result has come yet", async () => {
+    const { spawn, written } = fakeSpawn([INIT, "{}", INIT, '{"type":"result","subtype":"error_during_execution","terminal_reason":"aborted_streaming","is_error":true}']);
+    const run = createCliAgentQuery({ spawn, contextUsage: false })({ prompt: "go" });
+    const it0 = run[Symbol.asyncIterator]();
+    await it0.next();
+    await run.send!("actually, do this instead");
+    await run.interrupt!();
+    const finished: string[] = [];
+    for (let r = await it0.next(); !r.done; r = await it0.next()) if (r.value.type === "result") finished.push(r.value.result?.finishReason ?? "");
+    // The second interrupt's result is the run's: it settles, stopped, rather than being cut off without one.
+    expect(finished).toEqual(["aborted"]);
+    expect(written.filter((line) => JSON.parse(line).request?.subtype === "interrupt")).toHaveLength(2);
+  });
+
+  it("ends the process on a Stop after the input closed: a request written then reaches nothing", async () => {
+    const { spawn, written, killed } = fakeSpawn([INIT, '{"type":"result","result":"done"}', "{}", "{}"]);
+    const run = createCliAgentQuery({ spawn, contextUsage: false })({ prompt: "go" });
+    const seen = results(run);
+    await seen.next();
+    await run.interrupt!();
+    expect(killed()).toBe(true);
+    expect(written).toEqual([]);
   });
 
   it("takes a message into the run as the prompt went in", async () => {

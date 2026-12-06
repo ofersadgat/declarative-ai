@@ -1,0 +1,33 @@
+{
+  "models": {},
+  "memo": {
+    "enabled": false
+  },
+  "artifacts": {
+    "destination": "$DEFAULT",
+    "dir": "artifacts",
+    "inlineMaxBytes": 65536,
+    "askAboveBytes": 4194304
+  },
+  "storage": {
+    "journal": "db",
+    "conversations": "db",
+    "tasks": "db",
+    "artifacts": "db",
+    "format": "claude"
+  },
+  "execEnvironment": "windows",
+  "agents": {},
+  "executors": {},
+  "workflows": {},
+  "files": {},
+  "updates": {},
+  "engine": {},
+  "mcp": {
+    "servers": {}
+  },
+  "events": {},
+  "permissions": {
+    "layers": {}
+  }
+}

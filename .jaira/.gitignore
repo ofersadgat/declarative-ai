@@ -1,0 +1,39 @@
+# Two files, and everything else under system/ is meant to be COMMITTED —
+# see DESIGN §4.4. Once a concern's truth is a JSONL that git can merge, there is
+# nothing derived left to hide, and hiding it would defeat the point of choosing files.
+#
+# The database is what survives: it is a rebuildable index of those files now, and an
+# unmergeable binary either way — the shared root's, where it lives (decision 0013 §4).
+# The logs are this machine talking to itself and would conflict on every line.
+system/jaira.db
+system/jaira.db-wal
+system/jaira.db-shm
+system/logs/
+
+# The key that signs this machine's approvals (SPEC §7.5.5). Committing it would hand
+# every clone the ability to mint approvals for this disk, which is the one thing the
+# signature exists to prevent — so it is ignored for a stronger reason than derived
+# state: it is a secret.
+system/machine.key
+
+# This workspace's id in the shared database (decision 0013 §4). Committed, every clone
+# of the repository would claim the same tasks.
+system/workspace.id
+
+# Credentials. .env.local is machine-local by convention and is the first project link of the
+# secret chain (DESIGN §8.1). Its sibling .env is deliberately NOT ignored: a project that wants
+# to commit a non-secret default has to be able to.
+.env.local
+
+# Settings of one machine: this project on this machine (settings.local.json, and its permission
+# sets under local/), and in the shared root the machine's own (machine-settings.json). A workspace is
+# one folder on one machine, so they are that machine's, and a clone elsewhere must not take them.
+settings.local.json
+local/
+machine-settings.json
+
+# The project's setup for this machine alone (decision 0027): a target it names replaces the
+# committed one in setup.json, here and nowhere else.
+setup.local.json
+setup.local.yaml
+setup.local.yml

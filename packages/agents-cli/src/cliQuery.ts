@@ -357,6 +357,8 @@ export function createCliAgentQuery(config: CliAgentOptions = {}): AgentQuery {
     let controls = 0;
     /** Whether a `result` ends this run, or what it started goes on behind it. */
     const hold = new TurnHold(config.turnSettleMs);
+    /** The control request that ends the turn under way — see {@link AgentRun.interrupt} below. */
+    const interruptLine = (): string => `${JSON.stringify({ type: "control_request", request_id: `req_${++controls}`, request: { subtype: "interrupt" } })}\n`;
 
     const messages = async function* cliAgentQuery(): AsyncIterable<AgentStreamMessage> {
     // REFUSE BEFORE SPAWNING, exactly as the codex sibling does. `applySession` makes these two
@@ -509,6 +511,16 @@ export function createCliAgentQuery(config: CliAgentOptions = {}): AgentQuery {
           continue; // a non-JSON line is CLI chatter, never a message
         }
         hold.heard(msg);
+        // A turn BEGUN after a Stop: the CLI took up a message that had joined the stopped turn (a
+        // "Send now"), and answers it as a turn of its own, straight after the interrupt. The Stop meant
+        // that one too. With a result in hand the run already has its answer, and the input is closed or
+        // about to be, so nothing but ending the process reaches this turn (2026-12-05: the input was
+        // closed under it, it ran to the end, and four more Stops were written into a closed pipe). With
+        // none yet, it is interrupted as the first was, and its result is the run's.
+        if (hold.stopped && msg["type"] === "system" && msg["subtype"] === "init") {
+          if (sawResult || hold.closed || c.write === undefined) c.kill();
+          else c.write(interruptLine());
+        }
         // The answer to OUR question, and only ours: an interrupt's acknowledgement is another
         // control response and still flows through as it did.
         if (asked !== undefined && msg["type"] === "control_response") {
@@ -641,12 +653,14 @@ export function createCliAgentQuery(config: CliAgentOptions = {}): AgentQuery {
         if (write === undefined) return;
         // Between turns there is no turn to end and no `result` would come: all that is left of the run
         // is what it left going, and stopping the run stops that.
-        if (hold.stop()) {
+        //
+        // With the input already closed the run has its answer and a request written now reaches nothing;
+        // what still runs is a turn the CLI went on with, and ending the process is the only stop left.
+        if (hold.stop() || hold.closed) {
           live?.kill();
           return;
         }
-        write(`${JSON.stringify({ type: "control_request", request_id: `req_${++controls}`, request: { subtype: "interrupt" } })}
-`);
+        write(interruptLine());
       },
       /**
        * A message into the run: the turn under way takes it, or it starts one. Said when it cannot be

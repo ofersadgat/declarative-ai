@@ -79,6 +79,15 @@ export class TurnHold {
     return this.over;
   }
 
+  /**
+   * Whether the run was told to stop. A turn that BEGINS after that is one the stop should have ended:
+   * the CLI takes up a message that joined the stopped turn as a turn of its own, right after the
+   * interrupt (measured, claude 2.1.329: the interrupt's acknowledgement, then a fresh `system/init`).
+   */
+  get stopped(): boolean {
+    return this.stopping;
+  }
+
   /** Every line of the stream, before anything else reads it. */
   heard(msg: Record<string, unknown>): void {
     const agents = backgroundAgentsOf(msg);
