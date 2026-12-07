@@ -2746,7 +2746,12 @@ class Compiler {
   collectRefs(node: TS.Node, into: Set<string>): void {
     const visit = (n: TS.Node): void => {
       if (this.ts.isIdentifier(n) && n.pos >= 0) {
-        const symbol = this.checker.getSymbolAtLocation(n);
+        // `{ approval }` reads the variable `approval`, but the symbol AT the name is the property's:
+        // asked for that, a variable used only in shorthand was never carried to the state that used
+        // it, and arrived there undefined (2026-12-06: a conversation's `approval: "accept"` reached the
+        // lesson it started as nothing, so the lesson fell back to "propose" and asked).
+        const shorthand = n.parent !== undefined && this.ts.isShorthandPropertyAssignment(n.parent) && n.parent.name === n;
+        const symbol = shorthand ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n);
         const hoisted = symbol !== undefined ? this.hoisted.get(symbol) : undefined;
         if (hoisted !== undefined) into.add(hoisted.name);
       } else if (this.ts.isPropertyAccessExpression(n) && this.ts.isIdentifier(n.expression) && n.expression.text === "$v") {

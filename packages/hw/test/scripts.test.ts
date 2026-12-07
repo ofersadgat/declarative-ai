@@ -618,6 +618,19 @@ describe("one state per call (\"calls\" mode)", () => {
     expect(result.outputs).toEqual({ result: "said second said first" });
   });
 
+  // 2026-12-06: a parameter used ONLY in shorthand, `{ approval }`, after a call was not carried across
+  // the cut, and the call after it was handed undefined.
+  it("carries a variable a later call reads only in shorthand — { mode } — across the cuts before it", async () => {
+    const source = `export default async function f(mode: string = "accept") {
+  const a = await llm("first");
+  const b = await llm(JSON.stringify({ a, mode }));
+  return b;
+}`;
+    const { calls, result } = await run(source, {}, echoing);
+    expect(calls.map(textOf)).toEqual(["first", JSON.stringify({ a: "said first", mode: "accept" })]);
+    expect(result.outputs).toEqual({ result: `said ${JSON.stringify({ a: "said first", mode: "accept" })}` });
+  });
+
   it("keeps evaluation order: what is evaluated before a call is evaluated before it, across the cut", async () => {
     const source = `export default async function f() {
   const order: string[] = [];
