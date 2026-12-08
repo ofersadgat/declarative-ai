@@ -42,6 +42,9 @@
     },
     {
       "path": "./packages/workspace-setup/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/tools-setup/tsconfig.build.json"
     }
   ]
 }
