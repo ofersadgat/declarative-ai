@@ -39,6 +39,9 @@
     },
     {
       "path": "./packages/validate/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/workspace-setup/tsconfig.build.json"
     }
   ]
 }

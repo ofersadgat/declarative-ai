@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+# The app depends on a sibling library through file: links, so CI checks the
+# library out next to the app and builds it first.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Checkout lib sibling for file deps
+        uses: actions/checkout@v4
+        with:
+          repository: example/lib
+          ref: main
+          path: lib
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install lib deps
+        run: npm install
+        working-directory: lib
+
+      - name: Build lib
+        run: npm run build
+        working-directory: lib
+
+      - name: Install app deps
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          git config --global url."https://ci:${REGISTRY_TOKEN}@example.com/private.git".insteadOf ssh://git@example.com/private.git
+          npm install
+        working-directory: app
+
+      - name: Test
+        run: npm test
+        working-directory: app
