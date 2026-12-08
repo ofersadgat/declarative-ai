@@ -2554,6 +2554,78 @@ contract is its signature. `maxIterations` and the two margins carry defaults, s
 exploration to report omits them rather than wiring a constant — and the `empty` seed that existed
 only because the expression grammar has no array literal has nowhere left to be.
 
+#### 7.5.8 Generic signatures
+
+A registered function may have a result type that depends on what it is passed. The case that asked
+for it is a host's "draw this component and return what it submits":
+
+```ts
+get_ui_submit_value<T, R>(component: (props: T & { onSubmit: (value: R) => void; submitted?: R }) => void, props: T): R
+```
+
+Nothing about `R` is known when the function is registered — it is whatever the component passed in
+submits — so a fixed output schema can only say "anything", and every consumer of the answer would be
+untyped. A **generic** signature says it instead. Its slot schemas may hold the parameter holes
+schema templates already have, `{ "$param": "R" }`, and a callable slot's schema may carry one more
+form, `"$rest": { "$param": "T" }`:
+
+```json
+{
+  "input": {
+    "component": {
+      "kind": "function", "index": 0,
+      "schema": {
+        "input": {
+          "onSubmit": { "kind": "function", "schema": { "input": { "value": { "kind": "json", "schema": { "$param": "R" } } } } },
+          "submitted": { "kind": "json", "optional": true, "schema": { "$param": "R" } }
+        },
+        "$rest": { "$param": "T" }
+      }
+    },
+    "props": { "kind": "json", "index": 1, "schema": { "$param": "T" } }
+  },
+  "output": { "name": "output", "kind": "json", "schema": { "$param": "R" } }
+}
+```
+
+**Instantiation, per call.** The variables are bound by MATCHING the types of the arguments a call
+passes against the slots that mention them — structurally, never by solving:
+
+- a hole meets the type standing where it stands;
+- a callable meets a callable parameter by parameter, BY NAME, as every call in hw binds its
+  arguments, and result against result;
+- an object meets an object property by property, an array item by item;
+- `$rest` on a callable binds its variable to one closed object of every parameter the matched
+  callable declares that the template does not name — how `T & { onSubmit … }` is written when
+  parameters are named slots.
+
+Callable slots are matched first, since they are where a variable is usually determined; the first
+type a variable meets is its binding. The call's result is the output schema with the bindings put
+in, and every DATA argument is then checked against its slot as instantiated — which is where
+`props` that the component does not take, or two arguments disagreeing about one variable, are
+reported. A variable nothing binds is the universal schema (the generic floor §6.2 already gives an
+untyped slot), so an argument of unknown type leaves the result unknown, never wrong.
+
+This applies wherever a call is typed: a call in an expression, an operation reached by name in a
+binding, and a state's own call — so `"function": "get_ui_submit_value(show_counter, {count: 3})"`
+types `.operation.output` as what `show_counter`'s `onSubmit` takes. The arguments of a state's own
+call are typed without the state's scope, which is still being built when its `operation` node is:
+a literal, a record or an operation passed as a value types exactly, and a read of an input binds
+nothing.
+
+**An operation passed as a value.** `show_counter` above is not called: it fills a `function`-kind
+parameter, so the callee receives the operation itself (§4.1) — the slot's kind, not the argument's
+shape, is what says so, and a call's walk of its arguments does not run it first.
+
+**Only the typing is generic.** The operation a registry entry resolves to carries its slots with
+every hole collapsed to the universal schema and `$rest` dropped, so what runs — and every checker
+that knows nothing of type variables — never meets one. Generic instantiation reads the signature
+from the registry the bundle is validated against (`validateBundle(bundle, { functions })`); without
+one, a generic call is typed by its collapsed output, which is the universal schema.
+
+Generic signatures are for REGISTERED functions. A module's TypeScript generics are still the
+degradation §7.5.2 describes.
+
 ### 7.6 Workflow Scripts
 
 A state may be written as CODE: a `.ts`/`.js` file — a superset of the Claude Code workflow script —

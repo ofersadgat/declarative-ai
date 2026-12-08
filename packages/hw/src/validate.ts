@@ -20,13 +20,14 @@
  *     to its evaluation point is an error; a declared `default` is the explicit opt-out. So
  *     `T | undefined` never propagates silently.
  */
-import type { FunctionCapabilities, InlineFamily, JsonSchema, JsonValue, NamedParameter, Operation, Parameter, Ref, RefKind, RefTree } from "@declarative-ai/exec";
-import { isCallableSchema, isRequiredSlot } from "@declarative-ai/exec";
+import type { FunctionCapabilities, InlineFamily, JsonSchema, JsonValue, NamedParameter, Operation, Parameter, Ref, RefKind, RefTree, Signature } from "@declarative-ai/exec";
+import { concreteSchema, genericArgumentIssues, instantiate, isGenericSignature, type SignatureLookup } from "./generic.js";
+import { callableSchemaOf, isCallableSchema, isRequiredSlot } from "@declarative-ai/exec";
 import { checkBinding as checkBindingGeneric, isSubschema, producerSchemaOf, type CheckerHooks, type CheckIssue, type Schema } from "@declarative-ai/validate";
 import { parseExpression, referencesOf, type Expr } from "./expr.js";
 import { forbiddenFieldRead, isFieldRoot } from "./fields.js";
 import { EXPRESSION_REFS, pathOfRef, referencePathsOf } from "./lowerExpr.js";
-import { embeddedOpsOf } from "./resolve.js";
+import { embeddedOpsOf, isOperationArgument } from "./resolve.js";
 import { isSessionExpr, isSessionRef, validateSessionDecl } from "./session.js";
 import { operationListSchema, operationNodeSchema } from "./operationNode.js";
 import { NAME_KEY } from "./scope.js";
@@ -150,6 +151,8 @@ export interface ValidationEnvironment {
 }
 
 export function validateBundle(bundle: WorkflowBundle, env: ValidationEnvironment = {}): ValidationReport {
+  const functions = env.functions;
+  if (functions !== undefined) SIGNATURES.set(bundle, (ref) => functions.get(ref)?.signature);
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
   for (const [id, def] of Object.entries(bundle.states)) {
@@ -157,6 +160,16 @@ export function validateBundle(bundle: WorkflowBundle, env: ValidationEnvironmen
   }
   return { errors, warnings };
 }
+
+/**
+ * The signatures of the registry a bundle is being validated against, by bundle — what a GENERIC call
+ * is instantiated from (SPEC §7.5.8). Kept beside the bundle rather than threaded, because typing reaches
+ * a call from a dozen places that each already have the bundle and none of which has the environment.
+ */
+const SIGNATURES = new WeakMap<WorkflowBundle, SignatureLookup>();
+
+/** The registered signatures this bundle is checked against, when it is checked against a registry. */
+const signaturesOf = (bundle: WorkflowBundle): SignatureLookup | undefined => SIGNATURES.get(bundle);
 
 function validateState(
   id: string,
@@ -712,6 +725,16 @@ function checkOperation(
       // every parameter wrongly, or pass nothing at all to a function that requires three arguments,
       // and lint clean right up until dispatch.
       checkAgainstSignature(op, suppliedByState(op, def, typed), path, err, env, typed);
+      // A GENERIC signature (SPEC §7.5.8) is checked as THIS call instantiates it: `props` against the
+      // parameters the component it is passed declares, not against a variable.
+      const signature = env.functions?.get(op.functionRef)?.signature;
+      if (isGenericSignature(signature)) {
+        const args = genericArgumentTypes(signature, (name) => op.input[name]?.binding, (binding, kind) =>
+          // An operation passed as a VALUE types as the callable it is — `typed` reads every edge as a call.
+          isOperationArgument({ kind, binding }) ? (callableSchemaOf((binding as { op: Operation<InlineFamily> }).op, (x) => x) as unknown as JsonSchema) : typed(binding),
+        );
+        for (const issue of genericArgumentIssues(op.functionRef, instantiate(signature, args), args)) err(path, issue);
+      }
     }
   } else if ((op.user === undefined || op.user === "") && !boundPrompt) {
     warn(`${path}.prompt`, "prompt operation has an empty prompt (no template and no skill)");
@@ -917,8 +940,8 @@ function hooksFor(
       };
     },
     reachable: (ref) => (typeof ref === "string" ? reachable.always.has(ref) : true),
-    producerSchema: (op, path, report) =>
-      resolverSchema(op, path, stateId, def, bundle, scope, reachable, errors, optOut, report, seen, (message) => warnings?.push({ stateId, path, message })),
+    producerSchema: (op, path, report, parameters) =>
+      resolverSchema(op, path, stateId, def, bundle, scope, reachable, errors, optOut, report, seen, (message) => warnings?.push({ stateId, path, message }), parameters),
   };
   return hooks;
 }
@@ -957,8 +980,9 @@ function checkFunctionDefaults(
     }
     const computed = value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).some((k) => k.startsWith("$"));
     // `null` is how a nearer layer takes a default AWAY ("remote": null), so it is not held to the type.
-    if (computed || value === null || slot.schema === undefined || isUniversalSchema(slot.schema)) continue;
-    const check = isSubschema(schemaOfValue(value) as Schema, slot.schema as Schema);
+    const want = concreteSchema(slot.schema);
+    if (computed || value === null || want === undefined || isUniversalSchema(want)) continue;
+    const check = isSubschema(schemaOfValue(value) as Schema, want as Schema);
     if (!check.ok) err(`${path}.${key}`, `default for '${name}' parameter '${key}' is not the type it takes: ${check.reason}`);
   }
 }
@@ -999,8 +1023,9 @@ function checkAgainstSignature(
       err(path, `operation '${op.functionRef}' declares a parameter '${name}' its registered implementation does not accept`);
       continue;
     }
-    // Where BOTH sides declare a type, they must agree.
-    const want = slot.schema;
+    // Where BOTH sides declare a type, they must agree. A GENERIC slot (SPEC §7.5.8) is compared as the
+    // operation carries it — its variables collapsed — and checked as instantiated below.
+    const want = concreteSchema(slot.schema);
     if (want === undefined || isUniversalSchema(want)) continue;
     if (param.schema === undefined) {
       // A SCOPED NAME put into this parameter is an error HERE when it is not the type the parameter
@@ -1141,7 +1166,9 @@ const EMPTY_SLOT_SET: ReadonlySet<string> = new Set<string>();
 function* bindingsOf(def: LoadedState): Iterable<[string, Ref<InlineFamily>]> {
   const list = isOperationList(def.operation);
   for (const [i, op] of operationsOf(def).entries()) {
-    for (const [name, p] of Object.entries(op.input)) if (p.binding) yield [`${callPath(list, i)}.input.${name}`, p.binding];
+    // An operation passed AS A VALUE into a callable-kind slot is not a call this state makes, so it
+    // carries no call to check — the slot's own type check is what applies to it.
+    for (const [name, p] of Object.entries(op.input)) if (p.binding && !isOperationArgument(p)) yield [`${callPath(list, i)}.input.${name}`, p.binding];
   }
   for (const [name, slot] of Object.entries(def.outputs ?? {})) if (slot.binding) yield [`outputs.${name}`, slot.binding];
   for (const [name, slot] of Object.entries(def.inputs ?? {})) if (slot.binding) yield [`inputs.${name}`, slot.binding];
@@ -1396,6 +1423,8 @@ function resolverSchema(
   /** States whose outputs are already being inferred — see {@link outputsObjectSchema}. */
   seen?: ReadonlySet<string>,
   warn: (message: string) => void = () => {},
+  /** The arguments bound beside the edge, when the producer is a CALL. */
+  parameters?: Readonly<Record<string, Parameter<InlineFamily>>>,
 ): JsonSchema | undefined {
   if (op.kind !== "function") return undefined;
 
@@ -1405,7 +1434,7 @@ function resolverSchema(
   // in the loader, and a malformed expression fails there rather than here.
   if (EXPRESSION_REFS.has(op.functionRef)) {
     const asRef: Ref<InlineFamily> = { op };
-    const { schema, unresolved, issues, warnings } = inferRef(asRef, scope);
+    const { schema, unresolved, issues, warnings } = inferRef(asRef, scope, signaturesOf(bundle));
     for (const unres of unresolved) err(`expression references '.${unres.join(".")}', which resolves to no declared value`);
     for (const issue of issues) err(issue);
     for (const warning of warnings) warn(warning);
@@ -1518,7 +1547,18 @@ function resolverSchema(
       // the engine runs it (memoized, before resolution reads the result), so the pair is honest the
       // other way round — and leaving the rejection would fail every workflow that calls anything.
       //
-      // Its type is its declared output schema, which is the generic rule, hence `undefined`.
+      // Its type is its declared output schema, which is the generic rule, hence `undefined` — unless
+      // the function it calls is GENERIC (SPEC §7.5.8), whose result is read off what this call passes.
+      if (parameters !== undefined) {
+        const signature = signaturesOf(bundle)?.(op.functionRef);
+        if (isGenericSignature(signature)) {
+          const hooks = hooksFor(stateId, def, bundle, scope, reachable, [], true, seen);
+          const args = genericArgumentTypes(signature, (name) => parameters[name]?.binding ?? op.input[name]?.binding, (binding, kind) => producerSchemaOf(binding, hooks, path, [], true, kind));
+          const instance = instantiate(signature, args);
+          for (const issue of genericArgumentIssues(op.functionRef, instance, args)) err(issue);
+          return instance.output;
+        }
+      }
       return undefined;
   }
 }
@@ -1785,6 +1825,39 @@ function outputDeclOf(op: Operation<InlineFamily>): { name: string; kind?: strin
   };
 }
 
+/**
+ * A state's OWN call to a GENERIC function (SPEC §7.5.8), its output declared as this call instantiates
+ * it — so `.operation.output` is the type the component's `onSubmit` takes, not a variable.
+ *
+ * The arguments are typed without the state's scope, which is still being built when this runs: a
+ * literal, a record, an operation passed as a value all type exactly, and a read of an input types as
+ * unknown, binding nothing. What the result depends on is, in practice, the callable passed.
+ */
+function genericOutputDecl(op: Operation<InlineFamily>, signatureOf: SignatureLookup | undefined): ReturnType<typeof outputDeclOf> {
+  if (op.kind !== "function") return undefined;
+  const signature = signatureOf?.(op.functionRef);
+  if (!isGenericSignature(signature)) return undefined;
+  const declared = outputDeclOf(op);
+  if (declared === undefined) return undefined;
+  const args = genericArgumentTypes(signature, (name) => op.input[name]?.binding, (binding) => inferRef(binding, {}, signatureOf).schema);
+  const output = instantiate(signature, args).output;
+  return output === undefined ? declared : { ...declared, schema: output as JsonValue };
+}
+
+/** The type of each argument a call binds into a generic signature's slots, read with `typeOf`. */
+function genericArgumentTypes(
+  signature: Signature<InlineFamily>,
+  bindingOf: (name: string) => Ref<InlineFamily> | undefined,
+  typeOf: (binding: Ref<InlineFamily>, kind: RefKind) => JsonSchema | undefined,
+): Record<string, JsonSchema | undefined> {
+  const args: Record<string, JsonSchema | undefined> = {};
+  for (const [name, slot] of Object.entries(signature.input)) {
+    const binding = bindingOf(name);
+    if (binding !== undefined) args[name] = typeOf(binding, slot.kind);
+  }
+  return args;
+}
+
 /** What `.environment` reads as for one call. */
 const ENVIRONMENT_SCHEMA: JsonSchema = {
   type: "object",
@@ -1804,9 +1877,9 @@ const ENVIRONMENT_SCHEMA: JsonSchema = {
  * `system`, `function`, `config` — which only the state's own view has: a CHILD's `operation` is the
  * result node alone.
  */
-function operationSchemaOf(def: LoadedState, authored: boolean): JsonSchema | undefined {
+function operationSchemaOf(def: LoadedState, authored: boolean, signatureOf?: SignatureLookup): JsonSchema | undefined {
   const callSchema = (op: Operation<InlineFamily>): JsonSchema => {
-    const node = operationNodeSchema(op.kind === "prompt" ? "prompt" : "function", outputDeclOf(op))!;
+    const node = operationNodeSchema(op.kind === "prompt" ? "prompt" : "function", genericOutputDecl(op, signatureOf) ?? outputDeclOf(op))!;
     if (!authored) return node;
     return {
       ...node,
@@ -1860,7 +1933,7 @@ function exprScopeOf(def: LoadedState, bundle: WorkflowBundle, seen: ReadonlySet
     // A child's own operation node, typed by ITS operation's kind — so
     // `children.plan.operation.output.session` is checked against what `plan` actually runs, and
     // pointing it at a `ui` gate is a load-time error rather than a runtime undefined.
-    const childOperation = childState ? operationSchemaOf(childState, false) : undefined;
+    const childOperation = childState ? operationSchemaOf(childState, false, signaturesOf(bundle)) : undefined;
     // What the child was ENTERED with, and why it failed — the two things a rule recovering from a
     // failed child reads, since a failed child publishes no outputs.
     const passProperties: Record<string, JsonValue> = {
@@ -1882,7 +1955,7 @@ function exprScopeOf(def: LoadedState, bundle: WorkflowBundle, seen: ReadonlySet
   //
   // The node carries the call's RESULT; the state's AUTHORED operation fields (§5.3) sit beside them
   // under the same root — `prompt`, `system`, `function`, `config` — and the key sets do not overlap.
-  const operation = operationSchemaOf(def, true);
+  const operation = operationSchemaOf(def, true, signaturesOf(bundle));
 
   const sequenceKeys = def.sequence ?? [];
 

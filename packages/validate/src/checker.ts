@@ -54,7 +54,13 @@ export interface CheckerHooks<F extends RefFamily> {
    * "its declared output schema is its type" rule. This is where hw types the resolver functions its
    * loader synthesizes (`expr.eval`, `select`, `scope.get`, …). Return `undefined` to fall through.
    */
-  producerSchema?(op: Operation<F>, path: string, report: (message: string) => void): JsonSchema | undefined;
+  producerSchema?(
+    op: Operation<F>,
+    path: string,
+    report: (message: string) => void,
+    /** The arguments a CALL binds beside the edge, when this producer is one — absent for a reference. */
+    parameters?: { readonly [name: string]: Parameter<F> },
+  ): JsonSchema | undefined;
   /** `$ref` resolution for the subtype check (content-addressed schema graphs). */
   resolveRef?: ResolveRef;
   /**
@@ -298,7 +304,7 @@ export function producerSchemaOf<F extends RefFamily>(
         " — order it before this use, or declare a `default` on the consuming slot",
     );
   }
-  const typed = hooks.producerSchema?.(producer, path, err);
+  const typed = hooks.producerSchema?.(producer, path, err, (binding as { parameters?: { [name: string]: Parameter<F> } }).parameters);
   if (typed !== undefined) return typed;
   // An UNCALLED reference to an operation — an edge with no arguments bound — feeding a callable slot
   // is the op DEFINITION as a value, and its type is the op's own contract (hw SPEC §4.1). A call

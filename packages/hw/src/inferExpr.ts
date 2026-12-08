@@ -14,9 +14,10 @@
  * coercion). A declared `schema` on an expr leaf is an ASSERTION checked against the inferred
  * type, not the only source of typing.
  */
-import type { CallableSchema, InlineFamily, JsonSchema, JsonValue, Ref } from "@declarative-ai/exec";
+import type { CallableSchema, InlineFamily, JsonSchema, JsonValue, Operation, Parameter, Ref } from "@declarative-ai/exec";
+import { genericArgumentIssues, instantiate, isGenericSignature, type SignatureLookup } from "./generic.js";
 import { callablePositionalOrder, callableSchemaOf, isCallableSchema } from "@declarative-ai/exec";
-import { isSubschema, type Schema } from "@declarative-ai/validate";
+import { isSubschema, schemaOfValue, type Schema } from "@declarative-ai/validate";
 import { BUILTIN_PARAMS } from "./builtins.js";
 import { applySugar, canonicalOperation, isSpread, OPERATOR_PARAMS, pathOf, receiverCallOf, selfPathOf, type Expr } from "./expr.js";
 import { RESOLVER_REF_SET, RESOLVER_REFS } from "./format.js";
@@ -70,10 +71,12 @@ interface Report {
   unresolved: string[][];
   issues: string[];
   warnings: string[];
+  /** The signatures registered functions declare — what a GENERIC call is instantiated from (SPEC §7.5.8). */
+  signatureOf?: SignatureLookup;
 }
 
-function newReport(): Report {
-  return { unresolved: [], issues: [], warnings: [] };
+function newReport(signatureOf?: SignatureLookup): Report {
+  return { unresolved: [], issues: [], warnings: [], ...(signatureOf !== undefined ? { signatureOf } : {}) };
 }
 
 /** Infer the result type of a parsed expression against a typed scope. */
@@ -97,8 +100,8 @@ export function inferExpression(expr: Expr, scope: ExprScope): InferResult {
  * the universal schema: an embedded operation carries its own contract, and guessing at one here
  * would be worse than admitting it is unknown.
  */
-export function inferRef(ref: Ref<InlineFamily>, scope: ExprScope): InferResult {
-  const report = newReport();
+export function inferRef(ref: Ref<InlineFamily>, scope: ExprScope, signatureOf?: SignatureLookup): InferResult {
+  const report = newReport(signatureOf);
   const schema = inferOne(ref, scope, report);
   return { schema, ...report };
 }
@@ -111,7 +114,11 @@ function inferOne(ref: Ref<InlineFamily>, scope: ExprScope, report: Report): Jso
   if ("text" in ref) return literalSchema(ref.text);
   if ("json" in ref) {
     const v = ref.json;
-    return v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? literalSchema(v) : ANY_SCHEMA;
+    if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") return literalSchema(v);
+    // A literal ARRAY is typed exactly, as the binding checker types one: it is where every array an
+    // expression writes starts (`[a, b]` lowers to `append(append([], a), b)`), and reading it as
+    // unknown widened every such array's items to unknown with it.
+    return Array.isArray(v) ? schemaOfValue(v) : ANY_SCHEMA;
   }
   if (!("op" in ref)) return ANY_SCHEMA;
   const producer = ref.op;
@@ -125,7 +132,8 @@ function inferOne(ref: Ref<InlineFamily>, scope: ExprScope, report: Report): Jso
     if (ref.parameters === undefined && producer.spread === undefined) {
       return callableSchemaOf(producer, inlineSchema) as unknown as JsonSchema;
     }
-    return producer.output.schema ?? ANY_SCHEMA;
+    const generic = producer.kind === "function" ? genericResult(producer, ref.parameters, scope, report) : undefined;
+    return generic ?? producer.output.schema ?? ANY_SCHEMA;
   }
   const operand = (name: string): JsonSchema => {
     const binding = producer.input[name]?.binding;
@@ -212,6 +220,33 @@ function inferOne(ref: Ref<InlineFamily>, scope: ExprScope, report: Report): Jso
       return builtinResult(producer.functionRef, params.map(operand)) ?? ANY_SCHEMA;
     }
   }
+}
+
+/**
+ * The result of a call to a registered function whose signature is GENERIC (SPEC §7.5.8): its type
+ * variables bound from what this call passes, the arguments checked against the slots as bound.
+ * `undefined` for any other call, which is typed by its declared output as before.
+ */
+function genericResult(
+  producer: Operation<InlineFamily>,
+  parameters: Readonly<Record<string, Parameter<InlineFamily>>> | undefined,
+  scope: ExprScope,
+  report: Report,
+): JsonSchema | undefined {
+  if (producer.kind !== "function") return undefined;
+  const signature = report.signatureOf?.(producer.functionRef);
+  if (!isGenericSignature(signature)) return undefined;
+  // An argument is bound either into the slot itself (a state's `args`) or beside the edge (a call in
+  // an expression). Its type is read with a scratch report: what is wrong inside an argument is that
+  // argument's finding, reported where it is checked, not once more for every call it sits in.
+  const args: Record<string, JsonSchema> = {};
+  for (const name of Object.keys(signature.input)) {
+    const binding = parameters?.[name]?.binding ?? producer.input[name]?.binding;
+    if (binding !== undefined) args[name] = inferOne(binding, scope, newReport(report.signatureOf));
+  }
+  const instance = instantiate(signature, args);
+  report.issues.push(...genericArgumentIssues(producer.functionRef, instance, args));
+  return instance.output ?? ANY_SCHEMA;
 }
 
 /**
@@ -485,8 +520,11 @@ export function builtinResult(name: string, args: readonly JsonSchema[]): JsonSc
       return a.type === "array" ? a : arrayOf(ANY_SCHEMA);
     case "slice":
       return a.type === "string" ? STRING : a.type === "array" ? a : ANY_SCHEMA;
-    case "append":
-      return arrayOf(joinSchemas(itemsOf(a), b));
+    case "append": {
+      // Onto the EMPTY array the result holds only what was appended — nothing to join it with.
+      const empty = Array.isArray(a.const) && a.const.length === 0;
+      return arrayOf(empty ? b : joinSchemas(itemsOf(a), b));
+    }
     case "flatten": {
       // One level off: the element type of the element type when the elements are arrays, and the
       // element type itself otherwise, since a non-array element is kept as it is.

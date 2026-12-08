@@ -52,6 +52,8 @@ export * from "./wireType.js";
 export * from "./marshal.js";
 // A function's signature, read from its TypeScript (SPEC.md §7.5.2).
 export * from "./signature.js";
+// Generic signatures (SPEC §7.5.8): a registered function whose result type depends on its arguments.
+export * from "./generic.js";
 // Hashing, approval and the freeze (SPEC.md §7.5.5) — what makes running a user module
 // acceptable, and what makes a frozen run actually frozen.
 export * from "./integrity.js";

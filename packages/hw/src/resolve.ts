@@ -889,6 +889,12 @@ export function bindElement(op: Operation<InlineFamily>, element: JsonValue, acc
  * Nested ones come out innermost-first, so `f(g(x))` yields `g` before `f`: an outer call's
  * parameters cannot resolve until the inner one has a result.
  */
+/** A parameter holding an operation AS A VALUE: an uncalled edge bound into a callable-kind slot. */
+export function isOperationArgument(p: Pick<Parameter<InlineFamily>, "kind" | "binding">): boolean {
+  const binding = p.binding;
+  return isCallableKind(p.kind) && binding !== undefined && "op" in binding && typeof binding.op !== "string" && binding.parameters === undefined;
+}
+
 export function embeddedOpsOf(ref: Ref<InlineFamily>): Array<{ op: Operation<InlineFamily>; parameters?: Record<string, Parameter<InlineFamily>> }> {
   const out: Array<{ op: Operation<InlineFamily>; parameters?: Record<string, Parameter<InlineFamily>> }> = [];
   const walk = (node: Ref<InlineFamily>): void => {
@@ -907,7 +913,10 @@ export function embeddedOpsOf(ref: Ref<InlineFamily>): Array<{ op: Operation<Inl
       for (const s of producer.spread ?? []) walk(s);
       return;
     }
-    for (const p of Object.values(node.parameters ?? {})) if (p.binding) walk(p.binding);
+    // An operation passed UNCALLED into a callable-kind parameter is a value the callee receives
+    // (SPEC §4.1), as a higher-order resolver's `op` is — not a call to run first. In a data slot
+    // the same edge is a call, so the slot's kind is what decides.
+    for (const p of Object.values(node.parameters ?? {})) if (p.binding && !isOperationArgument(p)) walk(p.binding);
     // A SPREAD's operand is an argument, so a call inside it must run before this one — `f(...g())`
     // yields `g` first for exactly the reason `f(g(x))` does.
     for (const s of producer.spread ?? []) walk(s);

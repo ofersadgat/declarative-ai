@@ -21,6 +21,7 @@
  * is still a walk over the tree rather than a second parse.
  */
 import type { InlineFamily, JsonValue, Operation, Parameter, Ref } from "@declarative-ai/exec";
+import { isCallableKind } from "@declarative-ai/exec";
 import { applySugar, canonicalOperation, ExprError, isSpread, OPERATOR_PARAMS, pathOf, receiverCallOf, type Argument, type Expr } from "./expr.js";
 
 /** The operations whose `op` argument is an operation REFERENCE rather than a data path (§3.5). */
@@ -190,7 +191,7 @@ export function lowerExpression(expr: Expr, options: LowerOptions = {}): Ref<Inl
         // copy: `resolveOperation` may hand back a shared declaration — a registry entry's operation
         // is one object every caller sees — and a spread belongs to the call, not to the callee.
         op: applied.spread.length > 0 ? { ...resolved, spread: applied.spread } : resolved,
-        parameters: parametersFor(applied.bound),
+        parameters: parametersFor(applied.bound, resolved.input),
       };
     }
   }
@@ -317,11 +318,18 @@ export function positionalNames(op: Operation<InlineFamily>): string[] {
   return positionalOrder(op.input);
 }
 
-/** Bound argument refs as the `parameters` of a producer edge — the callee's free slots, filled. */
-export function parametersFor(args: Record<string, Ref<InlineFamily>>): Record<string, Parameter<InlineFamily>> {
+/**
+ * Bound argument refs as the `parameters` of a producer edge — the callee's free slots, filled.
+ *
+ * A parameter takes the kind of what fills it, EXCEPT where the callee's slot is callable: there the
+ * slot's kind is kept, because it is what says an operation passed in is a value the callee receives
+ * (SPEC §4.1) rather than a call to run first and hand over the result of.
+ */
+export function parametersFor(args: Record<string, Ref<InlineFamily>>, slots?: Readonly<Record<string, Parameter<InlineFamily>>>): Record<string, Parameter<InlineFamily>> {
   const out: Record<string, Parameter<InlineFamily>> = {};
   for (const [name, binding] of Object.entries(args)) {
-    out[name] = { kind: "text" in binding ? "text" : "json", binding };
+    const declared = slots?.[name]?.kind;
+    out[name] = { kind: isCallableKind(declared) ? declared : "text" in binding ? "text" : "json", binding };
   }
   return out;
 }

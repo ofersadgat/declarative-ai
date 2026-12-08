@@ -15,6 +15,7 @@
  * of states reachable from the root. It hashes the AUTHORED file, so two spellings of the same
  * sugar hash differently but a desugaring change never invalidates a stored snapshot.
  */
+import { concreteSchema, mentionsTypeVariable } from "./generic.js";
 import { callableSchemaFor, canonicalize, hashCanonical, isCallableKind, kindFor, sha256Hex, type InlineFamily, type JsonSchema, type JsonValue, type NamedParameter, type Operation, type Parameter, type Ref, type RefKind } from "@declarative-ai/exec";
 import { isSubschema, type Schema } from "@declarative-ai/validate";
 import { computeFanOut } from "./fanout.js";
@@ -750,7 +751,7 @@ function applyCallForm(
     const applied = bindArguments(call.args, names, slots, call.callee, (e) =>
       asArgument(e, stateId, lower),
     );
-    return { bound: parametersFor(applied.bound), spread: applied.spread };
+    return { bound: parametersFor(applied.bound, callee?.input), spread: applied.spread };
   } catch (e) {
     if (e instanceof WorkflowLoadError) throw e;
     throw new WorkflowLoadError(`operation.function: ${(e as ExprError).message}`, stateId);
@@ -880,9 +881,17 @@ export function registryOperation(ref: string, entry: EntrySignature | undefined
     functionRef: ref,
     // Copied rather than aliased: the loader binds arguments INTO these slots, and a registry entry
     // is shared by every state that calls it.
-    input: Object.fromEntries(Object.entries(signature?.input ?? {}).map(([name, slot]) => [name, { ...slot }])),
-    output: signature?.output ?? { name: "output", kind: "json" },
+    //
+    // A GENERIC signature (SPEC §7.5.8) is copied with its type variables collapsed: what runs is the
+    // same operation whatever the variables are bound to, and only the checker instantiates them.
+    input: Object.fromEntries(Object.entries(signature?.input ?? {}).map(([name, slot]) => [name, concreteSlot(slot)])),
+    output: signature?.output !== undefined ? concreteSlot(signature.output) : { name: "output", kind: "json" },
   };
+}
+
+/** A copy of a signature slot whose schema mentions no type variable. */
+function concreteSlot<P extends { schema?: JsonSchema }>(slot: P): P {
+  return slot.schema !== undefined && mentionsTypeVariable(slot.schema) ? { ...slot, schema: concreteSchema(slot.schema) } : { ...slot };
 }
 
 /** `operation.script` as the function operation it is (SCRIPTS.md §6.2). */
