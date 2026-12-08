@@ -68,6 +68,9 @@ export const nodeCommandRunner: CommandRunner = {
         options.abortSignal?.removeEventListener("abort", onAbort);
         resolve({ code, stdout, stderr, ...(aborted ? { aborted } : {}), ...(timedOut ? { timedOut } : {}) });
       });
+      // A program that exits without reading its input closes the pipe first; the write then fails
+      // with EPIPE, which is not the program failing.
+      child.stdin.on("error", () => undefined);
       child.stdin.end(options.stdin ?? "");
     }),
 };
