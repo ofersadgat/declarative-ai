@@ -5121,6 +5121,15 @@ export class WorkflowEngine {
    */
   private async cancelDeferredCalls(instance: Instance): Promise<void> {
     const waiting = [...this.deferredFor(instance), ...[...this.withdrawnCalls].filter((c) => c.instance === instance)];
+    // Withdrawn NOW, as `consumeDeferred` withdraws a consumed wait. What a cancelled call settles with
+    // is its cancellation, not an answer: recorded as a result, it sat in the run-wide
+    // `deferredResults` under the call's key, and the next state to make the IDENTICAL call — a stage
+    // after a stage, listening for the same events — read that cancellation as its own answer and
+    // failed. And its key is free at once for the fresh wait that state registers.
+    for (const call of waiting) {
+      call.withdrawn = true;
+      for (const [key, registered] of this.deferredCalls) if (registered === call) this.deferredCalls.delete(key);
+    }
     await Promise.allSettled(waiting.map(async (c) => c.cancel()));
     await Promise.allSettled(waiting.map((c) => c.settled));
   }

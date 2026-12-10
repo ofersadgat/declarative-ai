@@ -99,7 +99,7 @@ class Work {
   }
 }
 
-function harness(root: unknown, options: { listens?: boolean } = {}) {
+function harness(root: unknown, options: { listens?: boolean; files?: Record<string, unknown> } = {}) {
   const hub = new Hub();
   const work = new Work();
   const registry = newRegistry();
@@ -134,7 +134,7 @@ function harness(root: unknown, options: { listens?: boolean } = {}) {
     inputs: { payload: { kind: "json", optional: true } },
     operation: { kind: "function", function: `work_${name}` },
   });
-  const bundle = loadBundle({ "events.json": root, "a1.json": step("a1"), "a2.json": step("a2"), "b1.json": step("b1") }, "events", { functions: registry.functions });
+  const bundle = loadBundle({ "events.json": root, "a1.json": step("a1"), "a2.json": step("a2"), "b1.json": step("b1"), ...options.files }, "events", { functions: registry.functions });
   const persistence = new InMemoryPersistence();
   const engine = new WorkflowEngine({ bundle, registry, validator: new SchemaValidator(), persistence });
   return { engine, hub, work, persistence, bundle };
@@ -361,5 +361,44 @@ describe("a non-listening wait keeps its old meaning", () => {
     abort.abort();
     expect((await run).outcome).toBe("canceled");
     expect(hub.armed()).toEqual([]);
+  });
+});
+
+/**
+ * States in a row that listen for the same events: what a stage of work is, when each stage waits on
+ * the same kinds of thing happening. Ending one stage withdraws its waits; the next stage's identical
+ * call is a fresh wait of its own, and must not inherit the cancellation of the one before.
+ */
+describe("states in a row listening for the same events", () => {
+  const stage = {
+    sequence: [],
+    children: { a1: { state: "a1", async: true } },
+    transitions: [
+      { name: "on_a", when: "on_x('a')", to: "a1" },
+      { name: "next", when: "on_x('next')", to: "terminate.success" },
+    ],
+  };
+  const stagesRoot = { sequence: ["one", "two"], children: { one: { state: "stage" }, two: { state: "stage" } } };
+
+  it("gives the second state fresh waits, not the first one's cancellation", async () => {
+    const { engine, hub, work, bundle } = harness(stagesRoot, { files: { "stage.json": stage } });
+    expect(validateBundle(bundle).errors).toEqual([]);
+    const run = engine.run({ inputs: {} });
+    await settled();
+    expect(hub.armed()).toEqual(["a", "next"]);
+
+    // The first stage ends; its wait on 'a' is withdrawn and cancelled.
+    hub.emit("next", {});
+    await settled();
+    // The second stage is waiting on both, not failed by the first stage's cancelled 'a'.
+    expect(hub.armed()).toEqual(["a", "next"]);
+    hub.emit("a", {});
+    await settled();
+    expect(work.started.map((s) => s.step)).toEqual(["a1"]);
+    work.release("a1");
+    await settled();
+    hub.emit("next", {});
+    const result = await run;
+    expect(result.outcome).toBe("success");
   });
 });
