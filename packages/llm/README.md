@@ -15,6 +15,10 @@ npm i @declarative-ai/llm
 predicate the host supplies. `withPresetModels` in `@declarative-ai/promptop` applies presets in front of
 a prompt tree.
 
+## The models block
+
+`@declarative-ai/llm/models-config` reads an app's `models` settings block the same way in every app: `routes` says how each prefix (`anthropic`, `openai`, `openrouter`, `local`, `embedded`) is reached, and `presets` names prompt-op configurations. `parseModelsConfig(value)` refuses a field a route does not have, naming it; `modelRouterOptions(models, secret)` turns the routes into the router's options, looking each key up by the secret's name (a remote route that names none asks for its conventional variable, such as `ANTHROPIC_API_KEY`). It is pure, so a settings page can parse the block too.
+
 ## Where it sits
 
 Depends on `@declarative-ai/json`.

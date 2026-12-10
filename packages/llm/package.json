@@ -38,6 +38,10 @@
       "types": "./dist/presets.d.ts",
       "default": "./dist/presets.js"
     },
+    "./models-config": {
+      "types": "./dist/models-config.d.ts",
+      "default": "./dist/models-config.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

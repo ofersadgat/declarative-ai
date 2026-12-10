@@ -14,6 +14,7 @@
       "@declarative-ai/llm": ["packages/llm/src/index.ts"],
       "@declarative-ai/llm/model-catalog": ["packages/llm/src/model-catalog.ts"],
       "@declarative-ai/llm/presets": ["packages/llm/src/presets.ts"],
+      "@declarative-ai/llm/models-config": ["packages/llm/src/models-config.ts"],
       "@declarative-ai/log": ["packages/log/src/index.ts"],
       "@declarative-ai/ops": ["packages/ops/src/index.ts"],
       "@declarative-ai/permissions": ["packages/permissions/src/index.ts"],
