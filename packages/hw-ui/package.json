@@ -1,0 +1,70 @@
+{
+  "name": "@declarative-ai/hw-ui",
+  "version": "0.1.0",
+  "description": "UI functions for hw: a workflow's own React components, found on the search path, approved and frozen like a module (./node), and drawn by a host around a loader it supplies (./react).",
+  "keywords": [
+    "declarative-ai",
+    "workflow",
+    "react",
+    "human-in-the-loop"
+  ],
+  "author": "Ofer Sadgat",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ofersadgat/declarative-ai.git",
+    "directory": "packages/hw-ui"
+  },
+  "homepage": "https://github.com/ofersadgat/declarative-ai/tree/main/packages/hw-ui#readme",
+  "bugs": {
+    "url": "https://github.com/ofersadgat/declarative-ai/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json"
+  },
+  "dependencies": {
+    "@declarative-ai/exec": "^0.1.0",
+    "@declarative-ai/hw": "^0.1.0",
+    "@declarative-ai/json": "^0.1.0",
+    "typescript": "^5.7.2"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "react": "19.3.0"
+  }
+}

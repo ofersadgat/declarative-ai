@@ -14,6 +14,9 @@
       "path": "./packages/hw/tsconfig.build.json"
     },
     {
+      "path": "./packages/hw-ui/tsconfig.build.json"
+    },
+    {
       "path": "./packages/json/tsconfig.build.json"
     },
     {

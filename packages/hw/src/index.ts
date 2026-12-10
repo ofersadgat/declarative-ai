@@ -16,6 +16,12 @@ export * from "./merge.js";
 // the conversation and the resource bundle the one string used to conflate. Exported because a host
 // wiring its own session store resolves the same declaration.
 export * from "./session.js";
+// The human-in-the-loop seam: interactive functions park a call until a host answers it (SPEC §11.4).
+export * from "./interaction.js";
+// A host's js/ts function modules: the approval store, its gate, and what a run is frozen to (SPEC §7.5.5).
+export * from "./userModules.js";
+// The snapshot store: content-addressed directories of resolved definitions and what a run froze (SPEC §12).
+export * from "./snapshotStore.js";
 // Scoped names — the `(name, scope)` pair and the `name#<instance address>` key it resolves to. The
 // half of `session` that holds for any position; exported because a host is handed these keys
 // (`workspaceFor`) and should build and recognize them with the same function the engine does.
