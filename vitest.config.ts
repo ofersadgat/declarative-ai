@@ -14,7 +14,7 @@ const alias = readdirSync(packagesDir).flatMap((pkg) => [
 export default defineConfig({
   resolve: { alias },
   test: {
-    include: ["packages/*/test/**/*.test.ts"],
+    include: ["packages/*/test/**/*.test.ts", "test/**/*.test.ts"],
     environment: "node",
   },
 });
