@@ -8,6 +8,13 @@ One seam, `Executor.start(op, ctx)`. It knows nothing about LLMs, validation, pe
 npm i @declarative-ai/exec
 ```
 
+## A memo on disk
+
+`@declarative-ai/exec/file-memo` (Node only) keeps a model's answers in a folder, so the same question is
+answered once across runs and processes: `compose(model).with(withFileMemo({ directory, namespace }))`.
+It is `withMemoize` over a `FileMemoCache` (one JSON file per key, written whole), behind
+`withoutSession`, which drops `ctx.session` so a fresh session id from the engine does not change the key.
+
 ## Where it sits
 
 Depends on `@declarative-ai/json`, `@declarative-ai/ops`.

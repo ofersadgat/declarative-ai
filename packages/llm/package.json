@@ -34,6 +34,10 @@
       "types": "./dist/model-catalog.d.ts",
       "default": "./dist/model-catalog.js"
     },
+    "./presets": {
+      "types": "./dist/presets.d.ts",
+      "default": "./dist/presets.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

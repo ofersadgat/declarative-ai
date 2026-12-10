@@ -8,6 +8,13 @@ The direct call path is executor-free: `executeLlmCall(definition, environment)`
 npm i @declarative-ai/llm
 ```
 
+## Presets
+
+`@declarative-ai/llm/presets` (pure, no imports) says what a preset's `model` may be — a model id, or
+`{ candidates, choose: "first-available" | "most-left" }` — and makes every choice over an availability
+predicate the host supplies. `withPresetModels` in `@declarative-ai/promptop` applies presets in front of
+a prompt tree.
+
 ## Where it sits
 
 Depends on `@declarative-ai/json`.

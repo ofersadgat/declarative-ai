@@ -23,6 +23,13 @@ failure that reads like provider slowness. The wait is reported separately as `m
 npm i @declarative-ai/promptop
 ```
 
+## Presets
+
+`withPresetModels(options, defaults, inner)` expands a call's `configRef` preset before it is routed
+(the defaults, then the preset, then the call's own config), turns a preset's model into a model id —
+a candidate list is chosen from when a session starts, and the session keeps that choice — and fails a
+call none of whose candidates can run here, naming each and why.
+
 ## Where it sits
 
 Depends on `@declarative-ai/exec`, `@declarative-ai/json`, `@declarative-ai/llm`, `@declarative-ai/ops`.

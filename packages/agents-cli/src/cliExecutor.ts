@@ -12,6 +12,8 @@
  */
 import { AgentExecutor, type AgentExecutorOptions } from "@declarative-ai/agents-api";
 import type { AgentQuery } from "@declarative-ai/agents-api";
+import type { ExecHandle, ExecServices, InlineFamily, Operation, ResolvedValue, RuntimeCapabilities } from "@declarative-ai/exec";
+import type { LlmMetrics } from "@declarative-ai/llm";
 import { createCliAgentQuery, type CliAgentOptions } from "./cliQuery.js";
 import { createCodexAgentQuery, type CodexAgentOptions } from "./codexQuery.js";
 import { CLI_CONFIG_ONLY_CAPS, CLI_DELEGATED_CAPS } from "./runtime.js";
@@ -57,6 +59,34 @@ export class AgentCliExecutor extends AgentExecutor {
     if (this.cli.query !== undefined) return this.cli.query;
     const { command, args, spawn, startBridge } = this.cli;
     return createCliAgentQuery({ command, args, spawn, startBridge });
+  }
+}
+
+/**
+ * The record of a CLI agent run as a plain prompt ({@link AgentCliPromptExecutor}): no tools, so it
+ * does not act on the world, and so it IS memoizable and read-only, with no session to resume or fork.
+ * An agent's own record says the opposite, because an agent normally acts — and without this the memo
+ * skips the route silently, and every run pays again and may answer differently.
+ */
+export const CLI_PROMPT_CAPS: RuntimeCapabilities = { ...CLI_CONFIG_ONLY_CAPS, memoizable: true, mutatesWorkspace: false, readOnly: true, sessionResume: false, sessionFork: false };
+
+export type AgentCliPromptExecutorOptions = Omit<AgentCliExecutorOptions, "injectTools" | "capabilities">;
+
+/**
+ * `claude` as a model behind a prompt: every op runs with its tools off (`toolChoice: "none"`, which the
+ * CLI takes as `--tools ""`) and none of ours injected, under {@link CLI_PROMPT_CAPS}. For a host that
+ * sends untrusted text — a diff whoever opened a merge request wrote — where a CLI with tools of its own
+ * could be asked by that text to act on the machine (topodiff's review host).
+ */
+export class AgentCliPromptExecutor extends AgentCliExecutor {
+  constructor(options: AgentCliPromptExecutorOptions = {}) {
+    super({ ...options, injectTools: false, capabilities: CLI_PROMPT_CAPS });
+  }
+
+  override start(op: Operation<InlineFamily>, ctx: ExecServices): ExecHandle<ResolvedValue, LlmMetrics> {
+    if (op.kind !== "prompt") return super.start(op, ctx);
+    const config = op.config !== null && typeof op.config === "object" && !Array.isArray(op.config) ? op.config : {};
+    return super.start({ ...op, config: { ...config, toolChoice: "none" } } as Operation<InlineFamily>, ctx);
   }
 }
 

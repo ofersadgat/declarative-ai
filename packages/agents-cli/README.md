@@ -8,6 +8,12 @@ A workflow authored against one adapter runs against the other; only how the age
 npm i @declarative-ai/agents-cli
 ```
 
+## As a plain model
+
+`AgentCliPromptExecutor` runs `claude` as a model behind a prompt: every op goes out with the CLI's
+tools off and none of ours injected, under `CLI_PROMPT_CAPS` (memoizable, read-only, no sessions). For a
+host that sends text it did not write, such as a diff from a merge request.
+
 ## Where it sits
 
 Depends on `@declarative-ai/agents-api`, `@declarative-ai/exec`, `@declarative-ai/json`, `@declarative-ai/ops`.

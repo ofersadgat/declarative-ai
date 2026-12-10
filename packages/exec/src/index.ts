@@ -17,6 +17,7 @@ export * from "./resolvedOperation.js";
 export * from "./memo.js";
 export * from "./hydrate.js";
 export * from "./wrappers.js";
+export * from "./standalone.js";
 export * from "./concurrency.js";
 export * from "./deadline.js";
 export * from "./retry.js";

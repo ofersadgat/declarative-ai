@@ -26,6 +26,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./file-memo": {
+      "types": "./dist/file-memo.d.ts",
+      "default": "./dist/file-memo.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

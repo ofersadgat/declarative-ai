@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { isOk, promptOp, type ExecServices } from "@declarative-ai/exec";
 import type { AgentQuery, AgentQueryOptions } from "@declarative-ai/agents-api";
-import { AgentCliExecutor, AgentCodexExecutor } from "../src/cliExecutor.js";
+import { AgentCliExecutor, AgentCliPromptExecutor, AgentCodexExecutor, CLI_PROMPT_CAPS } from "../src/cliExecutor.js";
 import { CLI_CONFIG_ONLY_CAPS, CLI_DELEGATED_CAPS } from "../src/runtime.js";
 import { CODEX_CAPS } from "../src/codexRuntime.js";
 import type { SpawnProcess } from "../src/process.js";
@@ -106,5 +106,21 @@ describe("AgentCodexExecutor", () => {
     expect(isOk(result)).toBe(true);
     expect(seen?.permissionMode).toBe("plan");
     expect(seen?.disallowedTools).toBeUndefined();
+  });
+});
+
+describe("AgentCliPromptExecutor", () => {
+  it("runs every prompt with the CLI's tools off and none of ours, under a memoizable, read-only record", async () => {
+    let seen: AgentQueryOptions | undefined;
+    const query: AgentQuery = async function* (opts) {
+      seen = opts;
+      yield { type: "result", result: { text: "ok" } };
+    };
+    const exec = new AgentCliPromptExecutor({ query });
+    expect(exec.capabilities).toEqual(CLI_PROMPT_CAPS);
+    expect(exec.capabilities).toMatchObject({ memoizable: true, mutatesWorkspace: false, readOnly: true, sessionResume: false, sessionFork: false });
+    const result = await exec.start(op(), {}).result;
+    expect(isOk(result)).toBe(true);
+    expect(seen?.toolChoice).toBe("none");
   });
 });
