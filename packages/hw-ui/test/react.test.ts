@@ -39,3 +39,29 @@ describe("running a UI function's frozen code", () => {
     expect(() => evaluateUiModule(code, modules)).toThrow(/cannot import 'node:fs'/);
   });
 });
+
+describe("asRequired", () => {
+  // Like React Native's exports: getters, one of which throws where its native half is missing.
+  const namespace = Object.defineProperties({}, {
+    View: { enumerable: true, get: () => "View" },
+    PushNotificationIOS: { enumerable: true, get: () => { throw new Error("no native module"); } },
+  });
+
+  it("reads a name only when it is used", () => {
+    const required = asRequired(namespace);
+    expect(required.View).toBe("View");
+    expect(() => required.PushNotificationIOS).toThrow("no native module");
+    expect(Object.keys(required)).toEqual(["View", "PushNotificationIOS", "default", "__esModule"]);
+  });
+
+  it("is the namespace itself as default, and says it is an ES module", () => {
+    const required = asRequired(namespace);
+    expect(required.default).toBe(namespace);
+    expect(required.__esModule).toBe(true);
+  });
+
+  it("lets a UI function import from a namespace with a name it never reads", () => {
+    const code = transpileUiModule("/w/Uses.tsx", `import { View } from "react-native"; export const v = View;`);
+    expect(evaluateUiModule(code, { "react-native": asRequired(namespace) })).toMatchObject({ v: "View" });
+  });
+});

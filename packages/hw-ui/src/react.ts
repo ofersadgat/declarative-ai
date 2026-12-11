@@ -138,7 +138,21 @@ export function evaluateUiModule(code: string, modules: Readonly<Record<string, 
   return module.exports;
 }
 
-/** A module namespace as `require` hands it to CommonJS: its names, and itself as `default`. */
+/**
+ * A module namespace as `require` hands it to CommonJS: its names, and itself as `default`. Each name is
+ * read when the UI function reads it, not before: React Native's exports are getters, and some load a
+ * module that throws where its native half is missing (`PushNotificationIOS` on iOS). Copying them all
+ * up front, as a spread does, stopped JaiRA's iOS app at launch.
+ */
 export function asRequired(namespace: object): Record<string, unknown> {
-  return { ...namespace, default: namespace, __esModule: true };
+  const required: Record<string, unknown> = {};
+  for (const name of Object.keys(namespace)) {
+    if (name === "default") continue;
+    Object.defineProperty(required, name, {
+      enumerable: true,
+      configurable: true,
+      get: () => (namespace as Record<string, unknown>)[name],
+    });
+  }
+  return Object.assign(required, { default: namespace, __esModule: true });
 }
