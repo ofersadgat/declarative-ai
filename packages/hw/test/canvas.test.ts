@@ -2,12 +2,12 @@
  * A JSON Canvas file as a state (SPEC §5.5), `{ "$var" }` arguments (SPEC §8.3), and the
  * `render_canvas` contract (SPEC §8.4).
  *
- * What is under test is what a canvas IS to a run. Its named nodes — of any type — are variables whose
- * defaults the file holds and whose values the run holds; its workflow nodes are children, wired by
- * its edges into inputs, between each other, and assigned back to variables; `role` gives it a
- * signature, so it can be called and runs what its outputs need; `workflow` makes it the UI of a
- * workflow, its names bound to the workflow's. Opened by a person, it runs nothing by itself and draws
- * itself with `render_canvas`, handed its variables' values by name.
+ * What is under test is what a canvas IS to a run. Its nodes with a role — of any type — are variables
+ * whose defaults the file holds and whose values the run holds; its workflow nodes are children, wired
+ * by its edges into inputs, between each other, and assigned back to variables; `input` and `output`
+ * give it a signature, so it can be called and runs what its outputs need; `workflow` makes it the UI
+ * of a workflow, each role bound to the workflow's name of its kind. Opened by a person, it runs
+ * nothing by itself and draws itself with `render_canvas`, handed its variables' values by name.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -135,13 +135,13 @@ const SHOUT = {
   operation: { kind: "function", function: "upper", args: { s: { $binding: ".inputs.text" } } },
 };
 
-/** idea → shout → out: a named text node into an inline node, whose output is assigned to another. */
+/** idea → shout → out: a variable text node into an inline node, whose output is assigned to another. */
 function board(extra: Partial<JsonCanvas> = {}): JsonCanvas {
   return {
     nodes: [
-      { id: "idea", type: "text", name: "idea", text: "a canvas", ...at },
+      { id: "idea", type: "text", name: "idea", role: "variable", text: "a canvas", ...at },
       { id: "shout", type: "text", text: fence("hw", SHOUT), ...at, x: 300 },
-      { id: "out", type: "text", name: "out", text: "", ...at, x: 600 },
+      { id: "out", type: "text", name: "out", role: "variable", text: "", ...at, x: 600 },
       { id: "note", type: "text", text: "a note — drawn only", ...at, x: 900 },
       { id: "g", type: "group", label: "layout only", x: -50, y: -50, width: 2000, height: 400 },
       ...(extra.nodes ?? []),
@@ -202,14 +202,14 @@ describe("reading a canvas", () => {
     expect(inlineWorkflowOf(`${fence("hw", "{}")}\n${fence("hw", "{}")}`)).toBeUndefined();
   });
 
-  it("reads flat keys: a variable per named node, a child per workflow node, every other edge drawn only", () => {
+  it("reads flat keys: a variable per node with a role, a child per workflow node, every other edge drawn only", () => {
     const states = canvasStates(board(), "board", { mode: "opened" });
     expect(Object.keys(states).sort()).toEqual(["board", "board/shout"]);
     const def = states["board"]!;
     expect(def.vars![CANVAS_VAR]).toMatchObject({ fileValue: true });
     expect(def.vars!["idea"]).toEqual({ schema: { type: "string" }, default: "a canvas", fileValue: true });
     expect(def.vars!["out"]).toEqual({ schema: { type: "string" }, default: "", fileValue: true });
-    // A node with no name is not a variable, and a group with no name is layout.
+    // A node with no role is not a variable, and a group with no role is layout.
     expect(Object.keys(def.vars!).sort()).toEqual(["canvas", "idea", "out"]);
     expect(def.operation).toEqual({
       kind: "function",
@@ -241,13 +241,13 @@ describe("reading a canvas", () => {
     expect(def).not.toHaveProperty("label");
     expect(def).not.toHaveProperty("inputs");
     expect(def).not.toHaveProperty("outputs");
-    // No node is named, so none is a variable, and the edge joins a note: it is drawn only.
+    // No node has a role, so none is a variable, and the edge joins a note: it is drawn only.
     expect(Object.keys(def.vars!)).toEqual([CANVAS_VAR]);
     expect(def.children).toEqual({ shout: { state: "b/shout", encloses: true } });
   });
 
   it("ignores keys and node types it does not know", () => {
-    const doc = board({ nodes: [{ id: "x", type: "sticker", name: "ignored", ...at } as never], edges: [{ id: "to-x", fromNode: "idea", toNode: "x" }] });
+    const doc = board({ nodes: [{ id: "x", type: "sticker", name: "ignored", role: "variable", ...at } as never], edges: [{ id: "to-x", fromNode: "idea", toNode: "x" }] });
     (doc as Record<string, unknown>)["zoomLevel"] = 3;
     (doc.nodes![0] as Record<string, unknown>)["flex"] = { grow: 1 };
     const states = canvasStates(doc, "b");
@@ -257,18 +257,18 @@ describe("reading a canvas", () => {
   it("types each variable by its node: text, text parsed by its schema, file, link, group", () => {
     const doc: JsonCanvas = {
       nodes: [
-        { id: "t", type: "text", name: "words", text: "plain", ...at },
-        { id: "n", type: "text", name: "count", text: "42", schema: { type: "integer" }, ...at },
-        { id: "o", type: "text", name: "opts", text: '{ "a": [1, 2] }', schema: { type: "object" }, ...at },
-        { id: "e", type: "text", name: "unset", text: "  ", schema: { type: "number" }, ...at },
-        { id: "f", type: "file", name: "spec", file: "docs/spec.md", subpath: "#Goals", ...at },
-        { id: "w", type: "file", name: "flow", file: "flows/w.json", ...at },
-        { id: "l", type: "link", name: "home", url: "https://example.com", ...at },
+        { id: "t", type: "text", name: "words", role: "variable", text: "plain", ...at },
+        { id: "n", type: "text", name: "count", role: "variable", text: "42", schema: { type: "integer" }, ...at },
+        { id: "o", type: "text", name: "opts", role: "variable", text: '{ "a": [1, 2] }', schema: { type: "object" }, ...at },
+        { id: "e", type: "text", name: "unset", role: "variable", text: "  ", schema: { type: "number" }, ...at },
+        { id: "f", type: "file", name: "spec", role: "variable", file: "docs/spec.md", subpath: "#Goals", ...at },
+        { id: "w", type: "file", name: "flow", role: "variable", file: "flows/w.json", ...at },
+        { id: "l", type: "link", name: "home", role: "variable", url: "https://example.com", ...at },
         // A group's value is the object of the variables inside it — nested groups nest.
-        { id: "g", type: "group", name: "form", x: 5000, y: 0, width: 1000, height: 1000 },
-        { id: "g1", type: "text", name: "title", text: "T", x: 5010, y: 10, width: 100, height: 50 },
-        { id: "gi", type: "group", name: "meta", x: 5100, y: 100, width: 500, height: 500 },
-        { id: "g2", type: "text", name: "pages", text: "3", schema: { type: "integer" }, x: 5110, y: 110, width: 50, height: 50 },
+        { id: "g", type: "group", name: "form", role: "variable", x: 5000, y: 0, width: 1000, height: 1000 },
+        { id: "g1", type: "text", name: "title", role: "variable", text: "T", x: 5010, y: 10, width: 100, height: 50 },
+        { id: "gi", type: "group", name: "meta", role: "variable", x: 5100, y: 100, width: 500, height: 500 },
+        { id: "g2", type: "text", name: "pages", role: "variable", text: "3", schema: { type: "integer" }, x: 5110, y: 110, width: 50, height: 50 },
       ],
     };
     const vars = canvasStates(doc, "b").b!.vars!;
@@ -277,7 +277,7 @@ describe("reading a canvas", () => {
     expect(vars["opts"]).toMatchObject({ default: { a: [1, 2] } });
     expect(vars["unset"]).toEqual({ schema: { type: "number" } });
     expect(vars["spec"]).toMatchObject({ schema: CANVAS_FILE_SCHEMA, default: { path: "docs/spec.md", subpath: "#Goals", mediaType: "text/markdown" } });
-    // A named file node is a value even when the file is a workflow.
+    // A file node with a role is a value even when the file is a workflow.
     expect(vars["flow"]).toMatchObject({ default: { path: "flows/w.json", mediaType: "application/json" } });
     expect(vars["home"]).toMatchObject({ schema: { type: "string" }, default: "https://example.com" });
     expect(vars["form"]).toMatchObject({
@@ -289,9 +289,64 @@ describe("reading a canvas", () => {
     expect(vars).not.toHaveProperty("pages");
     expect(canvasVariableNodes(doc).find((v) => v.node === "g2")).toEqual({ node: "g2", path: ["form", "meta", "pages"] });
     expect(mediaTypeOf("a/b.PNG")).toBe("image/png");
-    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", name: "n", text: "{", schema: { type: "object" }, ...at }] }, "b")).toThrow(/does not parse/);
-    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", name: "not a name", text: "", ...at }] }, "b")).toThrow(/not a variable name/);
-    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", name: "x", text: fence("hw", SHOUT), ...at }] }, "b")).toThrow(/inline workflow and has a name/);
+    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", name: "n", role: "variable", text: "{", schema: { type: "object" }, ...at }] }, "b")).toThrow(/does not parse/);
+    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", name: "not a name", role: "variable", text: "", ...at }] }, "b")).toThrow(/not a variable name/);
+    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", role: "constant" as never, text: "", ...at }] }, "b")).toThrow(/node 'n': role must be "input", "output" or "variable"/);
+  });
+
+  it("makes a node a variable by its role alone: a name without one means nothing to hw", () => {
+    const doc: JsonCanvas = {
+      nodes: [
+        { id: "labelled", type: "text", name: "labelled", text: "a note with a name", ...at },
+        { id: "box", type: "group", name: "box", x: 5000, y: 0, width: 1000, height: 1000 },
+        { id: "inside", type: "text", name: "inside", text: "not a field", x: 5010, y: 10, width: 100, height: 50 },
+        { id: "ref", type: "file", name: "ref", file: "pics/a.png", ...at },
+        { id: "home", type: "link", name: "home", url: "https://example.com", ...at },
+      ],
+    };
+    const def = canvasStates(doc, "b", { mode: "opened" }).b!;
+    expect(Object.keys(def.vars!)).toEqual([CANVAS_VAR]);
+    expect((def.operation as { args: { variables: unknown } }).args.variables).toEqual({});
+    expect(canvasVariableNodes(doc)).toEqual([]);
+    // In a group with a role, only members with a role are fields.
+    const grouped: JsonCanvas = { nodes: [{ ...doc.nodes![1]!, role: "variable" }, doc.nodes![2]!, { id: "field", type: "text", role: "variable", text: "F", x: 5200, y: 10, width: 100, height: 50 }] };
+    expect(canvasStates(grouped, "b").b!.vars!["box"]).toMatchObject({ schema: { type: "object", properties: { field: { type: "string" } } }, default: { field: "F" } });
+  });
+
+  it("names a variable by its name, else by its id — and refuses a role with neither, naming the node", () => {
+    const doc: JsonCanvas = {
+      nodes: [
+        { id: "by_id", type: "text", role: "variable", text: "named by its id", ...at },
+        { id: "n-1", type: "text", role: "input", name: "named", text: "named by its name", ...at },
+      ],
+    };
+    const def = canvasStates(doc, "b").b!;
+    expect(def.vars!["by_id"]).toMatchObject({ default: "named by its id" });
+    expect(def.inputs).toEqual({ named: { schema: { type: "string" }, default: "named by its name", fileValue: true } });
+    expect(canvasVariableNodes(doc)).toEqual([
+      { node: "by_id", path: ["by_id"] },
+      { node: "n-1", path: ["named"] },
+    ]);
+    expect(() => canvasStates({ nodes: [{ id: "n-2", type: "text", role: "output", text: "", ...at }] }, "b")).toThrow(/node 'n-2' has role 'output' but no name, and its id is not an identifier/);
+    expect(() => canvasStates({ nodes: [{ id: "7a6f0c", type: "link", role: "variable", url: "https://example.com", ...at }] }, "b")).toThrow(/node '7a6f0c'.*give it a name/);
+  });
+
+  it("reads a file node naming a workflow, and a text node holding one, as variables with a role — and runs them without", () => {
+    const doc: JsonCanvas = {
+      nodes: [
+        { id: "flow", type: "file", role: "variable", file: "tools/shout.json", ...at },
+        { id: "source", type: "text", role: "variable", text: fence("hw", SHOUT), ...at },
+        { id: "tool", type: "file", name: "ignored", file: "tools/shout.json", ...at },
+        { id: "inline", type: "text", name: "ignored_too", text: fence("hw", SHOUT), ...at },
+      ],
+    };
+    const states = canvasStates(doc, "b", { stateOf: (ref) => (ref === "tools/shout" ? (SHOUT as unknown as StateDef) : undefined) });
+    const def = states["b"]!;
+    expect(def.vars!["flow"]).toMatchObject({ schema: CANVAS_FILE_SCHEMA, default: { path: "tools/shout.json", mediaType: "application/json" } });
+    expect(def.vars!["source"]).toMatchObject({ schema: { type: "string" }, default: fence("hw", SHOUT) });
+    expect(Object.keys(def.children!).sort()).toEqual(["inline", "tool"]);
+    expect(def.children!["tool"]).toMatchObject({ state: "tools/shout" });
+    expect(Object.keys(states).sort()).toEqual(["b", "b/inline"]);
   });
 
   it("infers a port from the only one on that side, or the one named like the variable — and refuses an ambiguous edge, naming it", () => {
@@ -302,9 +357,9 @@ describe("reading a canvas", () => {
     };
     const named: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", name: "idea", text: "x", ...at },
+        { id: "idea", type: "text", name: "idea", role: "variable", text: "x", ...at },
         { id: "w", type: "text", text: fence("hw", TWO), ...at, inputs: { text: "'t'" } },
-        { id: "out", type: "text", name: "out", text: "", ...at },
+        { id: "out", type: "text", name: "out", role: "variable", text: "", ...at },
       ],
       edges: [
         { id: "in", fromNode: "idea", toNode: "w" },
@@ -325,7 +380,7 @@ describe("reading a canvas", () => {
     const NUMBERED = { ...SHOUT, inputs: { n: { schema: { type: "integer" } } }, outputs: { result: { schema: { type: "object" } } } };
     const wrongIn: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", name: "idea", text: "x", ...at },
+        { id: "idea", type: "text", name: "idea", role: "variable", text: "x", ...at },
         { id: "w", type: "text", text: fence("hw", NUMBERED), ...at },
       ],
       edges: [{ id: "typed", fromNode: "idea", toNode: "w" }],
@@ -334,7 +389,7 @@ describe("reading a canvas", () => {
     const wrongOut: JsonCanvas = {
       nodes: [
         { id: "w", type: "text", text: fence("hw", { ...NUMBERED, inputs: {} }), ...at },
-        { id: "out", type: "text", name: "out", text: "", ...at },
+        { id: "out", type: "text", name: "out", role: "variable", text: "", ...at },
       ],
       edges: [{ id: "stringify", fromNode: "w", toNode: "out" }],
     };
@@ -439,11 +494,11 @@ describe("an opened canvas", () => {
   it("assigns a node's output to a variable inside a group — the group's field", async () => {
     const doc: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", name: "idea", text: "in a group", ...at },
+        { id: "idea", type: "text", name: "idea", role: "variable", text: "in a group", ...at },
         { id: "shout", type: "text", text: fence("hw", SHOUT), ...at },
-        { id: "g", type: "group", name: "result", x: 1000, y: 0, width: 600, height: 400 },
-        { id: "loud", type: "text", name: "loud", text: "", x: 1010, y: 10, width: 100, height: 50 },
-        { id: "kept", type: "text", name: "kept", text: "untouched", x: 1200, y: 10, width: 100, height: 50 },
+        { id: "g", type: "group", name: "result", role: "variable", x: 1000, y: 0, width: 600, height: 400 },
+        { id: "loud", type: "text", name: "loud", role: "variable", text: "", x: 1010, y: 10, width: 100, height: 50 },
+        { id: "kept", type: "text", name: "kept", role: "variable", text: "untouched", x: 1200, y: 10, width: 100, height: 50 },
       ],
       edges: [
         { id: "e1", fromNode: "idea", toNode: "shout" },
@@ -465,10 +520,10 @@ describe("an opened canvas", () => {
     const reads = { ...SHOUT, inputs: {}, operation: { ...SHOUT.operation, args: { s: { $binding: ".vars.idea" } } } };
     const doc: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", name: "idea", text: "scoped", ...at },
+        { id: "idea", type: "text", name: "idea", role: "variable", text: "scoped", ...at },
         { id: "reader", type: "text", text: fence("hw", reads), ...at },
         { id: "unwired", type: "text", text: fence("hw", SHOUT), ...at, inputs: { text: ".vars.idea" } },
-        { id: "out", type: "text", name: "out", text: "", ...at },
+        { id: "out", type: "text", name: "out", role: "variable", text: "", ...at },
       ],
       edges: [
         { id: "e1", fromNode: "reader", toNode: "out" },
@@ -492,9 +547,9 @@ describe("an opened canvas", () => {
   it("mounts a file node as a state from elsewhere — reading its ports for the edges, reached only through its inputs", async () => {
     const doc: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", name: "idea", text: "outside", ...at },
+        { id: "idea", type: "text", name: "idea", role: "variable", text: "outside", ...at },
         { id: "tool", type: "file", file: "tools/shout.json", ...at },
-        { id: "out", type: "text", name: "out", text: "", ...at },
+        { id: "out", type: "text", name: "out", role: "variable", text: "", ...at },
       ],
       edges: [
         { id: "e1", fromNode: "idea", toNode: "tool" },
@@ -523,9 +578,9 @@ describe("an opened canvas", () => {
     };
     const doc: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", name: "idea", text: "early", ...at },
+        { id: "idea", type: "text", name: "idea", role: "variable", text: "early", ...at },
         { id: "echo", type: "text", text: fence("hw", ECHO), ...at },
-        { id: "out", type: "text", name: "out", text: "", ...at },
+        { id: "out", type: "text", name: "out", role: "variable", text: "", ...at },
       ],
       edges: [
         { id: "e1", fromNode: "idea", toNode: "echo" },
@@ -551,10 +606,10 @@ describe("an opened canvas", () => {
   it("refuses to run a node whose wired producer has never finished, naming it", async () => {
     const doc: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", name: "idea", text: "two steps", ...at },
+        { id: "idea", type: "text", name: "idea", role: "variable", text: "two steps", ...at },
         { id: "first", type: "text", text: fence("hw", SHOUT), ...at },
         { id: "second", type: "text", text: fence("hw", SHOUT), ...at },
-        { id: "out", type: "text", name: "out", text: "", ...at },
+        { id: "out", type: "text", name: "out", role: "variable", text: "", ...at },
       ],
       edges: [
         { id: "e1", fromNode: "idea", toNode: "first" },
@@ -610,7 +665,7 @@ describe("a called canvas", () => {
       { id: "topic", type: "text", name: "topic", role: "input", text: "the default", ...at },
       { id: "second", type: "text", text: fence("hw", SHOUT), ...at },
       { id: "first", type: "text", text: fence("hw", SHOUT), ...at },
-      { id: "mid", type: "text", name: "mid", text: "", ...at },
+      { id: "mid", type: "text", name: "mid", role: "variable", text: "", ...at },
       { id: "idle", type: "text", text: fence("hw", SHOUT), ...at, inputs: { text: "'never'" } },
       { id: "answer", type: "text", name: "answer", role: "output", text: "", ...at },
     ],
@@ -665,7 +720,9 @@ describe("a called canvas", () => {
     expect(() => canvasStates(cyclic, "c")).toThrow(/cycle: (a → b → a|b → a → b)/);
     // Opened, nothing runs by itself, and there is no order to find.
     expect(canvasStates(cyclic, "c", { mode: "opened" }).c!.sequence).toEqual([]);
-    expect(() => canvasStates({ nodes: [{ id: "g", type: "group", name: "g", ...at }, { id: "m", type: "text", name: "m", role: "input", text: "", x: 10, y: 10, width: 10, height: 10 }] }, "c")).toThrow(/put role on the group/);
+    const grouped = (role: "input" | "variable"): JsonCanvas => ({ nodes: [{ id: "g", type: "group", role: "output", ...at }, { id: "m", type: "text", role, text: "", x: 10, y: 10, width: 10, height: 10 }] });
+    expect(() => canvasStates(grouped("input"), "c")).toThrow(/node 'm' sits inside the group 'g'.*put "input" on the group/);
+    expect(canvasStates(grouped("variable"), "c").c!.outputs).toEqual({ g: { schema: { type: "object", properties: { m: { type: "string" } } }, binding: ".vars.g" } });
   });
 });
 
@@ -684,10 +741,10 @@ describe("a canvas that is the UI of a workflow", () => {
   const backed: JsonCanvas = {
     workflow: "w.json",
     nodes: [
-      { id: "topic", type: "text", name: "topic", text: "shown", ...at },
-      { id: "draft", type: "text", name: "draft", text: "the node's own text", ...at },
-      { id: "answer", type: "text", name: "answer", text: "not yet", ...at },
-      { id: "mine", type: "text", name: "mine", text: "the canvas's", ...at },
+      { id: "topic", type: "text", name: "topic", role: "input", text: "shown", ...at },
+      { id: "draft", type: "text", name: "draft", role: "variable", text: "the node's own text", ...at },
+      { id: "answer", type: "text", name: "answer", role: "output", text: "not yet", ...at },
+      { id: "mine", type: "text", name: "mine", role: "variable", text: "the canvas's", ...at },
       { id: "reader", type: "text", text: fence("hw", READS_DRAFT), ...at },
     ],
     edges: [{ id: "e", fromNode: "reader", toNode: "mine" }],
@@ -714,8 +771,32 @@ describe("a canvas that is the UI of a workflow", () => {
       answer: { owner: "workflow", readOnly: true, schema: { type: "string" } },
       mine: { owner: "canvas", schema: { type: "string" } },
     });
-    expect(() => canvasStates({ ...backed, nodes: [{ ...backed.nodes![0]!, role: "input" }] }, "b", { stateOf: () => W })).toThrow(/role is its, not the canvas's/);
     expect(() => canvasStates(backed, "b")).toThrow(/'workflow': 'w.json' is not a workflow this canvas can read/);
+  });
+
+  it("binds each role to the workflow's name of its kind, and refuses an input or output the workflow does not have", () => {
+    const stateOf = (ref: string) => (ref === "w" ? W : undefined);
+    const shownBy = (doc: JsonCanvas) => (canvasStates(doc, "b", { mode: "opened", stateOf })["b/$canvas"]!.operation as { args: { variables: unknown } }).args.variables;
+    const node = (id: string, role: "input" | "output" | "variable", extra: Record<string, unknown> = {}) => ({ id, type: "text" as const, role, text: "", ...at, ...extra });
+    // `variable` binds a root variable when the workflow has one; else it is the canvas's own — even
+    // named like the workflow's input or output, which only `input` and `output` bind.
+    expect(shownBy({ workflow: "w.json", nodes: [node("draft", "variable"), node("topic", "variable"), node("answer", "variable"), node("own", "variable")] })).toEqual({
+      draft: { owner: "workflow", schema: { type: "string" } },
+      topic: { owner: "canvas", schema: { type: "string" } },
+      answer: { owner: "canvas", schema: { type: "string" } },
+      own: { owner: "canvas", schema: { type: "string" } },
+    });
+    // A name, not the id, is what binds.
+    expect(shownBy({ workflow: "w.json", nodes: [node("n-1", "input", { name: "topic" }), node("n-2", "output", { name: "answer" })] })).toEqual({
+      topic: { owner: "workflow", readOnly: true, schema: { type: "string" } },
+      answer: { owner: "workflow", readOnly: true, schema: { type: "string" } },
+    });
+    expect(() => canvasStates({ workflow: "w.json", nodes: [node("draft", "input")] }, "b", { stateOf })).toThrow(/node 'draft' has role "input", and the workflow 'w.json' has no input 'draft' — its inputs: 'topic'/);
+    expect(() => canvasStates({ workflow: "w.json", nodes: [node("topic", "output")] }, "b", { stateOf })).toThrow(/node 'topic' has role "output", and the workflow 'w.json' has no output 'topic' — its outputs: 'answer'/);
+    expect(() => canvasStates({ workflow: "w.json", nodes: [node("answer", "input")] }, "b", { stateOf })).toThrow(/no input 'answer'/);
+    // An edge from a node into the workflow's input or output is refused, by its kind.
+    const writes = { workflow: "w.json", nodes: [node("topic", "input"), { id: "shout", type: "text" as const, text: fence("hw", SHOUT), ...at }], edges: [{ id: "into", fromNode: "shout", toNode: "topic" }] };
+    expect(() => canvasStates(writes, "b", { stateOf })).toThrow(/edge 'into': 'topic' is the workflow's input/);
   });
 
   it("refuses a node whose type does not fit the workflow name it binds to", () => {
@@ -747,7 +828,7 @@ describe("a canvas that is the UI of a workflow", () => {
     await stop();
   });
 
-  it("opened: a node named like the workflow's output shows it as soon as the workflow's own work is done, the canvas still open", async () => {
+  it("opened: an output node shows the workflow's output as soon as the workflow's own work is done, the canvas still open", async () => {
     const drawn: HubDrawing[] = [];
     const h = host({ onDrawing: (d) => drawn.push(structuredClone(d)) });
     const { engine, ofType } = h.start(files(backed), "b");
@@ -764,7 +845,7 @@ describe("a canvas that is the UI of a workflow", () => {
     await stop();
   });
 
-  it("opened: a node named like an output bound to a root variable follows the variable as it is set", async () => {
+  it("opened: an output node, the output bound to a root variable, follows the variable as it is set", async () => {
     const ECHOES: StateDef = {
       vars: { draft: { schema: { type: "string" } } },
       outputs: { echo: { schema: { type: "string" }, binding: ".vars.draft" } },
@@ -772,8 +853,8 @@ describe("a canvas that is the UI of a workflow", () => {
     const doc: JsonCanvas = {
       workflow: "e.json",
       nodes: [
-        { id: "draft", type: "text", name: "draft", text: "", ...at },
-        { id: "echo", type: "text", name: "echo", text: "not yet", ...at },
+        { id: "draft", type: "text", name: "draft", role: "variable", text: "", ...at },
+        { id: "echo", type: "text", name: "echo", role: "output", text: "not yet", ...at },
       ],
     };
     const h = host();
@@ -794,7 +875,7 @@ describe("a canvas that is the UI of a workflow", () => {
 
   it("opened: runs until a person closes it, and the canvas state's outputs are what they are then", async () => {
     const ECHOES = { vars: { draft: { schema: { type: "string" } } }, outputs: { echo: { schema: { type: "string" }, binding: ".vars.draft" } } };
-    const doc: JsonCanvas = { workflow: "e.json", nodes: [{ id: "draft", type: "text", name: "draft", text: "", ...at }] };
+    const doc: JsonCanvas = { workflow: "e.json", nodes: [{ id: "draft", type: "text", name: "draft", role: "variable", text: "", ...at }] };
     const h = host();
     const { engine } = h.start({ "e.json": ECHOES, "b.canvas": doc }, "b");
     const run = engine.run({ inputs: {} });
@@ -807,11 +888,11 @@ describe("a canvas that is the UI of a workflow", () => {
     expect(result.outputs).toEqual({ echo: "at the close" });
   });
 
-  it("opened: a script's return value fills the node named like its output, the canvas still open", async () => {
+  it("opened: a script's return value fills its output node, the canvas still open", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hw-canvas-backed-"));
     try {
       writeFileSync(join(dir, "w.ts"), `export default async function (topic: string): Promise<{ answer: string }> {\n  return { answer: topic + "!" };\n}`);
-      const doc: JsonCanvas = { workflow: "w.ts", nodes: [{ id: "answer", type: "text", name: "answer", text: "not yet", ...at }] };
+      const doc: JsonCanvas = { workflow: "w.ts", nodes: [{ id: "answer", type: "text", name: "answer", role: "output", text: "not yet", ...at }] };
       writeFileSync(join(dir, "b.canvas"), JSON.stringify(doc));
       const h = host();
       const bundle = await loadBundleFromDir(dir, "b", { functions: h.registry.functions, openCanvas: true });
@@ -918,7 +999,7 @@ describe("loading from a folder", () => {
       const source = `export default async function (text: string): Promise<{ result: string }> {\n  return { result: text + "!" };\n}`;
       const doc: JsonCanvas = {
         nodes: [
-          { id: "idea", type: "text", name: "idea", text: "x", ...at },
+          { id: "idea", type: "text", name: "idea", role: "variable", text: "x", ...at },
           { id: "bang", type: "text", text: fence("hw-ts", source), ...at },
         ],
         edges: [{ id: "e", fromNode: "idea", toNode: "bang" }],

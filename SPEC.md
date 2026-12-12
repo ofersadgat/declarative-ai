@@ -776,7 +776,7 @@ changes later:
   the parent's variable as it resolves, again whenever its value changes while the child runs, and at
   the child's success only if that value is not the one already written;
 - an `attach`'s `assigns` (§5.5) hands the child's outputs to the state attached to it the same way —
-  a backed canvas's node named like its workflow's output shows the output while the canvas keeps
+  a backed canvas's `output` node shows its workflow's output of that name while the canvas keeps
   the workflow open.
 
 Each write is a variable write like any other (§4.8): journaled as `var.written` with the producing
@@ -1385,19 +1385,21 @@ A canvas is a workflow in either of two ways, freely mixed in one file:
 - **Backed.** The file names a workflow, `"workflow": "<path>"`, and the canvas is that workflow's UI:
   its nodes show and edit the workflow's variables, and draw what it asks.
 
-**Variables.** A node of ANY type is a variable when it has `name`, an identifier. Its value depends on
-its type:
+**Variables.** A node of ANY type is a variable when it has `role`: `"input"`, `"output"` or
+`"variable"` (what each means is below). Its name is `name`, an identifier, else the node's id when
+that is one; a node with a role and neither is a load error naming it. Its value depends on its type:
 
 | Node | Its variable's value |
 | --- | --- |
 | `text` | its text — a string, or, with a `schema` that is not a string, the text parsed as JSON |
-| `file` that is not a workflow | a file reference, `{ path, subpath?, mediaType }`; the content is read when used, so an input may be a page, a PDF or an image |
+| `file` | a file reference, `{ path, subpath?, mediaType }`; the content is read when used, so an input may be a page, a PDF or an image — and a file that is a workflow is a reference too: the role says the node is a value |
 | `link` | its URL |
-| `group` | an object with one field per variable inside it (membership is the group's rectangle, as in the spec), so a group is a structured input or output |
+| `group` | an object with one field per variable inside it (membership is the group's rectangle, as in the spec), so a group is a structured input or output; a node inside it with no role is no field |
 
 A variable may carry `schema`, a JSON Schema; without one its type is its node type's (a string, a
-file reference, a URL, an object of its members' types). A node without `name` is not a variable:
-it is a note, a page or a picture, drawn and edited as itself.
+file reference, a URL, an object of its members' types). A node without `role` is not a variable:
+it is a note, a page or a picture, drawn and edited as itself, or a workflow node (below). `name`
+alone means nothing to hw; a board may show it as the node's label.
 
 **The file holds defaults; a run holds values.** A run starts each variable from its node. From then
 on the value lives in the run — in memory, journaled for replay and resume like any variable (§4.8) —
@@ -1408,19 +1410,22 @@ current value back as its node's default ("make default") is a later addition. A
 variable changes the reference it holds, not the file on disk; writing a project file is a step a
 workflow takes, reaching outward like any other effect.
 
-**Workflow nodes.** A workflow node is never a variable.
+**Workflow nodes.** A workflow node is never a variable: it has no role.
 
 | Node | Is |
 | --- | --- |
-| `text` whose whole text is one fenced code block with info string `hw` (a state document), `hw-yaml`, `hw-ts` or `hw-tsx` (a script, SCRIPTS.md) | An INLINE workflow: a child of the canvas, compiled as a file of that kind would be, with the state id `<canvas id>/<node id>`. It is part of the canvas's definition, so its scope's prototype is the canvas's (§4.8): it reads and assigns the canvas's variables by name. |
-| `file` naming a workflow — a state file, a script, another `.canvas` | A child MOUNT, keyed by the node's id, of the state that file is. It is a state from elsewhere, so it starts a new scope chain and reaches the canvas only through its ports. |
+| `text` with no `role` whose whole text is one fenced code block with info string `hw` (a state document), `hw-yaml`, `hw-ts` or `hw-tsx` (a script, SCRIPTS.md) | An INLINE workflow: a child of the canvas, compiled as a file of that kind would be, with the state id `<canvas id>/<node id>`. It is part of the canvas's definition, so its scope's prototype is the canvas's (§4.8): it reads and assigns the canvas's variables by name. |
+| `file` with no `role` naming a workflow — a state file, a script, another `.canvas` | A child MOUNT, keyed by the node's id, of the state that file is. It is a state from elsewhere, so it starts a new scope chain and reaches the canvas only through its ports. |
+
+The same node WITH a role is a variable holding what it holds: a text node its text, the fenced
+source as a string; a file node a reference to the workflow's file. It does not run.
 
 A workflow node may carry `inputs`: values for inputs no edge wires, written as bindings as in
 `children.<key>.inputs`. An input with neither takes its `default`.
 
 **Ports and edges.** A workflow node's PORTS are its inputs and outputs; a `.canvas` node's are its
-signature (below). An edge binds when it joins a variable and a workflow node, or two workflow nodes;
-every other edge is drawn only.
+signature (below). An edge binds when it joins a variable — a node with a role — and a workflow node,
+or two workflow nodes; every other edge is drawn only.
 
 | Edge | Means |
 | --- | --- |
@@ -1438,26 +1443,30 @@ any other, checked at load (§6.2): an edge whose types do not match is a load e
 workflow output that is not a string does not go into a text variable without a `schema` that says
 what it is.
 
-**The signature of a wired canvas.** A variable may carry `role`: `"input"` makes it one of the
-canvas's inputs, named and typed as the variable is, its node's value the default; `"output"` makes
-it an output, the variable's value at the end. Called by another workflow, or placed as a node on
-another canvas, the canvas takes its inputs and returns its outputs as any state does.
+**The signature of a wired canvas.** A variable's `role` says what it is to the canvas: `"input"`
+makes it one of the canvas's inputs, named and typed as the variable is, its node's value the
+default; `"output"` makes it an output, the variable's value at the end; `"variable"` keeps it
+internal, in neither. Called by another workflow, or placed as a node on another canvas, the canvas
+takes its inputs and returns its outputs as any state does.
 
 **The backing workflow.** With `"workflow": "<path>"`, the canvas state is that workflow with the
 canvas mounted in its root scope:
 
-- **Named nodes bind to the workflow's names** — its inputs (a script's parameters), the variables its
-  root declares (a script's top-level `let`s, a state's `vars`) and its outputs (drawn as soon as
-  each has a value, §4.3 — when the workflow's own work is done, a script's return value included,
-  or earlier where its binding resolves earlier). No edge is needed: the name is the link. A node whose name the workflow does not
-  have declares a variable of the canvas's own, in the canvas's scope, and is drawn as one.
+- **Roles bind to the workflow's names, by kind.** An `input` node binds the workflow's input of its
+  name (a script's parameter), read-only. An `output` node binds its output, read-only, drawn as soon
+  as it has a value (§4.3 — when the workflow's own work is done, a script's return value included,
+  or earlier where its binding resolves earlier). A `variable` node binds the variable of its name
+  the workflow's root declares (a script's top-level `let`, a state's `vars`) when there is one, and
+  otherwise declares a variable of the canvas's own, in the canvas's scope, and is drawn as one. No
+  edge is needed: the name is the link. An `input` or `output` node naming something the workflow
+  does not have as an input or an output is a load error naming the node.
 - **Scopes.** The canvas's scope's prototype is the workflow root's, so an inline node reads and
   assigns the workflow's variables through the chain (§4.8), and a change from the workflow redraws
   the node (§8.3).
 - **Typing.** A node bound to a workflow name has the workflow's type; a node whose type does not fit
   it is a load error, so renaming a variable in the workflow breaks the canvas at load, not silently.
-- **The signature is the workflow's.** `role` is refused in a backed canvas: it is called as its
-  workflow is.
+- **The signature is the workflow's.** A backed canvas is called as its workflow is: its `input` and
+  `output` nodes show the workflow's, and add none of their own.
 - **Opening it** starts a run of the workflow, or takes up one, as for any run; the canvas's own
   workflow nodes run inside it as children. The run ends when a person closes the canvas, or stops
   the run; the canvas state's outputs are the workflow's as they are then.
@@ -1502,12 +1511,15 @@ more than it:
   `fileValue` so it stays out of the snapshot hash. A text node with a `schema` that is not a string's
   is parsed as JSON; empty text gives no default, and text that does not parse is a load error. A file
   node's media type is read off its extension (`mediaTypeOf`), its type is `CANVAS_FILE_SCHEMA`. A
-  named file node is a variable even when its file is a workflow. A name must be an identifier, and
-  `canvas` is the document's; an inline workflow node with a name is a load error.
-- **Groups.** A variable sits in the smallest NAMED group whose rectangle holds its own (a group, in a
-  strictly larger one), and is then a field of the group's value, not a variable of its own. A group's
-  type is an object of its members' types unless it carries a `schema`. An unnamed group is layout
-  only. `role` on a member is refused: put it on the group. An edge from a member binds
+  file node with a role is a variable even when its file is a workflow, and a text node with a role
+  is its text even when that is one fenced workflow. A name must be an identifier, and `canvas` is the
+  document's. A `role` other than the three is a load error; without one, `name` is not read at all.
+  hw exports the roles as `CANVAS_ROLES` (`CanvasRole`, `isCanvasRole`).
+- **Groups.** A variable sits in the smallest group WITH A ROLE whose rectangle holds its own (a
+  group, in a strictly larger one), and is then a field of the group's value, not a variable of its
+  own. A group's type is an object of its members' types unless it carries a `schema`. A group with
+  no role is layout only. A member's role is `variable`; `input` or `output` on a member is refused:
+  put it on the group. An edge from a member binds
   `.vars.<group>.<member>`; one into a member assigns that field (`ChildAssign.path`, new: the object
   is copied with the field set, and the copy assigned). `canvasVariableNodes(document)` lists each
   variable node with its path, for a board drawing values over nodes.
@@ -1549,10 +1561,10 @@ more than it:
   `encloses`, listed in `LoadedState.attached`; the engine enters an attached child as the instance
   starts, before its operation, without moving the cursor, and the instance ends when it and the rest
   of its work have. The board `<id>/$canvas` holds `canvas`, the canvas's own variables, its inline
-  nodes and its run rules, and draws itself; its scope's prototype is the workflow root's. A node
-  named like a root variable of the workflow declares nothing and reads and writes the workflow's. One
-  named like an input is a read-only variable of the board (`const`, default `.inputs.<name>`, wired
-  from the workflow's inputs). One named like an output is a read-only board variable (`const`) that
+  nodes and its run rules, and draws itself; its scope's prototype is the workflow root's. A
+  `variable` node named like a root variable of the workflow declares nothing and reads and writes
+  the workflow's. An `input` node is a read-only variable of the board (`const`, default
+  `.inputs.<name>`, wired from the workflow's inputs). An `output` node is a read-only board variable (`const`) that
   holds the node's default until the output has a value: the mount's `attach.assigns` (new,
   `LoadedState.attachedAssigns` on the variant) hands each output to it as it resolves and again when
   it changes (§4.3), by the workflow's address — the one write a `const` takes (`VarScope.assign`'s
@@ -1568,6 +1580,11 @@ more than it:
   is code, so it is in the snapshot hash.
 - **The snapshot hash** leaves out `canvas`'s default, every variable node's default and every input
   default a node holds (`fileValue` on a var, on an input, and on its `SlotMeta`).
+
+**Superseded (2026-12-12).** A variable is marked by its role, not its name. Gone: a node of any type
+made a variable by `name` alone (and a named file node a reference, a named fenced text node a load
+error); a backed canvas refusing `role`, and binding a node to whichever of its workflow's root
+variables, inputs or outputs had its name, in that order.
 
 **Superseded (2026-12-11).** Gone with the earlier design: text-node variables as views into `canvas`
 (`VarDecl.view`, `canvasVarStore`, `VfsWriter`, `VarStore.keeps`), output values written as JSON
@@ -3334,9 +3351,9 @@ nodes show:
   scope's variables by name, each bound as a `$var` argument is (§8.3), with `assign` for each.
 - **Running.** A person's "Run" on a workflow node is the `canvas.run` user event its rule listens for;
   closing the canvas is `canvas.close`, which ends the canvas state.
-- **Outputs.** A node that shows an output — named like a backing workflow's, or wired from a workflow
-  node's — is drawn with the output's value as soon as it has one, and redrawn as it changes (§4.3);
-  before then it shows its default.
+- **Outputs.** A node that shows an output — a backed canvas's `output` node, or a variable wired
+  from a workflow node's output — is drawn with the output's value as soon as it has one, and redrawn
+  as it changes (§4.3); before then it shows its default.
 
 **Where a workflow's drawings appear.** hw journals every drawing with the address of the instance
 that made it and the config it was drawn with (`ui.drawn`, SCRIPTS §18.1 and §19). Placing it is
@@ -3368,8 +3385,8 @@ differs from the text above, or says more than it:
 
 - **The operation.** A canvas's board draws itself with
   `render_canvas({ canvas: { "$var": "canvas" }, variables: { <name>: { owner, readOnly?, schema? } } })`:
-  `variables` is a literal naming each variable its nodes show, who owns it (`"workflow"` for a name the
-  backing workflow has, else `"canvas"`), whether a person may assign it (a backing workflow's input
+  `variables` is a literal naming each variable its nodes show, who owns it (`"workflow"` for a node
+  its role binds to the backing workflow, else `"canvas"`), whether a person may assign it (a backing workflow's input
   or output may not), and its type. hw exports `RENDER_CANVAS`, `RENDER_CANVAS_SIGNATURE` (`canvas`,
   an object; `variables`, an optional object; returns `null`), `RenderCanvasArgs`,
   `CanvasVariableDecl`, `CANVAS_VAR`, `CANVAS_RUN_EVENT` (`"canvas.run"`, its options `{ node }`) and

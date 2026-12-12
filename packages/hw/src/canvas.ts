@@ -9,16 +9,20 @@
  * documents it IS, which `loadBundle` then loads like any other; nothing downstream knows a canvas
  * was involved.
  *
- *  - A node of any type with a `name` is a VARIABLE: a text node's text (parsed as JSON when its
- *    `schema` is not a string's), a file node's reference, a link node's URL, a group's object of the
- *    variables inside it. The file holds each one's default; a run holds its value.
- *  - A text node that is one fenced `hw` / `hw-yaml` / `hw-ts` / `hw-tsx` block is an INLINE workflow,
- *    the state `<canvas id>/<node id>`, enclosed by the canvas — it reads and assigns its variables.
- *  - A file node naming a workflow is a child MOUNT from elsewhere, starting a scope chain of its own.
+ *  - A node of any type with a `role` — `input`, `output` or `variable` — is a VARIABLE, named by its
+ *    `name`, else its id: a text node's text (parsed as JSON when its `schema` is not a string's), a
+ *    file node's reference, a link node's URL, a group's object of the variables inside it. The file
+ *    holds each one's default; a run holds its value. A node without a role is never a variable.
+ *  - A text node with no role that is one fenced `hw` / `hw-yaml` / `hw-ts` / `hw-tsx` block is an
+ *    INLINE workflow, the state `<canvas id>/<node id>`, enclosed by the canvas — it reads and assigns
+ *    its variables.
+ *  - A file node with no role naming a workflow is a child MOUNT from elsewhere, starting a scope chain
+ *    of its own.
  *  - An edge binds when it joins a variable and a workflow node, or two workflow nodes: into an input,
  *    from a sibling's output, or an output ASSIGNED to a variable as soon as it has a value (SPEC §4.3).
- *  - `role` gives a wired canvas its signature; `workflow` makes the canvas the UI of that workflow,
- *    its named nodes bound to the workflow's own names — an output's shown as soon as it resolves.
+ *  - `input` and `output` give a wired canvas its signature; `workflow` makes the canvas the UI of that
+ *    workflow, each role binding its kind by name — an input, an output (shown as soon as it
+ *    resolves), a root variable, else a variable of the canvas's own.
  *  - Read for a CALL, the canvas runs the nodes its outputs need, in order; read as OPENED by a person,
  *    nothing runs by itself and each node is entered by a rule listening for
  *    `on_user_event('canvas.run', { node: '<id>' })`, until `canvas.close` ends it.
@@ -93,12 +97,25 @@ export interface RenderCanvasArgs {
 
 // --- JSON Canvas 1.0, with hw's keys ------------------------------------------------------------------
 
+/** The roles that make a node a variable (SPEC §5.5). */
+export const CANVAS_ROLES = ["input", "output", "variable"] as const;
+export type CanvasRole = (typeof CANVAS_ROLES)[number];
+
+/** Whether a value is one of the roles that make a node a variable. */
+export function isCanvasRole(value: unknown): value is CanvasRole {
+  return typeof value === "string" && (CANVAS_ROLES as readonly string[]).includes(value);
+}
+
 /** The keys hw reads on a node, flat. Layout (`layout`, `flex`) and drawing (`render`, `cards`) are not hw's. */
 export interface CanvasNodeKeys {
-  /** The node is a variable of this name (an identifier). */
+  /** A variable's name (an identifier); without one, the node's id. Without a `role` it means nothing to hw. */
   name?: string;
-  /** `input` or `output`: the variable is one of a wired canvas's inputs or outputs. */
-  role?: "input" | "output";
+  /**
+   * The node is a variable: `input` or `output` — one of a wired canvas's inputs or outputs, or the
+   * backing workflow's input or output of its name; `variable` — internal, or the backing workflow's
+   * root variable of its name.
+   */
+  role?: CanvasRole;
   /** The variable's JSON Schema; without one its type is its node type's. */
   schema?: JsonSchema;
   /** Drawings whose config names this slot are drawn in this node (SPEC §8.4). */
@@ -323,27 +340,40 @@ function fail(message: string): never {
   throw new CanvasError(message);
 }
 
-function partOf(node: CanvasNode): NodePart {
+/**
+ * The name a variable node's variable has: its `name`, else its id when that is an identifier — and
+ * a node with neither is a load error naming it. Only a node with a role is asked.
+ */
+function variableNameOf(node: CanvasNode): string {
   const name = node.name;
-  if (name !== undefined && (typeof name !== "string" || !VAR_NAME.test(name))) {
-    fail(`node '${node.id}': its name '${String(name)}' is not a variable name — a name is an identifier (letters, digits, '_')`);
+  if (name !== undefined) {
+    if (typeof name !== "string" || !VAR_NAME.test(name)) {
+      fail(`node '${node.id}': its name '${String(name)}' is not a variable name — a name is an identifier (letters, digits, '_')`);
+    }
+    return name;
+  }
+  if (typeof node.id === "string" && VAR_NAME.test(node.id)) return node.id;
+  return fail(`node '${node.id}' has role '${String(node.role)}' but no name, and its id is not an identifier (letters, digits, '_') — give it a name`);
+}
+
+function partOf(node: CanvasNode): NodePart {
+  const role = node.role;
+  if (role !== undefined && !isCanvasRole(role)) fail(`node '${node.id}': role must be "input", "output" or "variable"`);
+  // A role makes a node a variable, whatever its type and whatever it holds: a text node with a role
+  // is its text even when that is a fenced workflow, a file node a reference even to a workflow.
+  // Without a role, `name` means nothing to hw.
+  if (role !== undefined && (node.type === "text" || (node.type === "file" && typeof node.file === "string") || node.type === "link" || node.type === "group")) {
+    return { kind: "var", name: variableNameOf(node), type: node.type };
   }
   if (node.type === "text") {
     const inline = typeof node.text === "string" ? inlineWorkflowOf(node.text) : undefined;
-    if (inline !== undefined) {
-      if (name !== undefined) fail(`node '${node.id}' is an inline workflow and has a name: a workflow node is never a variable — take the name off, or the fence`);
-      return { kind: "inline", ...inline };
-    }
-    return name === undefined ? { kind: "drawn" } : { kind: "var", name, type: "text" };
+    return inline !== undefined ? { kind: "inline", ...inline } : { kind: "drawn" };
   }
   if (node.type === "file" && typeof node.file === "string") {
-    // A named file node is a value — a reference to the file — even when the file is a workflow.
-    if (name !== undefined) return { kind: "var", name, type: "file" };
     const ref = workflowFileId(node.file);
     return ref !== undefined ? { kind: "file", ref } : { kind: "drawn" };
   }
-  if ((node.type === "link" || node.type === "group") && name !== undefined) return { kind: "var", name, type: node.type };
-  // Anything else — no name, or a node type JSON Canvas 1.0 does not have — is drawn only.
+  // Anything else — a note, a picture, a group for layout, a node type JSON Canvas 1.0 does not have — is drawn only.
   return { kind: "drawn" };
 }
 
@@ -489,6 +519,12 @@ function misfit(sub: JsonSchema | undefined, sup: JsonSchema | undefined): strin
   return check.ok ? undefined : (check.reason ?? "the types differ");
 }
 
+/** ` — <what>: a, b` for a message, or nothing when there are none. */
+function namesOf(record: Record<string, unknown>, what: string): string {
+  const names = Object.keys(record);
+  return names.length === 0 ? " — it has none" : ` — ${what}: ${names.map((n) => `'${n}'`).join(", ")}`;
+}
+
 function describeSchema(schema: JsonSchema | undefined): string {
   return schema === undefined ? "any" : JSON.stringify(schema);
 }
@@ -528,18 +564,34 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
   }
   const boardId = workflowRef !== undefined ? `${canvasId}/${CANVAS_BOARD_SEGMENT}` : canvasId;
 
-  // What a backing workflow names: its root's variables, then its inputs, then its outputs.
+  // What a backing workflow names: its root's variables, its inputs and its outputs.
   const workflowVars = isObject(workflow?.vars) ? (workflow!.vars as Record<string, VarDecl>) : {};
   const workflowInputs = isObject(workflow?.inputs) ? (workflow!.inputs as Record<string, ParameterDecl>) : {};
   const workflowOutputs = isObject(workflow?.outputs) ? (workflow!.outputs as Record<string, NamedParameterDecl>) : {};
   type Binding = { owner: "workflow"; as: "var" | "input" | "output"; schema: JsonSchema | undefined } | { owner: "canvas" };
+  /**
+   * What a top-level variable binds to in a backed canvas — by its role: `input` the workflow's input
+   * of its name, `output` its output, `variable` its root variable if it has one, else the canvas's
+   * own. An input or output the workflow does not have is a load error naming the node.
+   */
   const bindingOf = (v: CanvasVar): Binding => {
     if (workflow === undefined) return { owner: "canvas" };
+    const role = v.node.role as CanvasRole;
+    if (role === "input") {
+      const decl = workflowInputs[v.name];
+      if (decl === undefined) fail(`node '${v.node.id}' has role "input", and the workflow '${backedBy!}' has no input '${v.name}'${namesOf(workflowInputs, "its inputs")}`);
+      return { owner: "workflow", as: "input", schema: decl.schema };
+    }
+    if (role === "output") {
+      const decl = workflowOutputs[v.name];
+      if (decl === undefined) fail(`node '${v.node.id}' has role "output", and the workflow '${backedBy!}' has no output '${v.name}'${namesOf(workflowOutputs, "its outputs")}`);
+      return { owner: "workflow", as: "output", schema: decl.schema };
+    }
     if (workflowVars[v.name] !== undefined) return { owner: "workflow", as: "var", schema: workflowVars[v.name]!.schema };
-    if (workflowInputs[v.name] !== undefined) return { owner: "workflow", as: "input", schema: workflowInputs[v.name]!.schema };
-    if (workflowOutputs[v.name] !== undefined) return { owner: "workflow", as: "output", schema: workflowOutputs[v.name]!.schema };
     return { owner: "canvas" };
   };
+  /** The kind each top-level variable bound to the workflow is bound as. */
+  const boundAs = new Map<string, "var" | "input" | "output">();
 
   // --- variables: the document, and each top-level variable node ---
   const vars: Record<string, VarDecl> = {
@@ -561,11 +613,10 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
   const typeOf = new Map<string, JsonSchema | undefined>();
   for (const v of top) {
     if (v.name === CANVAS_VAR) fail(`node '${v.node.id}': '${CANVAS_VAR}' is the canvas's own document — name the variable something else`);
-    const role = v.node.role;
-    if (role !== undefined && role !== "input" && role !== "output") fail(`node '${v.node.id}': role must be "input" or "output"`);
-    if (role !== undefined && workflow !== undefined) fail(`node '${v.node.id}': a canvas that names a workflow is called as that workflow is — role is its, not the canvas's`);
+    const role = v.node.role as CanvasRole;
     const bound = bindingOf(v);
     if (bound.owner === "workflow") {
+      boundAs.set(v.name, bound.as);
       const why = misfit(v.schema, bound.schema);
       if (why !== undefined) {
         fail(`node '${v.node.id}' is bound to the workflow's ${bound.as} '${v.name}', whose type is ${describeSchema(bound.schema)}, and the node's (${describeSchema(v.schema)}) does not fit it: ${why}`);
@@ -601,7 +652,9 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
     }
   }
   for (const v of allVars) {
-    if (v.group !== undefined && v.node.role !== undefined) fail(`node '${v.node.id}' sits inside the group '${v.group.node.id}', so it is a field of '${v.group.name}': put role on the group`);
+    if (v.group !== undefined && v.node.role !== "variable") {
+      fail(`node '${v.node.id}' sits inside the group '${v.group.node.id}', so it is a field of '${v.group.name}' — its role is "variable": put "${String(v.node.role)}" on the group`);
+    }
   }
 
   // --- workflow nodes: children ---
@@ -724,7 +777,7 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
       const target = typeOfVar(toVar);
       typed(output.schema ?? undefined, target, `output '${output.port}' of node '${from.id}' does not fit the variable '${pathOf(toVar).join(".")}'`);
       const shownAs = shown[topOf(toVar).name];
-      if (shownAs?.readOnly === true) fail(`edge '${name}': '${topOf(toVar).name}' is the workflow's ${workflowInputs[topOf(toVar).name] !== undefined ? "input" : "output"}, which nothing on the canvas assigns`);
+      if (shownAs?.readOnly === true) fail(`edge '${name}': '${topOf(toVar).name}' is the workflow's ${boundAs.get(topOf(toVar).name) ?? "output"}, which nothing on the canvas assigns`);
       const path = pathOf(toVar);
       const assign: ChildAssign = { output: output.port, var: path[0]!, ...(path.length > 1 ? { path: path.slice(1) } : {}) };
       (children[from.id]!.assigns ??= []).push(assign);
@@ -892,11 +945,11 @@ function inlineStates(lang: InlineWorkflowLang, source: string, stateId: string,
   }
 }
 
-/** Whether a canvas document holds an `hw-ts` node — whether reading it needs a script compiler. */
+/** Whether a canvas document holds an `hw-ts` node — whether reading it needs a script compiler. A text node with a role is a variable, never compiled. */
 export function canvasNeedsCompiler(document: unknown): boolean {
   if (!isObject(document) || !Array.isArray(document.nodes)) return false;
   return (document.nodes as CanvasNode[]).some((node) => {
-    const lang = node?.type === "text" && typeof node.text === "string" ? inlineWorkflowOf(node.text)?.lang : undefined;
+    const lang = node?.type === "text" && node.role === undefined && typeof node.text === "string" ? inlineWorkflowOf(node.text)?.lang : undefined;
     return lang === "hw-ts" || lang === "hw-tsx";
   });
 }
