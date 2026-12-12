@@ -33,9 +33,11 @@ import {
   isNameUse,
   isOperationList,
   isPick,
+  isVarArg,
   isWrappedBinding,
   literalPermissions,
   OPERATION_OWN_FIELDS,
+  VARS_NAMESPACE,
   type BindingDecl,
   type EnvironmentDecl,
   type ExecEnvironmentDecl,
@@ -245,7 +247,10 @@ export function liftWrappedArgs(decl: OperationFields): OperationFields {
     // what the name reads as. Passing it through would hand the function `{ "$ref": … }` as data.
     const binding: BindingDecl | undefined = isWrappedBinding(value)
       ? value.$binding
-      : isNameUse(value) || isPick(value)
+      : // A VARIABLE argument (SPEC §8.3): the prop is the variable's value, read lexically.
+        isVarArg(value)
+        ? `.${VARS_NAMESPACE}.${value.$var}`
+        : isNameUse(value) || isPick(value)
         ? value
         : hasComputedPart(value)
           ? { $literal: value }

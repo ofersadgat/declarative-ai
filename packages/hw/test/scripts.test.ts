@@ -3,7 +3,8 @@
  *
  * What is pinned here is what the compile PROMISES — the documents it makes are ordinary states that
  * load and validate like authored ones, each `phase()` is a child state, control flow becomes the
- * mount's rules, a variable crosses a phase as a wire — and what running them does: `llm()` calls
+ * mount's rules, a variable that lives across a cut is declared in a scope (SCRIPTS.md §8) — and what
+ * running them does: `llm()` calls
  * dispatched and journaled at sites of their own, `llm<T>` typed from `T`, Claude's `agent()`,
  * `parallel` and `pipeline` semantics, and a re-run of a phase's code answered from its record.
  */
@@ -140,21 +141,26 @@ describe("compiling a script", () => {
     expect(root.generated?.from).toBe(`${ROOT}/s.ts`);
   });
 
-  it("wires only the variables a phase needs — a value used inside one phase never crosses", async () => {
+  // 2026-12-11 (SCRIPTS.md §8): what lives across a cut is DECLARED on the script's root state and read
+  // through the scope — it used to be wired into each phase and element as inputs. A phase now takes
+  // only its `_entry`, an element only its item.
+  it("declares on the root only the variables that live across a cut — a value used inside one state stays a local", async () => {
     const { documents } = await compile(SWEEP);
-    const find = Object.keys(documents["s/find"]!.inputs ?? {}).sort();
-    expect(find).toEqual(["_entry", "confirmed", "dimensions", "ref", "round", "seen"]);
-    const verify = Object.keys(documents["s/verify"]!.inputs ?? {}).sort();
-    expect(verify).toEqual(["_entry", "confirmed", "dimensions", "fresh", "ref", "round", "seen"]);
-    const triage = Object.keys(documents["s/triage"]!.inputs ?? {}).sort();
-    expect(triage).toEqual(["_entry", "confirmed"]);
-    // The element reads what it needs from outside it, and nothing it does not.
-    expect(Object.keys(documents["s/find/map_0"]!.inputs ?? {}).sort()).toEqual(["d", "ref", "seen"]);
+    expect(Object.keys(documents.s!.vars ?? {}).sort()).toEqual(["confirmed", "dimensions", "fresh", "ref", "round", "seen"]);
+    // A parameter's variable starts as its input.
+    expect(documents.s!.vars!.ref).toMatchObject({ default: ".inputs.ref" });
+    for (const phase of ["s/find", "s/verify", "s/triage"]) {
+      expect(Object.keys(documents[phase]!.inputs ?? {})).toEqual(["_entry"]);
+      expect(documents[phase]!.vars).toBeUndefined();
+    }
+    // The element reads `ref` and `seen` through its scope's prototype — the scope around the fan-out.
+    expect(Object.keys(documents["s/find/map_0"]!.inputs ?? {})).toEqual(["d"]);
+    expect(documents["s/find/map_0"]!.vars).toBeUndefined();
   });
 
-  it("types a crossing variable from its TypeScript type", async () => {
+  it("types a variable that lives across a cut from its TypeScript type", async () => {
     const { documents } = await compile(SWEEP);
-    expect(documents["s/find"]!.inputs?.seen?.schema).toEqual({ type: "array", items: { type: "string" } });
+    expect(documents.s!.vars?.seen?.schema).toEqual({ type: "array", items: { type: "string" } });
   });
 
   it("produces documents that load and validate like authored ones", async () => {
@@ -179,10 +185,19 @@ describe("compiling a script", () => {
     await expect(compile(`export default async function f(n: string) { phase(n); }`)).rejects.toThrow(/one string literal/);
   });
 
-  it("refuses a variable with no wire form that lives across a phase", async () => {
-    await expect(
-      compile(`export default async function f() { const m = new Map<string, number>(); phase("A"); phase("B"); return m.size; }`),
-    ).rejects.toThrow(/'m' lives across a cut.*Map/);
+  // 2026-12-11: a Map across a cut used to be refused — it has no WIRE form. A scope keeps any value
+  // with a HEAP form (SPEC §4.8), so it is allowed now; what has none is still refused, by name.
+  it("refuses a variable with no heap form that lives across a cut, naming it", async () => {
+    const across = (decl: string, use: string, prelude = "") => compile(`${prelude}export default async function f() { ${decl} phase("A"); phase("B"); return ${use}; }`);
+    await expect(across("let g = () => 1;", "g()")).rejects.toThrow(/the variable 'g' lives across a cut.*a function — a closure/);
+    await expect(across("const b = new Box(1);", "b.n", "class Box { constructor(public n: number) {} }\n")).rejects.toThrow(/the variable 'b' lives across a cut.*an instance of the class 'Box'/);
+    await expect(across("const p = Promise.resolve(1);", "await p")).rejects.toThrow(/the variable 'p' lives across a cut.*a pending promise/);
+    await expect(across("const u = new URL('https://example.com');", "u.host")).rejects.toThrow(/the variable 'u' lives across a cut.*an instance of 'URL'/);
+    await expect(across("const o = { at: new Date(0), each: [() => 1] };", "o.at")).rejects.toThrow(/the variable 'o' lives across a cut.*a function/);
+    // Between two calls — inside one state — any value will do; and a `const` arrow is a helper, code
+    // each state has, not a value any scope keeps.
+    await expect(compile(`export default async function f() { let g = () => 1; const x = g(); phase("A"); return x; }`)).resolves.toBeDefined();
+    await expect(across("const g = () => 1;", "g()")).resolves.toBeDefined();
   });
 
   it("reports a compile error at the script's line", async () => {
@@ -583,7 +598,9 @@ export default async function sweep(change: Change, dimensions: string[] = ["bug
     expect(root.sequence).toEqual([]);
     const findRules = (root.children!.find as { transitions: Array<{ name: string; inputs?: Record<string, string> }> }).transitions;
     expect(findRules.map((r) => r.name).sort()).toEqual(["to_triage", "to_verify"]);
-    expect(findRules.find((r) => r.name === "to_triage")!.inputs).toEqual({ _entry: ".children.find.output._entry", confirmed: ".children.find.output.confirmed" });
+    // 2026-12-11: `confirmed` is no longer handed on as a wire — it lives in the root's scope (SCRIPTS.md §8).
+    expect(findRules.find((r) => r.name === "to_triage")!.inputs).toEqual({ _entry: ".children.find.output._entry" });
+    expect(Object.keys(root.vars ?? {})).toContain("confirmed");
     // `Promise.all(confirmed.map((f) => classify(…)))` in Triage: a fan-out whose element mounts the called state.
     const elementId = Object.keys(compiled.documents).find((id) => /^review\/sweep\/triage\/map_\d+$/.test(id))!;
     expect(Object.values(compiled.documents[elementId]!.children ?? {}).some((c) => (c as { state?: string }).state === "review/triage")).toBe(true);
@@ -695,9 +712,11 @@ export default async function f() {
 }`;
     const { result, documents } = { ...(await run(source, {}, echoing)), documents: (await compile(source)).documents };
     expect(result.outputs).toEqual({ result: "start / caught: boom now / thrown by the code" });
-    // The failure rule reads the call's own inputs — `.children.<call>.inputs` — since a failed state publishes no outputs.
+    // The failure rule hands on only the failure. 2026-12-11: it used to re-wire `log` from the failed
+    // call's own inputs; `log` lives in the root's scope now, as the call left it (SCRIPTS.md §8).
     const rules = (documents.s!.children!.call_0 as { transitions: Array<{ name: string; inputs?: Record<string, string> }> }).transitions;
-    expect(rules.find((r) => r.name === "catch")!.inputs).toMatchObject({ log: ".children.call_0.inputs.log", _error: ".children.call_0.failure" });
+    expect(rules.find((r) => r.name === "catch")!.inputs).toEqual({ _error: ".children.call_0.failure" });
+    expect(Object.keys(documents.s!.vars ?? {})).toContain("log");
   });
 
   it("lowers a switch around calls, falling through as JavaScript does", async () => {
@@ -740,8 +759,26 @@ export default async function f() { const t0 = now(); await llm("x"); const t1 =
     expect(piped.result.outputs).toEqual({ result: ["said two said one p", "said two said one q"] });
   });
 
-  it("refuses an element that writes what lives outside it", async () => {
-    await expect(compile(`export default async function f(xs: string[]) { let n = 0; await parallel(xs.map((x) => async () => { n++; return await llm(x); })); return n; }`)).rejects.toThrow(/writes 'n', which lives outside it/);
+  // 2026-12-11: an element that wrote a variable outside it used to be refused. Its scope's prototype is
+  // the scope around the fan-out now, so it ASSIGNS that variable, as a JavaScript closure would (SCRIPTS.md §7).
+  it("lets an element assign what lives outside it — every element the one variable", async () => {
+    const source = `export default async function f(xs: string[]) {
+  let total = 0;
+  let calls = 0;
+  const seen = new Set<string>();
+  await parallel(xs.map((x) => async () => {
+    calls++;
+    const n = await llm<number>("count " + x);
+    total += n;
+    seen.add(x);
+  }));
+  return { total, calls, seen: [...seen].sort() };
+}`;
+    const { documents } = await compile(source);
+    expect(Object.keys(documents.s!.vars ?? {}).sort()).toEqual(["calls", "seen", "total"]);
+    const { result } = await run(source, { xs: ["a", "bb", "ccc"] }, (c) => ok({ value: textOf(c).length - "count ".length }));
+    expect(result.outcome).toBe("success");
+    expect(result.outputs).toEqual({ total: 6, calls: 3, seen: ["a", "bb", "ccc"] });
   });
 
   it("lifts a branch on a call's result into the rules, where a person can read it", async () => {

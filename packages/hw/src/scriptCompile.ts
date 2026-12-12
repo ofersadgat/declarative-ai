@@ -23,18 +23,23 @@
  *     fan-out's element — a composite state whose own operation is the code it starts with and whose
  *     children are one state per call it makes: `[the call, the code after it]`, or a mount for a
  *     called state or a fan-out. Control flow becomes the rules on those children.
- *  6. **Variables that live across a cut** move into one record, `$v`: each state takes the variables
- *     it needs as inputs and hands on, as outputs, the ones the states after it need — ordinary
- *     backward liveness over the blocks.
+ *  6. **Variables that live across a cut are declared in a scope** (SCRIPTS.md §8, SPEC §4.8): in the
+ *     `vars` of the root state, or of a fan-out element's state, and every state's code reads and
+ *     assigns them through its instance's scope object, `$scope` — an element's scope's prototype is
+ *     the scope around the fan-out, so it assigns what the script declared. Backward liveness over the
+ *     blocks decides only WHICH variables those are; the rest stay locals of one state's code, in `$v`,
+ *     which is otherwise the state's inputs. A value a scope cannot keep — a closure, a class instance,
+ *     a pending promise — living across a cut is refused, naming the variable.
  *
  * ## What a cut costs
  *
  * JavaScript's block scoping does not survive being cut into `switch` cases, so a variable declared
  * DIRECTLY in a structure that contains a cut — the function body, a loop body that makes a call — is
- * hoisted into `$v`. Everything inside a statement that contains no cut is left as written, scoping
- * and all. A variable declared in a hoisted position and captured by a closure that outlives one loop
- * iteration sees the variable's latest value rather than the iteration's; that is the one semantic
- * difference hoisting makes.
+ * hoisted: one variable per machine, in its scope when it lives across a cut, in `$v` when it does
+ * not. Everything inside a statement that contains no cut is left as written, scoping and all. A
+ * variable declared in a hoisted position and captured by a closure that outlives one loop iteration
+ * sees the variable's latest value rather than the iteration's; that is the one semantic difference
+ * hoisting makes.
  */
 import { sha256Hex } from "@declarative-ai/exec";
 import type { JsonSchema, JsonValue } from "@declarative-ai/json";
@@ -47,13 +52,16 @@ import {
   type EnvironmentDecl,
   type NamedParameterDecl,
   type ParameterDecl,
+  type ScriptUiDecl,
   type StateDef,
   type TitleDecl,
   type TransitionDecl,
+  type VarDecl,
 } from "./format.js";
 import { dirOf, resolveSpecifier, type ModuleResolveOptions } from "./moduleLoader.js";
 import { DATA_EXTENSIONS, parseReferencedFile } from "./reference.js";
 import { HOOK_GLOBALS_PATH, HOOK_MODULE, HOOK_MODULE_PATH } from "./scriptHooks.js";
+import { UI_HANDLER_EVENT } from "./uiElement.js";
 import { awaited, createScriptProgram, loadSignatureContext, readSignature, type SignatureContext } from "./signature.js";
 import { typeToWireSchema, typeToWireSlot, WireTypeError } from "./wireType.js";
 
@@ -144,6 +152,8 @@ export interface CompiledScript {
   generated: GeneratedProvenance;
   /** Where in the script each generated state comes from, by state id. */
   sourceMap: Record<string, SourceAt>;
+  /** A `.tsx` script's components (SCRIPTS.md §19) — also on its root document, as `generated.ui`. */
+  ui?: ScriptUiDecl;
 }
 
 /**
@@ -156,6 +166,25 @@ export function hasScriptMeta(ts: typeof TS, file: string, source: string): bool
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(ts, file));
   const first = sf.statements.find((s) => !ts.isImportDeclaration(s) && !isTypeOnly(ts, s));
   return first !== undefined && metaDeclaration(ts, first) !== undefined;
+}
+
+/**
+ * Whether a `.tsx` file is a workflow SCRIPT (SCRIPTS.md §19) rather than a UI function module (hw-ui):
+ * it has a `meta`, or its default export is an ASYNC function — a script's body awaits, a component
+ * never does. A UI function's file is the window's, and nothing in it runs in the engine.
+ */
+export function isTsxScript(ts: typeof TS, file: string, source: string): boolean {
+  if (hasScriptMeta(ts, file, source)) return true;
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const isAsync = (n: TS.Node): boolean => ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.AsyncKeyword);
+  for (const s of sf.statements) {
+    if (ts.isFunctionDeclaration(s) && hasModifier(ts, s, ts.SyntaxKind.ExportKeyword) && hasModifier(ts, s, ts.SyntaxKind.DefaultKeyword)) return isAsync(s);
+    if (ts.isExportAssignment(s) && !s.isExportEquals) {
+      const e = unwrap(ts, s.expression);
+      if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) return isAsync(e);
+    }
+  }
+  return false;
 }
 
 /** Compile one script. The one await is loading the compiler; see {@link compileScriptWith}. */
@@ -268,7 +297,7 @@ interface Handler {
   param?: string;
 }
 
-/** A fan-out's element — the machine one item runs. */
+/** A fan-out's element — the machine one item runs — or a `.tsx` script's HANDLER (SCRIPTS.md §19). */
 interface ElementSpec {
   id: number;
   node: TS.Node;
@@ -277,7 +306,30 @@ interface ElementSpec {
   statements: TS.Statement[];
   entry?: number;
   site?: number;
+  /**
+   * A handler a drawn element names: a machine of its own, entered by a rule on the script's root
+   * when the component calls it — `on_user_event('ui.handler', { handler: id })`.
+   */
+  handler?: { id: string };
 }
+
+/** One `renderUI(<…/>)`: the element's function (`$element_<id>`), and what it closes over that is no variable. */
+interface UiDraw {
+  id: string;
+  /** The element expression, rewritten: variables read off `$scope`, the rest off `$c`. */
+  node: TS.Expression;
+  captured: string[];
+  config?: Record<string, JsonValue>;
+}
+
+/** What a window provides a `.tsx` script's components, and nothing in the engine does. */
+const UI_SPECIFIERS: ReadonlySet<string> = new Set(["react", "react/jsx-runtime", "react-native", "react-dom"]);
+
+/** The registered function a `.tsx` script asks a component with: `get_ui_submit_value(<Ask … />)` (hw-ui). */
+const UI_QUESTION = "get_ui_submit_value";
+
+/** The hooks an element expression or a component may not call: each is the run's, in the engine. */
+const ENGINE_HOOKS: ReadonlySet<string> = new Set(["llm", "agent", "input", "now", "random", "interruptSignal", "workflow", "renderUI", "untilClosed", "call", "recorded", "phase", "log", "parallel", "pipeline"]);
 
 type Terminator =
   | { kind: "goto"; to: number }
@@ -301,6 +353,8 @@ interface Block {
   uses: Set<string>;
   /** Hoisted variables this block assigns outright. */
   defs: Set<string>;
+  /** Its code holds a `return` of its own — an exit no terminator shows, so its branches cannot be lifted. */
+  returns?: boolean;
   line: number;
 }
 
@@ -312,14 +366,30 @@ interface LoweredLoop {
 }
 
 interface Hoisted {
+  /** The unique name it is known by in every segment — and, when it lives across a cut, its name in the scope. */
   name: string;
   schema?: JsonSchema;
-  /** Why the variable has no wire form, when it has none — an error only if it crosses a cut. */
+  /** Why the variable has no wire form, when it has none — it cannot be an output a lifted rule reads. */
   unrepresentable?: string;
+  /**
+   * Why its TypeScript type has no HEAP form (SPEC §4.8) — a closure, a class instance, a pending
+   * promise — when it has none: an error only if it lives across a cut, where a scope must hold it.
+   */
+  noHeapForm?: string;
+  /** A `catch` clause's binding: what it holds is an `Error`, which no scope can hold. */
+  catchParam?: boolean;
+  /** The input a root or element PARAMETER is fed from, when it is one — what its declaration's initial value reads. */
+  input?: string;
+  /** The machine the script DECLARES it in — absent for the compiler's own temporaries, which belong where they are used. */
+  machine?: number;
 }
 
 /** Names that are the continuation's, never a variable's. */
-const CONTROL_NAMES: ReadonlySet<string> = new Set([...Object.values(SCRIPT_CONTROL), "_call", "_result", "_error", "_error_session", "_items"]);
+const CONTROL_NAMES: ReadonlySet<string> = new Set([...Object.values(SCRIPT_CONTROL), "_call", "_result", "_error", "_error_session", "_items", "_args", "_bound"]);
+
+/** What a handler's state is handed: the component's arguments, and what the handler closed over (SCRIPTS.md §19). */
+const ARGS_INPUT = "_args";
+const BOUND_INPUT = "_bound";
 
 /** A fan-out's items as a state hands them on — what the element mount's `each` wire reads, and it reads a list. */
 const ITEMS_OUTPUT = "_items";
@@ -350,9 +420,16 @@ class Compiler {
   /** Their `interrupt` signals, outermost first — the one field a config may compute (decision 0033 §6). */
   private interruptScopes: TS.Expression[] = [];
 
-  /** Hoisted variables by symbol, and by the unique name each lives under in `$v`. */
-  readonly hoisted = new Map<TS.Symbol, Hoisted>();
+  /**
+   * Hoisted variables by symbol and the MACHINE that declares them, and by the unique name each is
+   * known by. One symbol may be declared in several machines — a helper inlined in the script's body
+   * and in a fan-out's element — and each gets a variable of its own, so elements running side by
+   * side never share a helper's locals.
+   */
+  private readonly hoistedBy = new Map<TS.Symbol, Map<number, Hoisted>>();
   readonly hoistedByName = new Map<string, Hoisted>();
+  /** Which machine each element's machine is made in — `k + 1`'s parent, by machine. */
+  readonly machineParent = new Map<number, number>();
   private synthetic = 0;
   /** Helpers — function declarations and static constants — re-declared at the top of every segment. */
   private readonly helpers: TS.Statement[] = [];
@@ -361,7 +438,8 @@ class Compiler {
 
   readonly blocks: Block[] = [];
   private cur!: Block;
-  private machine = 0;
+  /** The machine being lowered — 0 the script, `k + 1` element `k` — whose variables a name resolves to. */
+  machine = 0;
   private loops: LoweredLoop[] = [];
   private handlers: Handler[] = [];
   private handlerCount = 0;
@@ -399,6 +477,25 @@ class Compiler {
   /** Generic helpers whose `llm<T>` needs the caller's `T` (phases/state modes), by declaration. */
   private readonly schemaParams = new Map<TS.Node, string[]>();
 
+  // --- `.tsx` scripts (SCRIPTS.md §19) ---
+  /** The script is a `.tsx` file: its JSX is elements the run draws, its components the run's UI functions. */
+  private tsx = false;
+  /** The script's function, when it has one — where `renderUI(<…/>)` must stand. */
+  private entryFn: TS.FunctionLikeDeclaration | undefined;
+  /** The components the script declares, by name — and the statements declaring them. */
+  readonly components = new Map<string, TS.FunctionLikeDeclaration>();
+  private readonly componentStatements = new Set<TS.Statement>();
+  /** Imports only a window provides — `react`, or names used only as JSX tags — by local name. */
+  private readonly uiImports = new Map<string, TS.ImportDeclaration>();
+  /** Every `renderUI(<…/>)`, by its call, in the order they were compiled. */
+  private readonly draws = new Map<TS.Node, UiDraw>();
+  /** Hoisted variables an element or a handler reads or writes — kept in the scope, whatever their liveness. */
+  readonly uiScoped = new Set<string>();
+  /** Handlers, by the function they are (an inline one, or a declaration named by several props). */
+  private readonly handlerIds = new Map<TS.Node, { id: string; bound: Array<{ name: string; captured: boolean }> }>();
+  /** The components' module and props, for the window. */
+  ui: ScriptUiDecl | undefined;
+
   constructor(
     private readonly context: SignatureContext,
     private readonly options: CompileScriptOptions,
@@ -415,13 +512,14 @@ class Compiler {
 
   compile(): CompiledScript {
     const { ts } = this;
+    this.tsx = this.file.toLowerCase().endsWith(".tsx");
     this.program = createScriptProgram(this.context, this.file, {
       vfs: this.options.vfs,
       requirePath: this.options.requirePath,
       ...(this.options.roots !== undefined ? { roots: this.options.roots } : {}),
       sources: { [this.file]: this.source },
       // A Claude script is plain JavaScript; its types are inferred, never checked (SCRIPTS.md §13).
-      compilerOptions: { allowJs: true, checkJs: false, ...this.options.compilerOptions },
+      compilerOptions: { allowJs: true, checkJs: false, ...(this.tsx ? { jsx: ts.JsxEmit.Preserve } : {}), ...this.options.compilerOptions },
     });
     this.checker = this.program.getTypeChecker();
     const sf = this.program.getSourceFile(this.file);
@@ -444,19 +542,32 @@ class Compiler {
     this.mode = meta.compile ?? this.options.defaultMode ?? "calls";
     const generated = this.provenance();
     if (this.mode === "function") return { mode: this.mode, meta, documents: {}, warnings: this.warnings, generated, sourceMap: {} };
+    // A `.tsx` script's components are found first: an import its components alone use is the window's.
+    if (this.tsx) {
+      const jsx = this.firstJsx(sf);
+      if (jsx !== undefined && this.mode !== "calls") {
+        throw this.error(jsx, `a .tsx script draws in "calls" mode only — its handlers are machines, and its elements are drawn where the call is made; remove meta.compile "${this.mode}"`);
+      }
+      this.findComponents(body);
+    }
 
     for (const s of statements) if (ts.isImportDeclaration(s)) this.classifyImport(s);
     const modules = this.runModules();
     if (modules.length > 0) generated.modules = modules;
 
-    const entry = this.entryFunction(body);
+    const entry = this.entryFunction(body.filter((s) => !this.componentStatements.has(s)));
+    this.entryFn = entry?.fn;
     this.bodyMode = entry === undefined;
+    if (this.tsx) {
+      this.checkJsx(sf);
+      this.ui = this.uiModule(sf);
+    }
     const prelude: TS.Statement[] = [];
     let bodyStatements: TS.Statement[];
     let inputs: Record<string, ParameterDecl>;
     let returns: JsonSchema | undefined;
     if (entry !== undefined) {
-      for (const s of body) if (s !== entry.statement) prelude.push(s);
+      for (const s of body) if (s !== entry.statement && !this.componentStatements.has(s)) prelude.push(s);
       const signature = this.checker.getSignatureFromDeclaration(entry.fn);
       if (signature === undefined) throw this.error(entry.fn, "has no signature the checker can read");
       const read = readSignature(ts, this.checker, sf, signature, this.file);
@@ -470,19 +581,23 @@ class Compiler {
           ...(p.description !== undefined ? { description: p.description } : {}),
         };
       }
-      for (const param of entry.fn.parameters) {
+      entry.fn.parameters.forEach((param, i) => {
         const symbol = this.checker.getSymbolAtLocation(param.name);
-        if (symbol !== undefined) this.hoist(symbol, param.name);
-      }
+        const input = read.parameters[i]?.name;
+        if (symbol !== undefined) {
+          const hoisted = this.hoist(symbol, param.name);
+          if (input !== undefined) hoisted.input = input;
+        }
+      });
       returns = read.returns;
       bodyStatements = [...this.entryBody(entry.fn)];
     } else {
       // The body is the function: its one input is Claude's `args` (SCRIPTS.md §5).
       for (const s of body) if (isTypeOnly(ts, s)) prelude.push(s);
-      bodyStatements = body.filter((s) => !isTypeOnly(ts, s));
+      bodyStatements = body.filter((s) => !isTypeOnly(ts, s) && !this.componentStatements.has(s));
       inputs = { args: { optional: true, description: "What the caller passed — Claude's `args`." } };
       const argsSymbol = this.globalSymbol("args");
-      if (argsSymbol !== undefined) this.hoistNamed(argsSymbol, "args", undefined);
+      if (argsSymbol !== undefined) this.hoistNamed(argsSymbol, "args", undefined).input = "args";
     }
 
     this.checkPhaseCalls([...bodyStatements, ...prelude], entry?.fn);
@@ -523,7 +638,7 @@ class Compiler {
       rootOutputs: (spelling, optional) => this.rootOutputs(returns, spelling, optional),
     }).build();
     this.checkUnusedPhaseDescriptions(meta, built.phases);
-    return { mode: this.mode, meta, documents: built.documents, warnings: this.warnings, generated, sourceMap: built.sourceMap };
+    return { mode: this.mode, meta, documents: built.documents, warnings: this.warnings, generated, sourceMap: built.sourceMap, ...(this.ui !== undefined ? { ui: this.ui } : {}) };
   }
 
   // --- imports -------------------------------------------------------------------------------------
@@ -544,9 +659,14 @@ class Compiler {
     }
     const attributes = importAttributes(ts, declaration);
     const locals = importedLocals(ts, clause);
-
+    // The registry first: a registered function a `.tsx` script only calls from a component is still
+    // the run's (and refused there), never a component the window provides.
     if (specifier === "$REGISTRY") {
       for (const { local, imported } of locals) this.imported.set(local, { kind: "registry", declaration, ref: imported ?? local });
+      return;
+    }
+    if (this.tsx && this.isUiImport(declaration, specifier)) {
+      for (const local of this.importBindings(clause)) this.uiImports.set(local, declaration);
       return;
     }
     if (attributes.type === "json") {
@@ -831,29 +951,109 @@ class Compiler {
 
   // --- hoisting ------------------------------------------------------------------------------------
 
-  hoist(symbol: TS.Symbol, at: TS.Node): Hoisted {
-    return this.hoistNamed(symbol, symbol.getName(), at);
+  /** Hoist a declaration — in the machine being lowered, unless `machine` names another (an element's parameter). */
+  hoist(symbol: TS.Symbol, at: TS.Node, machine = this.machine): Hoisted {
+    return this.hoistNamed(symbol, symbol.getName(), at, machine);
   }
 
-  private hoistNamed(symbol: TS.Symbol, base: string, at: TS.Node | undefined): Hoisted {
-    const existing = this.hoisted.get(symbol);
+  private hoistNamed(symbol: TS.Symbol, base: string, at: TS.Node | undefined, machine = this.machine): Hoisted {
+    const existing = this.hoistedBy.get(symbol)?.get(machine);
     if (existing !== undefined) return existing;
-    let name = base;
-    for (let n = 1; this.hoistedByName.has(name) || CONTROL_NAMES.has(name); n++) name = `${base}_${n}`;
-    const entry: Hoisted = { name };
+    // A variable's name is an identifier a scope accepts (SPEC §4.8): `$` and the like become `_`.
+    const safe = base.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(?=[0-9])/, "_") || "_";
+    let name = safe;
+    for (let n = 1; this.hoistedByName.has(name) || CONTROL_NAMES.has(name); n++) name = `${safe}_${n}`;
+    const entry: Hoisted = { name, machine };
     if (at !== undefined) {
+      const type =this.checker.getTypeOfSymbolAtLocation(symbol, at);
       try {
-        const type = this.checker.getTypeOfSymbolAtLocation(symbol, at);
         const slot = typeToWireSlot(this.ts, this.checker, type, `variable '${base}'`);
         if (Object.keys(slot.schema).length > 0) entry.schema = slot.schema;
       } catch (e) {
         if (!(e instanceof WireTypeError)) throw e;
         entry.unrepresentable = e.message;
       }
+      const problem = this.heapProblem(type);
+      if (problem !== undefined) entry.noHeapForm = problem;
     }
-    this.hoisted.set(symbol, entry);
+    let byMachine = this.hoistedBy.get(symbol);
+    if (byMachine === undefined) this.hoistedBy.set(symbol, (byMachine = new Map()));
+    byMachine.set(machine, entry);
     this.hoistedByName.set(name, entry);
     return entry;
+  }
+
+  /**
+   * The variable a symbol names from `machine`: its own declaration there, or the nearest machine
+   * enclosing it that declares one — how an element reads what the script around it declared.
+   */
+  hoistedOf(symbol: TS.Symbol, machine = this.machine): Hoisted | undefined {
+    const byMachine = this.hoistedBy.get(symbol);
+    if (byMachine === undefined) return undefined;
+    for (let at: number | undefined = machine; at !== undefined; at = this.machineParent.get(at)) {
+      const found = byMachine.get(at);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+
+  /** Whether anything hoists the symbol, in any machine. */
+  private isHoisted(symbol: TS.Symbol): boolean {
+    return this.hoistedBy.has(symbol);
+  }
+
+  /**
+   * Why a value of this type has no HEAP form (SPEC §4.8), so no scope can hold it across a cut — or
+   * `undefined` when it has one: JSON, an object or array (any shape, any sharing), a `Date`, a `Set`
+   * or a `Map` of such values. A type the checker cannot see into (`any`, `unknown`, a type parameter)
+   * passes: the scope refuses a value with no heap form when it is assigned.
+   */
+  heapProblem(type: TS.Type, seen: Set<TS.Type> = new Set()): string | undefined {
+    const { ts, checker } = this;
+    if (seen.has(type)) return undefined;
+    seen.add(type);
+    const flags = type.flags;
+    if (flags & (ts.TypeFlags.BigInt | ts.TypeFlags.BigIntLiteral)) return "a bigint";
+    if (flags & (ts.TypeFlags.ESSymbol | ts.TypeFlags.UniqueESSymbol)) return "a symbol";
+    if (type.isUnionOrIntersection()) {
+      for (const member of type.types) {
+        const problem = this.heapProblem(member, seen);
+        if (problem !== undefined) return problem;
+      }
+      return undefined;
+    }
+    if ((flags & ts.TypeFlags.Object) === 0) return undefined;
+    const elements = (): string | undefined => {
+      for (const arg of checker.getTypeArguments(type as TS.TypeReference)) {
+        const problem = this.heapProblem(arg, seen);
+        if (problem !== undefined) return problem;
+      }
+      return undefined;
+    };
+    if (checker.isArrayType(type) || checker.isTupleType(type)) return elements();
+    const symbol = type.getSymbol();
+    const name = symbol?.getName();
+    if (name === "Date") return undefined;
+    if (name === "Map" || name === "Set" || name === "ReadonlyMap" || name === "ReadonlySet") return elements();
+    if (name === "Promise" || name === "PromiseLike") return "a pending promise";
+    if (type.getCallSignatures().length > 0 || type.getConstructSignatures().length > 0) return "a function — a closure";
+    if (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Class) !== 0) return `an instance of the class '${name}'`;
+    // A built-in that is not a plain object (`Error`, `RegExp`, `Uint8Array`, `WeakMap`, …) is declared
+    // as an interface by the standard library, and is a class instance all the same.
+    if (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Interface) !== 0 && name !== "Object" && (symbol.declarations ?? []).some((d) => this.program.isSourceFileDefaultLibrary(d.getSourceFile()))) {
+      return `an instance of '${name}'`;
+    }
+    for (const property of checker.getPropertiesOfType(type)) {
+      const declaration = property.valueDeclaration ?? property.declarations?.[0];
+      const member = declaration !== undefined ? checker.getTypeOfSymbolAtLocation(property, declaration) : checker.getDeclaredTypeOfSymbol(property);
+      const problem = this.heapProblem(member, seen);
+      if (problem !== undefined) return problem;
+    }
+    for (const info of checker.getIndexInfosOfType(type)) {
+      const problem = this.heapProblem(info.type, seen);
+      if (problem !== undefined) return problem;
+    }
+    return undefined;
   }
 
   syntheticVar(base: string, schema: JsonSchema | undefined): Hoisted {
@@ -1027,6 +1227,568 @@ class Compiler {
     return this.renderUIOf(declaration.initializer);
   }
 
+  // --- `.tsx` scripts: components, elements, handlers (SCRIPTS.md §19) -----------------------------
+
+  /** The first JSX under a node, if any — a `.tsx` script without any compiles as a `.ts` one. */
+  private firstJsx(root: TS.Node): TS.Node | undefined {
+    const { ts } = this;
+    let found: TS.Node | undefined;
+    const visit = (n: TS.Node): void => {
+      if (found !== undefined) return;
+      if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n)) {
+        found = n;
+        return;
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(root);
+    return found;
+  }
+
+  /**
+   * The COMPONENTS a `.tsx` script declares: a top-level function — a declaration, or a `const` bound
+   * to one — whose name is capitalized and whose body holds JSX. One declared anywhere else is
+   * refused: a component is the window's, and only the module's top level is the window's too.
+   */
+  private findComponents(body: readonly TS.Statement[]): void {
+    const { ts } = this;
+    const capitalized = (name: string): boolean => /^[A-Z]/.test(name);
+    const holdsJsx = (n: TS.Node): boolean => this.firstJsx(n) !== undefined;
+    const isAsync = (n: TS.Node): boolean => ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.AsyncKeyword);
+    for (const s of body) {
+      if (ts.isFunctionDeclaration(s) && s.name !== undefined && s.body !== undefined && capitalized(s.name.text) && !isAsync(s) && holdsJsx(s.body)) {
+        this.components.set(s.name.text, s);
+        this.componentStatements.add(s);
+      } else if (ts.isVariableStatement(s) && (s.declarationList.flags & ts.NodeFlags.Const) !== 0 && s.declarationList.declarations.length === 1) {
+        const d = s.declarationList.declarations[0]!;
+        const init = d.initializer !== undefined ? unwrap(ts, d.initializer) : undefined;
+        if (ts.isIdentifier(d.name) && capitalized(d.name.text) && init !== undefined && (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) && !isAsync(init) && holdsJsx(init.body)) {
+          this.components.set(d.name.text, init);
+          this.componentStatements.add(s);
+        }
+      }
+    }
+    // A component declared inside the script's code is refused, rather than drawn as code it closes over.
+    const visit = (n: TS.Node, depth: number): void => {
+      if (depth > 0 && (ts.isFunctionDeclaration(n) || ts.isVariableDeclaration(n))) {
+        const name = n.name !== undefined && ts.isIdentifier(n.name) ? n.name.text : undefined;
+        const fn = ts.isFunctionDeclaration(n) ? n : n.initializer !== undefined ? unwrap(ts, n.initializer) : undefined;
+        if (name !== undefined && capitalized(name) && fn !== undefined && (ts.isFunctionDeclaration(fn) || ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && fn.body !== undefined && holdsJsx(fn.body)) {
+          throw this.error(n, `the component '${name}' is declared inside the script's code — declare it at the top level of the file: a component runs in the window, and closes over nothing of the run`);
+        }
+      }
+      ts.forEachChild(n, (c) => visit(c, depth + (isFunctionBoundary(ts, n) ? 1 : 0)));
+    };
+    for (const s of body) if (!this.componentStatements.has(s)) visit(s, 0);
+  }
+
+  /** Every name an import binds — a namespace import's too. */
+  private importBindings(clause: TS.ImportClause): string[] {
+    const { ts } = this;
+    const names = importedLocals(ts, clause).map((l) => l.local);
+    if (clause.namedBindings !== undefined && ts.isNamespaceImport(clause.namedBindings)) names.push(clause.namedBindings.name.text);
+    return names;
+  }
+
+  /**
+   * Whether an import is the WINDOW's (SCRIPTS.md §19): from what only a window provides (`react`,
+   * `react-native`), or binding names the script uses only as JSX tags, in its components and in types
+   * — a component the app registered. Such an import never runs in the engine; a use of one there is
+   * refused, naming it.
+   */
+  private isUiImport(declaration: TS.ImportDeclaration, specifier: string): boolean {
+    const { ts } = this;
+    const clause = declaration.importClause!;
+    const names = new Set(this.importBindings(clause));
+    if (names.size === 0) return false;
+    const engineUse = (): TS.Identifier | undefined => {
+      let found: TS.Identifier | undefined;
+      const visit = (n: TS.Node): void => {
+        if (found !== undefined || n === declaration) return;
+        if (ts.isTypeNode(n) && !ts.isExpressionWithTypeArguments(n)) return;
+        if (this.componentStatements.has(n as TS.Statement)) return;
+        if (ts.isIdentifier(n) && names.has(n.text) && !this.isJsxTagName(n)) {
+          const symbol = this.checker.getSymbolAtLocation(n);
+          const declared = symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? symbol.declarations?.[0] : undefined;
+          if (declared !== undefined && isWithin(declared, declaration)) found = n;
+        }
+        ts.forEachChild(n, visit);
+      };
+      visit(this.sf);
+      return found;
+    };
+    if (UI_SPECIFIERS.has(specifier)) {
+      const used = engineUse();
+      if (used !== undefined) throw this.error(used, `'${used.text}' is imported from '${specifier}', which only a window provides — use it in a component, or as a JSX tag; nothing of it runs in the engine`);
+      return true;
+    }
+    // A relative import is the script's own code, or a state; only a package can be the app's components.
+    if (specifier.startsWith(".") || specifier.startsWith("/") || specifier === HOOK_MODULE) return false;
+    if (this.relative(specifier) !== undefined) return false;
+    return engineUse() === undefined;
+  }
+
+  /** Whether an identifier is (part of) a JSX tag's name — what a component is drawn by. */
+  isJsxTagName(n: TS.Identifier): boolean {
+    const { ts } = this;
+    let at: TS.Node = n;
+    while (at.parent !== undefined && ts.isPropertyAccessExpression(at.parent) && at.parent.expression === at) at = at.parent;
+    const parent = at.parent;
+    return parent !== undefined && (ts.isJsxOpeningElement(parent) || ts.isJsxSelfClosingElement(parent) || ts.isJsxClosingElement(parent)) && parent.tagName === at;
+  }
+
+  /**
+   * Where JSX may stand in a `.tsx` script, and what it may do (SCRIPTS.md §19): in a component — the
+   * window's code — or as `renderUI`'s element, which is evaluated again whenever a variable it reads
+   * changes, so it makes no call: no `llm()`, no `now()`, nothing that would answer differently the
+   * second time. A component makes none either, and reads nothing of the run but its props.
+   */
+  private checkJsx(sf: TS.SourceFile): void {
+    const { ts } = this;
+    for (const [name, fn] of this.components) {
+      const call = this.engineCallIn(fn.body!, true);
+      if (call !== undefined) {
+        throw this.error(call, `the component '${name}' calls '${call.expression.getText(sf)}' — a component runs in the window and draws its props: it makes no call of the run's (llm, agent, now, random, a registered function…). Make the call in the script, and pass the result`);
+      }
+      const visit = (n: TS.Node): void => {
+        if (ts.isIdentifier(n) && !this.isJsxTagName(n)) {
+          const symbol = this.checker.getSymbolAtLocation(n);
+          const declaration = symbol?.valueDeclaration ?? symbol?.declarations?.[0];
+          if (symbol !== undefined && declaration !== undefined && declaration.getSourceFile() === sf && !isWithin(declaration, fn)) {
+            if (this.entryFn !== undefined && isWithin(declaration, this.entryFn)) {
+              throw this.error(n, `the component '${name}' reads '${n.text}', which the script's code declares — a component reads its props: pass it as one`);
+            }
+            if ((symbol.flags & ts.SymbolFlags.Alias) !== 0 && !this.uiImports.has(n.text) && !(ts.isImportSpecifier(declaration) && declaration.parent.parent.parent.importClause?.isTypeOnly === true)) {
+              throw this.error(n, `the component '${name}' uses '${n.text}', imported as code the engine runs — a component may use only what a window provides (react, react-native) and the file's own top-level code`);
+            }
+            if (ts.isVariableDeclaration(declaration) && (declaration.parent.flags & ts.NodeFlags.Const) === 0) {
+              throw this.error(n, `the component '${name}' reads the variable '${n.text}' — a variable of the run is the script's: pass it as a prop`);
+            }
+          }
+        }
+        ts.forEachChild(n, visit);
+      };
+      visit(fn);
+    }
+    const visit = (n: TS.Node): void => {
+      if (this.componentStatements.has(n as TS.Statement)) return;
+      if (ts.isCallExpression(n) && this.isDrawCall(n)) {
+        this.checkDrawCall(n);
+        return;
+      }
+      if (ts.isCallExpression(n) && this.isQuestion(n)) {
+        this.checkQuestion(n);
+        n.arguments.slice(1).forEach(visit);
+        visit(n.expression);
+        const element = unwrap(ts, n.arguments[0]!);
+        // The element's own attribute values may hold JSX (a prop that is an element) and calls: it is
+        // an ARGUMENT, evaluated once where the question is asked, and its calls are cut as any are.
+        ts.forEachChild(element, (child) => {
+          if (ts.isJsxAttributes(child)) ts.forEachChild(child, visit);
+        });
+        return;
+      }
+      if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n)) {
+        throw this.error(n, "JSX in a script is an element it draws — write it as renderUI's element, `renderUI(<…/>)`, as the question `get_ui_submit_value(<…/>)`, or in a component");
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+
+  /**
+   * `get_ui_submit_value(<Ask … />)` — the QUESTION (SCRIPTS.md §19): the registered
+   * `get_ui_submit_value`, imported from `$REGISTRY`, asked with an element. A call like any registered
+   * one — a cut, journaled — whose element is evaluated ONCE, where it is asked, and handed over as the
+   * component's name and its props (the engine unfolds it, `scriptRegistryCall`).
+   */
+  isQuestion(call: TS.CallExpression): boolean {
+    const { ts } = this;
+    if (!this.tsx) return false;
+    const callee = unwrap(ts, call.expression);
+    if (!ts.isIdentifier(callee) || this.importedAs(callee)?.kind !== "registry" || this.importedAs(callee)?.ref !== UI_QUESTION) return false;
+    const first = call.arguments[0] !== undefined ? unwrap(ts, call.arguments[0]) : undefined;
+    return first !== undefined && (ts.isJsxElement(first) || ts.isJsxSelfClosingElement(first) || ts.isJsxFragment(first));
+  }
+
+  /** What a question's element may be: one component, its props, nothing that runs when it answers. */
+  private checkQuestion(call: TS.CallExpression): void {
+    const { ts } = this;
+    if (call.arguments.length > 1) throw this.error(call.arguments[1]!, `${UI_QUESTION}(<…/>) takes the element alone — its props are the element's`);
+    const element = unwrap(ts, call.arguments[0]!);
+    if (ts.isJsxFragment(element)) throw this.error(element, `a question asks ONE component: ${UI_QUESTION}(<Ask … />), not a fragment`);
+    const opening = ts.isJsxElement(element) ? element.openingElement : (element as TS.JsxSelfClosingElement);
+    if (ts.isJsxElement(element) && element.children.some((c) => !(ts.isJsxText(c) && c.containsOnlyTriviaWhiteSpaces))) {
+      throw this.error(element, "a question's component is handed its props — pass what it shows as one, not as children");
+    }
+    for (const attribute of opening.attributes.properties) {
+      if (!ts.isJsxAttribute(attribute) || attribute.initializer === undefined || !ts.isJsxExpression(attribute.initializer) || attribute.initializer.expression === undefined) continue;
+      const value = unwrap(ts, attribute.initializer.expression);
+      if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) {
+        throw this.error(value, "a question's component answers through its onSubmit — it is handed no function; draw it with renderUI(<…/>) to give it handlers");
+      }
+    }
+  }
+
+  /** `renderUI(<…/>)` — a call that DRAWS (SCRIPTS.md §19), not the `renderUI(fn, config)` that describes how calls are drawn. */
+  isDrawCall(call: TS.CallExpression): boolean {
+    const { ts } = this;
+    if (!this.tsx) return false;
+    const callee = unwrap(ts, call.expression);
+    if (!ts.isIdentifier(callee) || this.hookOf(callee) !== "renderUI") return false;
+    const first = call.arguments[0] !== undefined ? unwrap(ts, call.arguments[0]) : undefined;
+    return first !== undefined && (ts.isJsxElement(first) || ts.isJsxSelfClosingElement(first) || ts.isJsxFragment(first));
+  }
+
+  /** Where a drawing call may stand, and what its element may do. */
+  private checkDrawCall(call: TS.CallExpression): void {
+    const { ts } = this;
+    let fn: TS.Node | undefined = call.parent;
+    while (fn !== undefined && !ts.isFunctionLike(fn)) fn = fn.parent;
+    if (fn !== this.entryFn) {
+      throw this.error(call, "renderUI(<…/>) draws from the script's own code — not inside a helper, a callback or a handler, whose drawing nothing could keep");
+    }
+    const element = call.arguments[0]!;
+    const made = this.engineCallIn(element, false);
+    if (made !== undefined) {
+      throw this.error(made, `an element is evaluated again whenever a variable it reads changes, so it makes no call — '${made.expression.getText(this.sf)}' would be made again at every redraw. Make the call before renderUI, into a variable, and read that`);
+    }
+    const visit = (n: TS.Node): void => {
+      if (ts.isCallExpression(n) && this.isDrawCall(n)) throw this.error(n, "renderUI(<…/>) inside an element draws nothing — an element is drawn by the renderUI around it");
+      ts.forEachChild(n, visit);
+    };
+    visit(element);
+  }
+
+  /**
+   * A call of the run's — a cut (`llm`, `now`, a registered function, a helper making one), or a hook
+   * the engine answers (`renderUI`, `phase`, `log`, …) — inside a node: what neither an element
+   * expression nor a component may make. Into the functions it declares when `intoFunctions`.
+   */
+  private engineCallIn(node: TS.Node, intoFunctions: boolean): TS.CallExpression | undefined {
+    const { ts } = this;
+    let found: TS.CallExpression | undefined;
+    const visit = (n: TS.Node): void => {
+      if (found !== undefined) return;
+      if (ts.isCallExpression(n)) {
+        const callee = unwrap(ts, n.expression);
+        const hook = ts.isIdentifier(callee) ? this.hookOf(callee) : undefined;
+        if ((hook !== undefined && ENGINE_HOOKS.has(hook)) || this.isCutCall(n)) {
+          found = n;
+          return;
+        }
+      }
+      if (!intoFunctions && isFunctionBoundary(ts, n) && n !== node) return;
+      ts.forEachChild(n, visit);
+    };
+    visit(node);
+    return found;
+  }
+
+  /**
+   * The module the window runs a `.tsx` script's components from (SCRIPTS.md §19): what only a window
+   * provides, the types, the file's own top-level code the components use — transitively — and the
+   * components, each exported by its name. `undefined` when the script declares none.
+   */
+  private uiModule(sf: TS.SourceFile): ScriptUiDecl | undefined {
+    const { ts } = this;
+    if (this.components.size === 0) return undefined;
+    const needed = new Set<TS.Statement>(this.componentStatements);
+    const topLevelOf = (declaration: TS.Node): TS.Statement | undefined => {
+      let at: TS.Node = declaration;
+      while (at.parent !== undefined && at.parent !== sf) at = at.parent;
+      return at.parent === sf ? (at as TS.Statement) : undefined;
+    };
+    const work = [...needed];
+    while (work.length > 0) {
+      const s = work.pop()!;
+      const visit = (n: TS.Node): void => {
+        if (ts.isIdentifier(n)) {
+          const symbol = this.checker.getSymbolAtLocation(n);
+          const declaration = symbol?.declarations?.[0];
+          const top = declaration !== undefined && declaration.getSourceFile() === sf ? topLevelOf(declaration) : undefined;
+          if (top !== undefined && !needed.has(top) && !ts.isImportDeclaration(top) && metaDeclaration(ts, top) === undefined && !isTypeOnly(ts, top)) {
+            if (this.entryFn !== undefined && isWithin(this.entryFn, top)) throw this.error(n, `a component uses '${n.text}', which is the script's function — a component runs in the window`);
+            const call = this.engineCallIn(top, true);
+            if (call !== undefined) throw this.error(n, `a component uses '${n.text}', which calls '${call.expression.getText(sf)}' — a component runs in the window, and makes no call of the run's`);
+            needed.add(top);
+            work.push(top);
+          }
+        }
+        ts.forEachChild(n, visit);
+      };
+      visit(s);
+    }
+    const lines: string[] = [`// The components of ${this.file} — drawn by the window (SCRIPTS.md §19). Edit the script, not this.`];
+    const uiImports = new Set(this.uiImports.values());
+    // Only what a component USES: a package's component the script only draws as an element's tag
+    // (`<Row>` in renderUI) is the app's to resolve by its name, and is no import of this module.
+    const used = new Set<string>();
+    for (const statement of needed) {
+      const visit = (n: TS.Node): void => {
+        if (ts.isIdentifier(n)) used.add(n.text);
+        ts.forEachChild(n, visit);
+      };
+      visit(statement);
+    }
+    for (const s of sf.statements) {
+      if (ts.isImportDeclaration(s)) {
+        if (s.importClause?.isTypeOnly === true) lines.push(s.getText(sf));
+        else if (uiImports.has(s) && this.importBindings(s.importClause!).some((name) => used.has(name))) lines.push(s.getText(sf));
+        continue;
+      }
+      if (isTypeOnly(ts, s)) lines.push(s.getText(sf));
+      else if (needed.has(s)) {
+        const exported = hasModifier(ts, s, ts.SyntaxKind.ExportKeyword) || !this.componentStatements.has(s);
+        lines.push(`${exported ? "" : "export "}${s.getText(sf)}`);
+      }
+    }
+    const components: ScriptUiDecl["components"] = {};
+    for (const [name, fn] of [...this.components].sort(([a], [b]) => a.localeCompare(b))) components[name] = { props: this.propsOf(fn) };
+    return { source: `${lines.join("\n")}\n`, components };
+  }
+
+  /** A component's props, as a JSON Schema: each one that has a wire form — a handler has none, and is left out. */
+  private propsOf(fn: TS.FunctionLikeDeclaration): Record<string, JsonValue> {
+    const first = fn.parameters[0];
+    if (first === undefined) return { type: "object", properties: {} };
+    const type = this.checker.getTypeAtLocation(first);
+    const properties: Record<string, JsonValue> = {};
+    const required: string[] = [];
+    for (const property of this.checker.getPropertiesOfType(type)) {
+      const declaration = property.valueDeclaration ?? property.declarations?.[0];
+      const member = declaration !== undefined ? this.checker.getTypeOfSymbolAtLocation(property, declaration) : this.checker.getDeclaredTypeOfSymbol(property);
+      if (member.getCallSignatures().length > 0 || member.getNonNullableType().getCallSignatures().length > 0) continue;
+      let schema: JsonValue = {};
+      try {
+        schema = typeToWireSchema(this.ts, this.checker, member, `prop '${property.getName()}'`).schema as JsonValue;
+      } catch (e) {
+        if (!(e instanceof WireTypeError)) throw e;
+      }
+      properties[property.getName()] = schema;
+      if ((property.flags & this.ts.SymbolFlags.Optional) === 0) required.push(property.getName());
+    }
+    return { type: "object", properties, ...(required.length > 0 ? { required } : {}) };
+  }
+
+  /**
+   * `renderUI(<…/>)`, rewritten for the segment: `$rt.draw($element_<id>, id, { captured }, scope, config)`.
+   * The element itself becomes the module-level function `$element_<id>` every segment of the script
+   * carries — which is how a redraw, and a loaded run, evaluates it without running any of the code.
+   */
+  drawCall(call: TS.CallExpression): TS.Expression {
+    const { ts } = this;
+    const f = ts.factory;
+    let draw = this.draws.get(call);
+    if (draw === undefined) {
+      draw = this.makeDraw(call);
+      this.draws.set(call, draw);
+    }
+    const captured = f.createObjectLiteralExpression(draw.captured.map((name) => f.createPropertyAssignment(name, f.createIdentifier(name))));
+    const args: TS.Expression[] = [f.createIdentifier(`$element_${draw.id}`), f.createStringLiteral(draw.id), captured, f.createStringLiteral(this.options.stateId)];
+    if (draw.config !== undefined) args.push(jsonExpression(f, draw.config));
+    return f.createCallExpression(hookRef(ts, "draw"), undefined, args);
+  }
+
+  /** Every element, in order — what each segment's module declares. */
+  get drawList(): readonly UiDraw[] {
+    return [...this.draws.values()];
+  }
+
+  /**
+   * What a name in an element (or a handler) is, from where it is drawn: a VARIABLE (hoisted — read
+   * off the scope), the file's own top-level code or a helper every segment declares (`module`), a
+   * name declared inside `within` (`inside`), a local of the script's code that is no variable
+   * (`captured` — handed over by value), or something else entirely (`other`).
+   */
+  private nameKind(n: TS.Identifier, within: TS.Node): { kind: "hoisted"; hoisted: Hoisted } | { kind: "module" | "inside" | "captured" | "other"; declaration?: TS.Node } {
+    const { ts } = this;
+    const symbol = n.parent !== undefined && ts.isShorthandPropertyAssignment(n.parent) && n.parent.name === n ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n);
+    if (symbol === undefined) return { kind: "other" };
+    const hoisted = this.hoistedOf(symbol, 0);
+    if (hoisted !== undefined) return { kind: "hoisted", hoisted };
+    const declaration = symbol.valueDeclaration ?? symbol.declarations?.[0];
+    if (declaration === undefined || declaration.getSourceFile() !== this.sf) return { kind: "other" };
+    if (isWithin(declaration, within)) return { kind: "inside", declaration };
+    if ((symbol.flags & ts.SymbolFlags.Variable) === 0) return { kind: "module", declaration };
+    if (ts.isVariableDeclaration(declaration) && this.helperDeclarations.has(declaration)) return { kind: "module", declaration };
+    let at: TS.Node = declaration;
+    while (at.parent !== undefined && at.parent !== this.sf && !isFunctionBoundary(ts, at.parent)) at = at.parent;
+    if (at.parent === this.sf) return { kind: "module", declaration };
+    return { kind: "captured", declaration };
+  }
+
+  /** The element's function, and what it closes over. */
+  private makeDraw(call: TS.CallExpression): UiDraw {
+    const { ts } = this;
+    const compiler = this;
+    const id = `e${this.draws.size}`;
+    const element = unwrap(ts, call.arguments[0]!);
+    let config: Record<string, JsonValue> | undefined;
+    const written = call.arguments[1];
+    if (written !== undefined) {
+      const value = this.staticValue(written, true);
+      if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) {
+        throw this.error(written, "renderUI's config must be an object the compiler can read — a literal, or a constant");
+      }
+      if ("interrupt" in value) throw this.error(written, "a drawing has no calls of its own to interrupt — `interrupt` is for renderUI(fn, config)");
+      config = value;
+    }
+    const captured = new Set<string>();
+    const transformer: TS.TransformerFactory<TS.Node> = (context) => {
+      const f = context.factory;
+      const capturedRef = (name: string): TS.Expression => {
+        captured.add(name);
+        return f.createPropertyAccessExpression(f.createIdentifier("$c"), name);
+      };
+      const visit = (n: TS.Node): TS.Node => {
+        if (ts.isTypeNode(n) && !ts.isExpressionWithTypeArguments(n)) return n;
+        if (ts.isJsxAttribute(n) && n.initializer !== undefined && ts.isJsxExpression(n.initializer) && n.initializer.expression !== undefined) {
+          const prop = n.name.getText(compiler.sf);
+          const value = unwrap(ts, n.initializer.expression);
+          const handler = compiler.handlerFor(value, prop, element);
+          if (handler !== undefined) {
+            const bound = f.createObjectLiteralExpression(handler.bound.map((b) => f.createPropertyAssignment(b.name, b.captured ? capturedRef(b.name) : f.createIdentifier(b.name))));
+            return f.updateJsxAttribute(n, n.name, f.createJsxExpression(undefined, f.createCallExpression(hookRef(ts, "handlerRef"), undefined, [f.createStringLiteral(handler.id), bound])));
+          }
+          if (ts.isIdentifier(value)) {
+            const kind = compiler.nameKind(value, element);
+            if (kind.kind === "hoisted") {
+              // A VARIABLE passed as itself: drawn as its value, assigned through the drawing by its name.
+              compiler.uiScoped.add(kind.hoisted.name);
+              const ref = f.createCallExpression(hookRef(ts, "varProp"), undefined, [f.createStringLiteral(kind.hoisted.name), vRef(ts, kind.hoisted.name)]);
+              return f.updateJsxAttribute(n, n.name, f.createJsxExpression(undefined, ref));
+            }
+          }
+        }
+        if (ts.isJsxAttribute(n)) return f.updateJsxAttribute(n, n.name, n.initializer !== undefined ? (ts.visitNode(n.initializer, visit) as TS.JsxAttributeValue) : undefined);
+        if (ts.isIdentifier(n) && n.pos >= 0) {
+          if (compiler.isJsxTagName(n) || !compiler.isReference(n)) return n;
+          const kind = compiler.nameKind(n, element);
+          if (kind.kind === "hoisted") {
+            compiler.uiScoped.add(kind.hoisted.name);
+            return vRef(ts, kind.hoisted.name);
+          }
+          if (kind.kind === "captured") return capturedRef(n.text);
+          if (compiler.isGlobalHook(n)) return hookRef(ts, compiler.hookOf(n)!);
+          return n;
+        }
+        if (ts.isShorthandPropertyAssignment(n)) {
+          const kind = compiler.nameKind(n.name, element);
+          if (kind.kind === "hoisted") {
+            compiler.uiScoped.add(kind.hoisted.name);
+            return f.createPropertyAssignment(n.name.text, vRef(ts, kind.hoisted.name));
+          }
+          if (kind.kind === "captured") return f.createPropertyAssignment(n.name.text, capturedRef(n.name.text));
+          return n;
+        }
+        return ts.visitEachChild(n, visit, context);
+      };
+      return (root) => visit(root);
+    };
+    const result = ts.transform(element as TS.Node, [transformer]);
+    const node = result.transformed[0] as TS.Expression;
+    result.dispose();
+    return { id, node, captured: [...captured].sort(), ...(config !== undefined ? { config } : {}) };
+  }
+
+  /** Whether an identifier is a REFERENCE — never a name being declared, a property, a label, a JSX attribute's name. */
+  isReference(n: TS.Identifier): boolean {
+    const { ts } = this;
+    const parent = n.parent as TS.Node | undefined;
+    if (parent === undefined) return true;
+    if ((ts.isPropertyAccessExpression(parent) && parent.name === n) || (ts.isQualifiedName(parent) && parent.right === n)) return false;
+    if ((ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isGetAccessor(parent) || ts.isSetAccessor(parent)) && parent.name === n) return false;
+    if ((ts.isBindingElement(parent) && parent.propertyName === n) || ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) return false;
+    if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isFunctionDeclaration(parent) || ts.isClassDeclaration(parent) || ts.isBindingElement(parent) || ts.isFunctionExpression(parent)) && parent.name === n) return false;
+    if (ts.isJsxAttribute(parent) && parent.name === n) return false;
+    if (ts.isShorthandPropertyAssignment(parent)) return false;
+    return true;
+  }
+
+  /**
+   * A prop's value as a HANDLER (SCRIPTS.md §19), when it is one: a function written in place, or the
+   * name of one the script declares. It becomes a machine of its own — its calls are cut as any are —
+   * entered on the script's root when the component calls it. What it closes over that is no variable
+   * (an item of the list the element maps) is handed back with the call (`bound`).
+   */
+  private handlerFor(value: TS.Expression, prop: string, element: TS.Node): { id: string; bound: Array<{ name: string; captured: boolean }> } | undefined {
+    const { ts } = this;
+    const f = ts.factory;
+    let fn: TS.FunctionLikeDeclaration | undefined;
+    let name: string | undefined;
+    if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) fn = value;
+    else if (ts.isIdentifier(value)) {
+      const symbol = this.checker.getSymbolAtLocation(value);
+      const declaration = symbol?.valueDeclaration;
+      if (symbol !== undefined && declaration !== undefined && declaration.getSourceFile() === this.sf && this.hoistedOf(symbol, 0) === undefined) {
+        if (ts.isFunctionDeclaration(declaration) && declaration.body !== undefined) fn = declaration;
+        else if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined && (declaration.parent.flags & ts.NodeFlags.Const) !== 0) {
+          const init = unwrap(ts, declaration.initializer);
+          if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) fn = init;
+        }
+        if (fn !== undefined) name = value.text;
+        if (name !== undefined && this.components.has(name)) return undefined;
+      }
+    }
+    if (fn === undefined) return undefined;
+    const known = this.handlerIds.get(fn);
+    if (known !== undefined) return known;
+    if (fn.asteriskToken !== undefined) throw this.error(fn, "a handler cannot be a generator");
+    const used = new Set([...this.handlerIds.values()].map((h) => h.id));
+    const base = sanitizeKey(name ?? prop) || "handler";
+    let id = base;
+    for (let k = 2; used.has(id); k++) id = `${base}_${k}`;
+
+    // What the handler reads that is no variable and not the file's own: handed back with the call —
+    // a local of the script's code, or a name the element itself declares (a `.map` callback's item).
+    const bound = new Map<string, { declaration: TS.Node; captured: boolean }>();
+    const visit = (n: TS.Node): void => {
+      if (ts.isIdentifier(n) && n.pos >= 0 && !this.isJsxTagName(n) && (this.isReference(n) || (n.parent !== undefined && ts.isShorthandPropertyAssignment(n.parent)))) {
+        // The element's own names first: a `.map` callback's item is declared OUTSIDE the handler but
+        // inside the element, and is handed over from the element, not captured from the script.
+        const own = this.nameKind(n, fn!);
+        if (own.kind !== "inside" && own.kind !== "hoisted") {
+          const there = this.nameKind(n, element);
+          if (there.kind === "inside") bound.set(n.text, { declaration: there.declaration!, captured: false });
+          else if (own.kind === "captured") bound.set(n.text, { declaration: own.declaration!, captured: true });
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    if (fn.body !== undefined) visit(fn.body);
+    for (const p of fn.parameters) if (p.initializer !== undefined) visit(p.initializer);
+
+    const statements: TS.Statement[] = [];
+    const letOf = (nameNode: TS.BindingName, init: TS.Expression): TS.Statement =>
+      f.createVariableStatement(undefined, f.createVariableDeclarationList([f.createVariableDeclaration(nameNode, undefined, undefined, init)], ts.NodeFlags.Let));
+    fn.parameters.forEach((p, i) => {
+      let arg: TS.Expression =
+        p.dotDotDotToken !== undefined
+          ? f.createCallExpression(f.createPropertyAccessExpression(f.createParenthesizedExpression(f.createBinaryExpression(vRef(ts, ARGS_INPUT), ts.SyntaxKind.QuestionQuestionToken, f.createArrayLiteralExpression([]))), "slice"), undefined, [f.createNumericLiteral(i)])
+          : f.createElementAccessChain(vRef(ts, ARGS_INPUT), f.createToken(ts.SyntaxKind.QuestionDotToken), f.createNumericLiteral(i));
+      if (p.initializer !== undefined) arg = f.createBinaryExpression(arg, ts.SyntaxKind.QuestionQuestionToken, p.initializer);
+      statements.push(letOf(p.name, arg));
+    });
+    for (const [boundName, { declaration }] of bound) {
+      const nameNode = (declaration as { name?: TS.Node }).name;
+      if (nameNode === undefined || !ts.isIdentifier(nameNode)) throw this.error(declaration, `a handler reads '${boundName}', which it cannot be handed back — bind it to a plain name`);
+      statements.push(letOf(nameNode, f.createElementAccessChain(vRef(ts, BOUND_INPUT), f.createToken(ts.SyntaxKind.QuestionDotToken), f.createStringLiteral(boundName))));
+    }
+    const body = fn.body!;
+    if (ts.isBlock(body)) statements.push(...body.statements);
+    else statements.push(f.createReturnStatement(body as TS.Expression));
+
+    const spec: ElementSpec = { id: this.elements.length, node: fn, params: [], statements, handler: { id } };
+    // A handler's machine is made in the script's root: what it does not declare, it reads — and
+    // assigns — there.
+    this.machineParent.set(spec.id + 1, 0);
+    this.elements.push(spec);
+    const handler = { id, bound: [...bound].map(([n, b]) => ({ name: n, captured: b.captured })).sort((a, b) => a.name.localeCompare(b.name)) };
+    this.handlerIds.set(fn, handler);
+    return handler;
+  }
+
   /** Lower something with a `renderUI` scope around it. */
   private presenting<T>(scope: { config: Record<string, JsonValue>; interrupt?: TS.Expression } | undefined, lower: () => T): T {
     if (scope === undefined) return lower();
@@ -1059,7 +1821,7 @@ class Compiler {
     const callee = unwrap(ts, call.expression);
     if (ts.isIdentifier(callee)) {
       const hook = this.hookOf(callee);
-      if (hook === "llm" || hook === "agent" || hook === "input" || hook === "now" || hook === "random" || hook === "interruptSignal" || hook === "workflow") return true;
+      if (hook === "llm" || hook === "agent" || hook === "input" || hook === "now" || hook === "random" || hook === "interruptSignal" || hook === "workflow" || hook === "untilClosed") return true;
       if (hook === "parallel" || hook === "pipeline") return call.arguments.some((a) => this.hasCut(a, true));
       const imported = this.importedAs(callee);
       if (imported !== undefined) return imported.kind === "state" || imported.kind === "prompt" || imported.kind === "registry" || imported.kind === "operation";
@@ -1127,6 +1889,9 @@ class Compiler {
   private anfStatement(s: TS.Statement): TS.Statement[] {
     const { ts } = this;
     const f = ts.factory;
+    // A function the script declares is a helper — inlined where it is called — or a handler: either
+    // way its calls are cut where it runs, never where it is declared.
+    if (ts.isFunctionDeclaration(s)) return [s];
     if (!this.hasCut(s)) return [s];
     const block = (statements: TS.Statement[]): TS.Statement => (statements.length === 1 && ts.isBlock(statements[0]!) ? statements[0]! : f.createBlock(statements, true));
     if (ts.isBlock(s)) return [f.updateBlock(s, this.anfList(s.statements))];
@@ -1449,7 +2214,7 @@ class Compiler {
   /** `{ x }`'s value: the VARIABLE `x` — which the name alone does not resolve to. */
   private shorthandValue(p: TS.ShorthandPropertyAssignment): TS.Expression {
     const symbol = this.checker.getShorthandAssignmentValueSymbol(p);
-    const hoisted = symbol !== undefined ? this.hoisted.get(symbol) : undefined;
+    const hoisted = symbol !== undefined ? this.hoistedOf(symbol) : undefined;
     return hoisted !== undefined ? vRef(this.ts, hoisted.name) : p.name;
   }
 
@@ -1501,6 +2266,9 @@ class Compiler {
       partial = { kind: "script", label: this.labelOf(args.values, "agent"), call: array, script: `$rt.agent${withOutput(typed)}(...$v._call.args)`, ...(schema !== undefined ? { resultSchema: schema } : {}) };
     } else if (hook === "now" || hook === "random") {
       partial = { kind: "script", label: `${hook}()`, call: array, script: `$rt.${hook}()`, resultSchema: { type: "number" } as JsonSchema };
+    } else if (hook === "untilClosed") {
+      // The person closing a drawing (SCRIPTS.md §19): a wait like `input()`, recorded when it settles.
+      partial = { kind: "script", label: "untilClosed()", call: array, script: "$rt.untilClosed(...$v._call.args)", resultSchema: {} as JsonSchema };
     } else if (hook === "interruptSignal") {
       // A fresh id, recorded: a replay hands back the same one (decision 0033 §6).
       partial = { kind: "script", label: "interruptSignal()", call: array, script: "$rt.interruptSignal()", resultSchema: { type: "string" } as JsonSchema };
@@ -1756,6 +2524,8 @@ class Compiler {
     let items: TS.Expression;
     let spec: ElementSpec;
     const id = this.elements.length;
+    // The element's machine is made inside the one being lowered: what it does not declare, it reads there.
+    this.machineParent.set(id + 1, this.machine);
 
     if (how === "pipeline") {
       const [source, ...stages] = call.arguments;
@@ -1836,34 +2606,13 @@ class Compiler {
       if (!ts.isIdentifier(p.name) || i > 1) throw this.error(p, "a fan-out's callback takes the item and, optionally, its index");
       const symbol = this.checker.getSymbolAtLocation(p.name);
       if (symbol === undefined) throw this.error(p, "has no symbol");
-      params.push({ name: this.hoist(symbol, p.name).name, from: i === 0 ? "item" : "index" });
+      // A parameter is the element's own: declared in its machine, so each element has its own.
+      params.push({ name: this.hoist(symbol, p.name, id + 1).name, from: i === 0 ? "item" : "index" });
     });
-    this.checkElementWrites(fn);
+    // What the callback assigns outside it, it assigns there (SCRIPTS.md §7, §8): its scope's prototype
+    // is the scope around the fan-out, so nothing about a write needs refusing.
     const statements = ts.isBlock(body) ? [...body.statements] : [f.createReturnStatement(body)];
     return { id, node: callback, params, statements };
-  }
-
-  /** An element runs apart from its siblings, so it may READ what lives outside it, and never write it. */
-  private checkElementWrites(fn: TS.Node): void {
-    const { ts } = this;
-    const outside = (id: TS.Identifier): boolean => {
-      const symbol = this.checker.getSymbolAtLocation(id);
-      const declaration = symbol?.valueDeclaration;
-      return declaration !== undefined && declaration.getSourceFile() === this.sf && !(declaration.pos >= fn.pos && declaration.end <= fn.end) && ts.isVariableDeclaration(declaration);
-    };
-    const visit = (n: TS.Node): void => {
-      const target =
-        ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-          ? n.left
-          : (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)
-            ? n.operand
-            : undefined;
-      if (target !== undefined && ts.isIdentifier(target) && outside(target)) {
-        throw this.error(n, `a fan-out's element writes '${target.text}', which lives outside it — each item runs apart from the others, so return the value instead`);
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(fn);
   }
 
   /**
@@ -2097,7 +2846,10 @@ class Compiler {
     if (ts.isTryStatement(s)) {
       s.tryBlock.statements.forEach((x) => this.collectHoisting(x));
       const binding = s.catchClause?.variableDeclaration?.name;
-      if (binding !== undefined && ts.isIdentifier(binding)) this.hoistIdentifier(binding);
+      if (binding !== undefined && ts.isIdentifier(binding)) {
+        this.hoistIdentifier(binding);
+        this.hoistedOf(this.checker.getSymbolAtLocation(binding)!)!.catchParam = true;
+      }
       s.catchClause?.block.statements.forEach((x) => this.collectHoisting(x));
     }
   }
@@ -2143,7 +2895,7 @@ class Compiler {
       const symbol = this.checker.getSymbolAtLocation(e);
       // A hoisted variable changes; anything else an identifier can name here (an import, a helper,
       // a module-level declaration, a global) is the same in every segment.
-      return symbol === undefined || !this.hoisted.has(symbol);
+      return symbol === undefined || !this.isHoisted(symbol);
     }
     if (ts.isPropertyAccessExpression(e)) return this.isStatic(e.expression);
     return false;
@@ -2348,15 +3100,15 @@ class Compiler {
     }
     if (ts.isForOfStatement(s)) {
       if (s.awaitModifier !== undefined) throw this.error(s, "a `for await` loop that is cut cannot be compiled — iterate an array");
-      const iterableType = this.checker.getTypeAtLocation(s.expression.pos >= 0 ? s.expression : s);
-      let schema: JsonSchema | undefined;
-      try {
-        schema = typeToWireSchema(ts, this.checker, iterableType, "the iterated value").schema;
-      } catch (e) {
-        if (!(e instanceof WireTypeError)) throw e;
-        throw this.error(s.expression, `a loop that is cut keeps what it iterates across its states, so it must have a wire form: ${e.message}`);
+      // What it iterates is copied into an array the loop's states read through the scope — so each
+      // item must be a value a scope can hold (SPEC §4.8), whatever the iterable itself is.
+      const binding = ts.isVariableDeclarationList(s.initializer) ? s.initializer.declarations[0]?.name : undefined;
+      const itemType = binding !== undefined && ts.isIdentifier(binding) && binding.pos >= 0 ? this.checker.getTypeAtLocation(binding) : undefined;
+      const problem = itemType !== undefined ? this.heapProblem(itemType) : undefined;
+      if (problem !== undefined) {
+        throw this.error(s.expression, `a loop that is cut keeps what it iterates in its scope across its states, so each item must be a value a scope can hold — but an item is ${problem}`);
       }
-      const items = this.syntheticVar("items", Object.keys(schema).length > 0 ? withoutUnions(schema as JsonValue) as JsonSchema : undefined);
+      const items = this.syntheticVar("items", undefined);
       const index = this.syntheticVar("index", { type: "integer" } as JsonSchema);
       this.emit(assign(ts, items.name, f.createArrayLiteralExpression([f.createSpreadElement(s.expression)])), s, [items.name]);
       this.emit(assign(ts, index.name, f.createNumericLiteral(0)), s, [index.name]);
@@ -2409,7 +3161,7 @@ class Compiler {
       if (s.finallyBlock !== undefined) throw this.error(s.finallyBlock, "a `finally` around a call or a phase() cannot be compiled — put what it does after the `try`, in both the path that succeeds and the `catch`");
       const clause = s.catchClause!;
       const binding = clause.variableDeclaration?.name;
-      const param = binding !== undefined && ts.isIdentifier(binding) ? this.hoisted.get(this.checker.getSymbolAtLocation(binding)!)?.name : undefined;
+      const param = binding !== undefined && ts.isIdentifier(binding) ? this.hoistedOf(this.checker.getSymbolAtLocation(binding)!)?.name : undefined;
       // The catch block is created OUTSIDE the handler: a throw in it goes to the enclosing `try`.
       const catchBlock = this.newBlock(this.lineOf(clause));
       const join = this.newBlock(line);
@@ -2449,7 +3201,7 @@ class Compiler {
         this.addHelper(ts.factory.createVariableStatement(undefined, ts.factory.createVariableDeclarationList([d], ts.NodeFlags.Const)));
         continue;
       }
-      if (exported) for (const name of boundNames(ts, d.name)) this.exportNames.push(this.hoisted.get(this.checker.getSymbolAtLocation(bindingIdentifiers(ts, d.name).find((i) => i.text === name)!)!)?.name ?? name);
+      if (exported) for (const name of boundNames(ts, d.name)) this.exportNames.push(this.hoistedOf(this.checker.getSymbolAtLocation(bindingIdentifiers(ts, d.name).find((i) => i.text === name)!)!)?.name ?? name);
       this.assignDeclaration(d.name, d.initializer ?? ts.factory.createIdentifier("undefined"), at);
     }
   }
@@ -2460,14 +3212,14 @@ class Compiler {
     const f = ts.factory;
     for (const identifier of bindingIdentifiers(ts, name)) this.hoistIdentifier(identifier);
     const target = this.assignmentTarget(name);
-    const written = bindingIdentifiers(ts, name).map((i) => this.hoisted.get(this.checker.getSymbolAtLocation(i)!)!.name);
+    const written = bindingIdentifiers(ts, name).map((i) => this.hoistedOf(this.checker.getSymbolAtLocation(i)!)!.name);
     this.emit(f.createExpressionStatement(f.createAssignment(target, value)), at, written);
   }
 
   private assignmentTarget(name: TS.BindingName): TS.Expression {
     const { ts } = this;
     const f = ts.factory;
-    if (ts.isIdentifier(name)) return vRef(ts, this.hoisted.get(this.checker.getSymbolAtLocation(name)!)!.name);
+    if (ts.isIdentifier(name)) return vRef(ts, this.hoistedOf(this.checker.getSymbolAtLocation(name)!)!.name);
     if (ts.isObjectBindingPattern(name)) {
       return f.createObjectLiteralExpression(
         name.elements.map((e) => {
@@ -2521,7 +3273,10 @@ class Compiler {
     this.cur.code.push({ statement: rewritten.node as TS.Statement, line: line ?? this.lineOf(original ?? s) });
     this.touch(rewritten.refs, writes);
     this.cur.jumps.push(...rewritten.jumps);
-    if (rewritten.returns) this.sawReturn = true;
+    if (rewritten.returns) {
+      this.sawReturn = true;
+      this.cur.returns = true;
+    }
   }
 
   /** A synthesized assignment whose value is source — its target is WRITTEN, its value read. */
@@ -2589,7 +3344,7 @@ class Compiler {
         if (ts.isIdentifier(n)) return compiler.rewriteIdentifier(n, refs, f);
         if (ts.isShorthandPropertyAssignment(n)) {
           const symbol = compiler.checker.getShorthandAssignmentValueSymbol(n);
-          const hoisted = symbol !== undefined ? compiler.hoisted.get(symbol) : undefined;
+          const hoisted = symbol !== undefined ? compiler.hoistedOf(symbol) : undefined;
           if (hoisted !== undefined) {
             refs.add(hoisted.name);
             return f.createPropertyAssignment(n.name.text, vRef(ts, hoisted.name));
@@ -2598,6 +3353,7 @@ class Compiler {
           if (hook !== undefined && compiler.isGlobalHook(n.name)) return f.createPropertyAssignment(n.name.text, hookRef(ts, hook));
           return n;
         }
+        if (ts.isCallExpression(n) && n.pos >= 0 && compiler.isDrawCall(n)) return compiler.drawCall(n);
         if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.pos >= 0) {
           const hook = compiler.hookOf(n.expression);
           if (hook === "workflow") {
@@ -2703,7 +3459,7 @@ class Compiler {
     }
     const symbol = this.checker.getSymbolAtLocation(n);
     if (symbol !== undefined) {
-      const hoisted = this.hoisted.get(symbol);
+      const hoisted = this.hoistedOf(symbol);
       if (hoisted !== undefined) {
         refs.add(hoisted.name);
         return vRef(ts, hoisted.name);
@@ -2752,7 +3508,7 @@ class Compiler {
         // lesson it started as nothing, so the lesson fell back to "propose" and asked).
         const shorthand = n.parent !== undefined && this.ts.isShorthandPropertyAssignment(n.parent) && n.parent.name === n;
         const symbol = shorthand ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n);
-        const hoisted = symbol !== undefined ? this.hoisted.get(symbol) : undefined;
+        const hoisted = symbol !== undefined ? this.hoistedOf(symbol) : undefined;
         if (hoisted !== undefined) into.add(hoisted.name);
       } else if (this.ts.isPropertyAccessExpression(n) && this.ts.isIdentifier(n.expression) && n.expression.text === "$v") {
         into.add(n.name.text);
@@ -2789,6 +3545,14 @@ class Compiler {
   /** The preamble every segment carries for what the script imported (SCRIPTS.md §10). */
   importStubs(): string[] {
     const lines: string[] = [];
+    // A component, and what only a window provides, is a NAME to the engine: `<Panel/>` describes
+    // the element the window draws, and nothing of it runs here (SCRIPTS.md §19).
+    for (const [name, declaration] of this.uiImports) {
+      const bindings = declaration.importClause?.namedBindings;
+      const namespace = bindings !== undefined && this.ts.isNamespaceImport(bindings) && bindings.name.text === name;
+      lines.push(namespace ? `const ${name}: any = new Proxy({}, { get: (_t: unknown, k: string | symbol) => String(k) });` : `const ${name}: any = ${JSON.stringify(name)};`);
+    }
+    for (const name of this.components.keys()) lines.push(`const ${name}: any = ${JSON.stringify(name)};`);
     for (const [name, imported] of this.imported) {
       if (imported.kind === "state") lines.push(`const ${name} = (inputs?: unknown): Promise<any> => $rt.workflow(${JSON.stringify(imported.stateId)}, inputs);`);
       else if (imported.kind === "registry") lines.push(`const ${name} = (...args: unknown[]): Promise<any> => $rt.call(${JSON.stringify(imported.ref)}, ...args);`);
@@ -2937,7 +3701,9 @@ interface MNode {
   site?: CallSite;
   handler?: Handler;
   region: Set<number>;
+  /** What it is handed BY VALUE besides its control fields — a call's typed arguments; variables are in the scope. */
   in: Set<string>;
+  /** What it hands on by value: the next call's typed arguments, and what a lifted guard on it reads. */
   out: Set<string>;
   exits: MExit[];
   label: string;
@@ -2972,8 +3738,6 @@ interface Composite {
   nodes: MNode[];
   mounts: Mount[];
   phases: Composite[];
-  in: Set<string>;
-  out: Set<string>;
   /** The composite's exits, when it is a phase: where it can hand on to. */
   leaves: Map<string, number | undefined>;
   element?: ElementSpec;
@@ -2990,6 +3754,15 @@ class MachineBuilder {
   private readonly documents: Record<string, StateDef> = {};
   private readonly sourceMap: Record<string, SourceAt> = {};
   private printer!: TS.Printer;
+  /**
+   * The variables that live across a cut — live where some state is entered — and so are DECLARED in
+   * a scope (SCRIPTS.md §8): each on the state of the machine that owns it, `home`. Every other
+   * variable is a plain local of the one segment that uses it.
+   */
+  private readonly scoped = new Set<string>();
+  private readonly home = new Map<string, number>();
+  /** The first state each scoped variable is live into — where a refusal names it. */
+  private readonly crossesInto = new Map<string, MNode>();
 
   constructor(
     private readonly c: Compiler,
@@ -3013,6 +3786,12 @@ class MachineBuilder {
       root.phases.push(composite);
     }
     for (const element of this.c.elements) {
+      // A handler (SCRIPTS.md §19): a machine of its own, mounted on the root and entered by a rule there.
+      if (element.handler !== undefined && element.entry !== undefined) {
+        const id = element.handler.id;
+        this.composite(elementLabel(element.id), "", `handler_${id}`, `handler: ${id}`, "element", [element.entry], this.c.blocks[element.entry]!.line, element);
+        continue;
+      }
       if (element.site === undefined || element.entry === undefined) continue;
       const label = `each: ${this.c.sites[element.site]!.label}`;
       this.composite(elementLabel(element.id), "", "", label, "element", [element.entry], this.c.blocks[element.entry]!.line, element);
@@ -3034,9 +3813,10 @@ class MachineBuilder {
       for (const node of [composite.head, ...composite.nodes]) node.region = this.region(node);
     }
     for (const composite of this.composites.values()) for (const node of [composite.head, ...composite.nodes]) node.exits = this.exitsOf(node);
-    this.flows(root);
+    this.flows();
+    this.homes();
     for (const composite of this.composites.values()) for (const node of [composite.head, ...composite.nodes]) this.lift(node);
-    this.checkWires();
+    this.checkScoped();
     this.emitComposite(root, undefined);
     return { documents: this.documents, sourceMap: this.sourceMap, phases };
   }
@@ -3100,7 +3880,7 @@ class MachineBuilder {
   }
 
   private composite(region: string, id: string, key: string, label: string, kind: Composite["kind"], entries: number[], line: number, element?: ElementSpec): Composite {
-    const composite = { id, key, label, kind, region, nodes: [], mounts: [], phases: [], in: new Set(), out: new Set(), leaves: new Map(), line, ...(element !== undefined ? { element } : {}) } as unknown as Composite;
+    const composite = { id, key, label, kind, region, nodes: [], mounts: [], phases: [], leaves: new Map(), line, ...(element !== undefined ? { element } : {}) } as unknown as Composite;
     composite.head = { key: "", kind: "head", composite, entries, region: new Set(), in: new Set(), out: new Set(), exits: [], label, line };
     this.composites.set(region, composite);
     return composite;
@@ -3195,7 +3975,17 @@ class MachineBuilder {
       else if (t?.kind === "branch") out.push(t.then, t.else);
       return out;
     };
-    for (const b of this.c.blocks) this.liveIn.set(b.id, new Set([...b.uses, ...this.c.helperReads]));
+    // A `catch` binding is assigned as its handler is entered — by the segment's own `catch`, or by
+    // the catch state's preamble — so it is never live INTO the handler, nor anywhere before it.
+    const bound = new Map<number, string>();
+    for (const b of this.c.blocks) if (b.handler?.param !== undefined) bound.set(b.handler.block, b.handler.param);
+    for (const site of this.c.sites) if (site.handler?.param !== undefined) bound.set(site.handler.block, site.handler.param);
+    for (const b of this.c.blocks) {
+      const live = new Set([...b.uses, ...this.c.helperReads]);
+      const param = bound.get(b.id);
+      if (param !== undefined) live.delete(param);
+      this.liveIn.set(b.id, live);
+    }
     // A fan-out READS, at the call, whatever its element reads from outside it.
     const elementReads = (b: Block): string[] => {
       if (b.term?.kind !== "call") return [];
@@ -3217,9 +4007,10 @@ class MachineBuilder {
             changed = true;
           }
         }
+        const param = bound.get(b.id);
         for (const next of successors(b)) {
           for (const v of this.liveIn.get(next)!) {
-            if (!b.defs.has(v) && !into.has(v)) {
+            if (!b.defs.has(v) && v !== param && !into.has(v)) {
               into.add(v);
               changed = true;
             }
@@ -3236,70 +4027,140 @@ class MachineBuilder {
     return out;
   }
 
-  /** Every state's inputs and outputs, and every composite's. */
-  private flows(root: Composite): void {
+  /**
+   * Which variables live across a cut, and what each state still hands on BY VALUE.
+   *
+   * A variable live where some state is entered — a call's continuation, the code after a mount, a
+   * `catch`, a phase, a fan-out's element — is SCOPED: declared once, on its machine's state, and read
+   * and assigned there by every state that names it (SCRIPTS.md §8). Nothing about it is wired. What a
+   * state still carries in and out are values that belong to one hand-over: a call's arguments
+   * (`_call`, and the typed values a call reads, `inputVars`), a fan-out's items, what it returns, and
+   * — added by `lift` — the values a lifted rule reads off its outputs.
+   */
+  private flows(): void {
     const all = [...this.composites.values()];
     for (const composite of all) {
       for (const node of [composite.head, ...composite.nodes]) {
-        if (node.kind === "head") node.in = composite.kind === "root" ? new Set() : this.liveAt(node.entries);
-        else if (node.kind === "call" || node.kind === "after") {
-          node.in = this.liveAt(node.entries, [node.site!.target]);
-          if (node.kind === "call") for (const v of Object.values(node.site!.inputVars ?? {})) node.in.add(v);
+        if (node.kind === "head" && composite.kind === "root") continue;
+        // A call's result and a catch's binding are assigned as the state starts: not live INTO it.
+        const assignedAtEntry = node.kind === "call" || node.kind === "after" ? node.site!.target : node.kind === "catch" ? node.handler!.param : undefined;
+        // An element's parameters are its inputs: only a LATER state that reads one needs it in a scope.
+        const params = node.kind === "head" ? (composite.element?.params.map((p) => p.name) ?? []) : [];
+        for (const v of this.liveAt(node.entries, [assignedAtEntry, ...params])) {
+          if (this.scoped.has(v)) continue;
+          this.scoped.add(v);
+          this.crossesInto.set(v, node);
         }
-        else node.in = this.liveAt(node.entries, [node.handler!.param]);
       }
-      composite.in = new Set(composite.head.in);
     }
-    // A call's failure resumes at its `catch` with the call's own inputs.
+    // What a drawn element reads, and what a handler reads or assigns of the script's own variables,
+    // lives in the root's scope whatever its liveness (SCRIPTS.md §19): the element is evaluated again
+    // there at every change, and the handler runs as a state of its own, later.
+    const root = all.find((c) => c.kind === "root");
+    const keep = (v: string, node: MNode | undefined): void => {
+      if (this.scoped.has(v) || node === undefined) return;
+      this.scoped.add(v);
+      this.crossesInto.set(v, node);
+    };
+    for (const v of this.c.uiScoped) keep(v, root?.head);
     for (const composite of all) {
-      for (const node of composite.nodes) {
-        if (node.kind !== "call" || node.site!.handler === undefined) continue;
-        const handler = composite.nodes.find((n) => n.key === `catch_${node.site!.handler!.id}`);
-        for (const v of handler?.in ?? []) node.in.add(v);
+      if (composite.element?.handler === undefined) continue;
+      for (const b of this.c.blocks) {
+        if (b.machine !== composite.element.id + 1) continue;
+        for (const v of [...b.uses, ...b.defs]) if (this.c.hoistedByName.get(v)?.machine === 0) keep(v, composite.head);
       }
     }
-    // Outputs: what each exit's target takes in.
+    for (const composite of all) {
+      for (const node of [composite.head, ...composite.nodes]) node.in = new Set(node.kind === "call" ? Object.values(node.site!.inputVars ?? {}) : []);
+    }
     for (const composite of all) {
       for (const node of [composite.head, ...composite.nodes]) {
         for (const exit of node.exits) {
           if (exit.kind === "node") for (const v of exit.node.in) node.out.add(v);
-          else if (exit.kind === "mount") {
-            for (const v of exit.mount.after.in) node.out.add(v);
-            for (const v of Object.values(exit.mount.site.inputVars ?? {})) node.out.add(v);
-            if (exit.mount.element !== undefined) for (const v of this.captured(exit.mount.element)) node.out.add(v);
-            const handler = exit.mount.site.handler !== undefined ? composite.nodes.find((n) => n.key === `catch_${exit.mount.site.handler!.id}`) : undefined;
-            for (const v of handler?.in ?? []) node.out.add(v);
-          } else if (exit.kind === "composite") for (const v of exit.target.in) node.out.add(v);
-          else if (exit.kind === "leave" && exit.next !== SCRIPT_RETURN) {
-            const target = [...this.composites.values()].find((x) => x.key === exit.next && x.kind === "phase");
-            for (const v of target?.in ?? []) {
-              node.out.add(v);
-              composite.out.add(v);
-            }
-          }
+          else if (exit.kind === "mount") for (const v of Object.values(exit.mount.site.inputVars ?? {})) node.out.add(v);
         }
       }
     }
-    void root;
   }
 
-  /** What an element reads from outside it — wired in from the state that makes the fan-out. */
-  private captured(element: Composite): Set<string> {
-    const params = new Set(element.element!.params.map((p) => p.name));
-    return new Set([...element.head.in].filter((v) => !params.has(v)));
+  /** The machine a composite runs: 0 for the script's root and its phases, `k + 1` for element `k`. */
+  private machineOf(composite: Composite): number {
+    return composite.kind === "element" ? composite.element!.id + 1 : 0;
   }
 
-  /** A value that crosses a cut must have a wire form (SCRIPTS.md §8). */
-  private checkWires(): void {
-    for (const composite of this.composites.values()) {
-      for (const node of [composite.head, ...composite.nodes]) {
-        if (node.kind === "head" && composite.kind === "root") continue;
-        for (const v of node.in) {
-          const hoisted = this.c.hoistedByName.get(v);
-          if (hoisted?.unrepresentable !== undefined) {
-            throw new ScriptCompileError(`the variable '${v}' lives across a cut (into '${node.label}'), so it travels as a wire — but ${hoisted.unrepresentable}. Keep it between two calls, or make it plain data`, this.c.scriptFile, node.line);
-          }
-        }
+  /**
+   * The machine each scoped variable belongs to — the innermost one enclosing every machine that
+   * names it. A variable the script's body declares is the root's; one only an element names is that
+   * element's, so each element has its own; one an element assigns and the body declared is the
+   * body's, so every element assigns the one variable (SCRIPTS.md §7).
+   */
+  private homes(): void {
+    const machines = new Map<string, Set<number>>();
+    const add = (v: string, machine: number): void => {
+      let set = machines.get(v);
+      if (set === undefined) machines.set(v, (set = new Set()));
+      set.add(machine);
+    };
+    for (const b of this.c.blocks) for (const v of [...b.uses, ...b.defs]) add(v, b.machine);
+    for (const element of this.c.elements) for (const p of element.params) add(p.name, element.id + 1);
+    // A variable the script declares belongs where it is declared, wherever it is used (`ref`, read only in an element).
+    for (const [v, hoisted] of this.c.hoistedByName) if (hoisted.machine !== undefined) add(v, hoisted.machine);
+    const chain = (m: number): number[] => {
+      const out: number[] = [];
+      for (let at: number | undefined = m; at !== undefined; at = this.c.machineParent.get(at)) out.push(at);
+      if (out[out.length - 1] !== 0) out.push(0);
+      return out;
+    };
+    for (const v of this.scoped) {
+      const named = [...(machines.get(v) ?? new Set([0]))];
+      const others = named.slice(1).map((m) => new Set(chain(m)));
+      const home = chain(named[0] ?? 0).find((m) => others.every((c) => c.has(m))) ?? 0;
+      this.home.set(v, home);
+    }
+  }
+
+  /**
+   * The variables a root or element state DECLARES (SPEC §4.8): the scoped ones its machine owns,
+   * typed as the wiring checker would type them, a parameter's initial value read off its input.
+   */
+  private varsOf(composite: Composite): Record<string, VarDecl> {
+    // A phase runs the root's machine: what it names is declared on the root, around it.
+    if (composite.kind === "phase") return {};
+    const machine = this.machineOf(composite);
+    const params = new Set(composite.element?.params.map((p) => p.name) ?? []);
+    const vars: Record<string, VarDecl> = {};
+    for (const v of [...this.scoped].sort()) {
+      if (this.home.get(v) !== machine) continue;
+      const schema = this.wireSchemaOf(v);
+      const input = composite.kind === "root" ? this.c.hoistedByName.get(v)?.input : params.has(v) ? v : undefined;
+      vars[v] = { ...(schema !== undefined ? { schema } : {}), ...(input !== undefined ? { default: `.inputs.${input}` } : {}) };
+    }
+    return vars;
+  }
+
+  /**
+   * What lives across a cut is kept in a scope, so it must be a value a scope can hold (SPEC §4.8):
+   * JSON, objects and arrays (shared, cycles and all), `Date`, `Set`, `Map`. A closure, another class
+   * instance or a pending promise is refused here, naming the variable — as is a `catch` binding,
+   * which holds an `Error`.
+   */
+  private checkScoped(): void {
+    for (const v of this.scoped) {
+      const hoisted = this.c.hoistedByName.get(v);
+      const node = this.crossesInto.get(v)!;
+      if (hoisted?.catchParam === true) {
+        throw new ScriptCompileError(
+          `the catch binding '${v}' is used after a cut (in '${node.label}'), so a scope would have to keep it — but it holds an Error, which a scope cannot keep. Copy what you need from it (its message, its session) into a variable before the call`,
+          this.c.scriptFile,
+          node.line,
+        );
+      }
+      if (hoisted?.noHeapForm !== undefined) {
+        throw new ScriptCompileError(
+          `the variable '${v}' lives across a cut (into '${node.label}'), so its state's scope keeps it — but it holds ${hoisted.noHeapForm}, which a scope cannot keep. Keep it between two calls, or hold a value a scope can: JSON, an object or an array, a Date, a Set or a Map`,
+          this.c.scriptFile,
+          node.line,
+        );
       }
     }
   }
@@ -3315,6 +4176,8 @@ class MachineBuilder {
   private lift(node: MNode): void {
     if (node.entries.length !== 1) return;
     const composite = node.composite;
+    // A name in its code resolves to the variable of the machine it runs in.
+    this.c.machine = this.c.blocks[node.entries[0]!]!.machine;
     type Tree = { kind: "leaf"; exit: MExit } | { kind: "branch"; cond: TS.Expression; then: Tree; else: Tree };
     const failure = Symbol("unliftable");
     const exitOf = (term: Terminator | undefined): MExit | undefined => {
@@ -3337,7 +4200,8 @@ class MachineBuilder {
         if (visited.has(id)) throw failure;
         visited.add(id);
         const block = this.c.blocks[id]!;
-        if (block.handler !== undefined || block.jumps.length > 0) throw failure;
+        // A `return` inside the block's code ends the state where no terminator shows it.
+        if (block.handler !== undefined || block.jumps.length > 0 || block.returns === true) throw failure;
         for (const { statement } of block.code) this.c.collectRefs(statement, touched);
         const term = block.term;
         if (term?.kind === "goto" || (term?.kind === "phase" && term.phase === composite.region)) {
@@ -3422,7 +4286,7 @@ class MachineBuilder {
     if (ts.isIdentifier(e)) {
       if (e.pos < 0) return undefined;
       const symbol = this.c.checker.getSymbolAtLocation(e);
-      const hoisted = symbol !== undefined ? this.c.hoisted.get(symbol) : undefined;
+      const hoisted = symbol !== undefined ? this.c.hoistedOf(symbol) : undefined;
       if (hoisted === undefined) return undefined;
       reads.add(hoisted.name);
       return `${prefix}.${hoisted.name}`;
@@ -3502,7 +4366,7 @@ class MachineBuilder {
       return { to: exit.mount.key, inputs } as unknown as TransitionDecl;
     }
     if (exit.kind === "composite") {
-      return { to: exit.target.key, inputs: { [SCRIPT_CONTROL.entry]: `${pre}.${SCRIPT_CONTROL.entry}`, ...vars(exit.target.in) } } as unknown as TransitionDecl;
+      return { to: exit.target.key, inputs: { [SCRIPT_CONTROL.entry]: `${pre}.${SCRIPT_CONTROL.entry}` } } as unknown as TransitionDecl;
     }
     return { to: "terminate.success" } as TransitionDecl;
   }
@@ -3522,7 +4386,6 @@ class MachineBuilder {
         inputs: {
           [ERROR_INPUT]: `${self}.failure`,
           ...(node.site!.withSession === true ? { [ERROR_SESSION_INPUT]: `${self}.operation[0].usage.sessionRef` } : {}),
-          ...Object.fromEntries([...handler.in].sort().map((v) => [v, `${self}.inputs.${v}`])),
         },
       } as unknown as TransitionDecl);
     }
@@ -3531,11 +4394,10 @@ class MachineBuilder {
 
   /** The rules on a mount: its result handed to the state after it, and — in a `try` — its failure to the `catch`. */
   private mountRules(mount: Mount): TransitionDecl[] {
-    const pre = this.prefixOf(mount.from);
     const self = `.children.${mount.key}`;
     const result = mount.site.kind === "map" ? `${self}.output.${SCRIPT_CONTROL.returned}` : mount.site.whole !== undefined ? `${self}.output.${mount.site.whole}` : `${self}.output`;
     const rules: TransitionDecl[] = [
-      { name: "then", to: mount.after.key, inputs: { [RESULT_INPUT]: result, ...Object.fromEntries([...mount.after.in].sort().map((v) => [v, `${pre}.${v}`])) } } as unknown as TransitionDecl,
+      { name: "then", to: mount.after.key, inputs: { [RESULT_INPUT]: result } } as unknown as TransitionDecl,
     ];
     if (mount.site.handler !== undefined) {
       const handler = mount.from.composite.nodes.find((n) => n.key === `catch_${mount.site.handler!.id}`)!;
@@ -3543,7 +4405,7 @@ class MachineBuilder {
         name: "catch",
         when: `${self}.outcome === 'error'`,
         to: handler.key,
-        inputs: { [ERROR_INPUT]: `${self}.failure`, ...Object.fromEntries([...handler.in].sort().map((v) => [v, `${pre}.${v}`])) },
+        inputs: { [ERROR_INPUT]: `${self}.failure` },
       } as unknown as TransitionDecl);
     }
     return rules;
@@ -3566,7 +4428,6 @@ class MachineBuilder {
         const from = this.prefixOf(mount.from);
         const inputs: Record<string, unknown> = {};
         for (const p of element.element!.params) inputs[p.name] = p.from === "item" ? { $expr: `${from}.${ITEMS_OUTPUT}`, each: true } : ".each.index";
-        for (const v of this.captured(element)) inputs[v] = `${from}.${v}`;
         if (!this.documents[`${composite.id}/${element.key}`]) this.emitComposite(element, composite);
         children[mount.key] = {
           state: element.id,
@@ -3579,6 +4440,23 @@ class MachineBuilder {
         children[mount.key] = { state: mount.site.stateId!, called: true, transitions: this.mountRules(mount) } as ChildDecl;
       }
     }
+    // A `.tsx` script's handlers (SCRIPTS.md §19): each a machine mounted on the root, entered — beside
+    // whatever the script is doing — when a component calls it.
+    const handlerRules: TransitionDecl[] = [];
+    if (composite.kind === "root") {
+      for (const handler of this.composites.values()) {
+        const id = handler.element?.handler?.id;
+        if (id === undefined) continue;
+        this.emitComposite(handler, composite);
+        children[handler.key] = { state: handler.id, async: true } as ChildDecl;
+        handlerRules.push({
+          name: `handler ${id}`,
+          when: `on_user_event('${UI_HANDLER_EVENT}', { handler: '${id}' })`,
+          to: handler.key,
+          inputs: { [ARGS_INPUT]: ".event.args", [BOUND_INPUT]: ".event.bound" },
+        } as unknown as TransitionDecl);
+      }
+    }
     for (const phase of composite.phases) {
       const rules: TransitionDecl[] = [];
       for (const [next] of phase.leaves) {
@@ -3588,7 +4466,7 @@ class MachineBuilder {
           name: `to_${next}`,
           when: `.children.${phase.key}.output.${SCRIPT_CONTROL.next} === '${next}'`,
           to: next,
-          inputs: { [SCRIPT_CONTROL.entry]: `.children.${phase.key}.output.${SCRIPT_CONTROL.entry}`, ...Object.fromEntries([...target.in].sort().map((v) => [v, `.children.${phase.key}.output.${v}`])) },
+          inputs: { [SCRIPT_CONTROL.entry]: `.children.${phase.key}.output.${SCRIPT_CONTROL.entry}` },
         } as unknown as TransitionDecl);
       }
       if (this.canReturn(phase)) rules.push({ name: "return", when: `.children.${phase.key}.output.${SCRIPT_CONTROL.next} === '${SCRIPT_RETURN}'`, to: "terminate.success" } as TransitionDecl);
@@ -3618,22 +4496,33 @@ class MachineBuilder {
       // An element's parameters are fed one item of a list each, so they are typed by what they hold.
       const params = new Set(composite.element?.params.map((p) => p.name) ?? []);
       for (const p of params) inputs[p] = { optional: true };
-      for (const v of [...composite.in].sort()) if (!params.has(v)) inputs[v] = this.slotOf(v);
+      if (composite.element?.handler !== undefined) {
+        inputs[ARGS_INPUT] = { optional: true, description: "What the component called the handler with." };
+        inputs[BOUND_INPUT] = { optional: true, description: "What the handler closed over that is no variable, as the element was drawn." };
+      }
       const leaving = this.leavers(composite);
       outputs = {};
-      const fields = composite.kind === "phase" ? [SCRIPT_CONTROL.next, SCRIPT_CONTROL.entry, SCRIPT_CONTROL.returned, ...[...composite.out].sort()] : [SCRIPT_CONTROL.returned];
+      const fields = composite.kind === "phase" ? [SCRIPT_CONTROL.next, SCRIPT_CONTROL.entry, SCRIPT_CONTROL.returned] : [SCRIPT_CONTROL.returned];
       for (const field of fields) {
         outputs[field] = { ...(this.hoistedSchema(field, composite) ?? {}), optional: true, binding: this.chain(leaving, field) } as NamedParameterDecl;
       }
     }
+    // What lives across a cut in this machine, declared on its state (SCRIPTS.md §8).
+    const vars = this.varsOf(composite);
     Object.assign(doc, {
       inputs,
+      ...(Object.keys(vars).length > 0 ? { vars } : {}),
       ...(Object.keys(outputs).length > 0 ? { outputs } : {}),
       operation: { script: { code: this.module(composite.head), file: this.c.scriptFile }, output: this.continuationOutput(composite.head.out, composite) },
       // The rules after the composite's own code answer that code finishing — once, in the round it
       // triggers (`after: "operation"`), never in a later round that finds nothing else to do.
-      ...(hasChildren ? { children, sequence: [], transitions: this.rulesOf(composite.head).map((rule) => ({ ...rule, after: "operation" as const })) } : {}),
-      generated: { ...spec.generated, at, ...(composite.kind === "root" && this.c.returnsWhole ? { whole: "result" } : {}) },
+      ...(hasChildren ? { children, sequence: [], transitions: [...this.rulesOf(composite.head).map((rule) => ({ ...rule, after: "operation" as const })), ...handlerRules] } : {}),
+      generated: {
+        ...spec.generated,
+        at,
+        ...(composite.kind === "root" && this.c.returnsWhole ? { whole: "result" } : {}),
+        ...(composite.kind === "root" && this.c.ui !== undefined ? { ui: this.c.ui } : {}),
+      },
     });
     if (composite.kind === "root") {
       if (spec.meta.environment !== undefined) doc.environment = spec.meta.environment;
@@ -3733,7 +4622,7 @@ class MachineBuilder {
   }
 
   /**
-   * A variable's type as it travels between states. A UNION inside it is widened to "anything": the
+   * A variable's type as a state declares it, or hands it on by value. A UNION inside it is widened to "anything": the
    * wiring checker does not reason about unions yet (§6.2), and both ends of every wire the compiler
    * makes are the same variable, so nothing is lost that the checker could have used.
    */
@@ -3794,7 +4683,32 @@ class MachineBuilder {
   // --- code ------------------------------------------------------------------------------------------
 
   private print(node: TS.Node): string {
-    return this.printer.printNode(this.ts.EmitHint.Unspecified, node, this.c.sf);
+    return this.printer.printNode(this.ts.EmitHint.Unspecified, this.scopeRefs(node), this.c.sf);
+  }
+
+  /**
+   * The compiler's `$v.x` for a variable that lives across a cut becomes `$scope.x`: read through the
+   * scope's prototype chain, assigned where it is declared (SPEC §4.8). Every other `$v.x` is a local
+   * of the segment, or one of its inputs.
+   */
+  private scopeRefs<T extends TS.Node>(node: T): T {
+    const { ts } = this;
+    if (this.scoped.size === 0) return node;
+    const scoped = this.scoped;
+    const result = ts.transform(node, [
+      (context) => (root) => {
+        const visit = (n: TS.Node): TS.Node => {
+          if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "$v" && n.expression.pos < 0 && ts.isIdentifier(n.name) && scoped.has(n.name.text)) {
+            return context.factory.createPropertyAccessExpression(context.factory.createIdentifier("$scope"), n.name.text);
+          }
+          return ts.visitEachChild(n, visit, context);
+        };
+        return visit(root) as T;
+      },
+    ]);
+    const out = result.transformed[0]!;
+    result.dispose();
+    return out;
   }
 
   /** The module preamble every segment shares: the imports, the hooks, what the script imported, its static code. */
@@ -3804,6 +4718,15 @@ class MachineBuilder {
     lines.push(`import * as $rt from ${JSON.stringify(HOOK_MODULE)};`);
     lines.push(...this.c.importStubs());
     for (const s of this.spec.prelude) lines.push(this.print(this.c.rewrite(s, false).node));
+    // Every element the script draws (SCRIPTS.md §19), evaluated over the drawing's scope (`$scope`)
+    // and what it closed over (`$c`) — here, and again at every change of a variable it read.
+    for (const draw of this.c.drawList) {
+      lines.push(`export function $element_${draw.id}($scope: any, $c: any): any {`);
+      lines.push("  const $v: any = $scope;");
+      for (const h of this.c.helperStatements) lines.push(this.print(h));
+      lines.push(`  return (${this.print(draw.node)});`);
+      lines.push("}");
+    }
     return lines;
   }
 
@@ -3814,9 +4737,12 @@ class MachineBuilder {
     const composite = node.composite;
     const lines = this.preamble(node.kind === "head" ? `${composite.kind} '${composite.label}'` : `'${node.label}'`);
     const entry = node.entries.length === 1 ? ` = ${node.entries[0]}` : "";
-    lines.push(`export default async function $segment($v: any, $pc: number${entry}): Promise<any> {`);
+    // `$v` is the state's inputs, and the segment's own locals; `$scope` is its instance's scope
+    // (SPEC §4.8), where every variable that lives across a cut is read and assigned.
+    lines.push(`export default async function $segment($v: any, $pc: number${entry}, $scope: any): Promise<any> {`);
     for (const h of this.c.helperStatements) lines.push(this.print(h));
     lines.push(`  let $ln = ${node.line};`);
+    lines.push(`  const $carry = (): any => ({ ${[...node.out].sort().map((v) => `${v}: ${this.scoped.has(v) ? "$scope" : "$v"}.${v}`).join(", ")} });`);
     if (node.kind === "catch" && node.handler?.param !== undefined) {
       lines.push(
         `  $v.${node.handler.param} = Object.assign(new Error(String($v._error?.reason ?? "the call failed")), { classification: $v._error?.classification }, typeof $v.${ERROR_SESSION_INPUT} === "string" ? { session: { id: $v.${ERROR_SESSION_INPUT} } } : {});`,
@@ -3853,8 +4779,10 @@ class MachineBuilder {
     const { ts } = this;
     const composite = node.composite;
     const term = block.term;
-    const leave = (next: string, extra: TS.ObjectLiteralElementLike[]): TS.Statement[] => [
-      f.createReturnStatement(f.createObjectLiteralExpression([f.createSpreadAssignment(f.createIdentifier("$v")), f.createPropertyAssignment(SCRIPT_CONTROL.next, f.createStringLiteral(next)), ...extra])),
+    // What the terminator names resolves to the variables of the block's machine.
+    this.c.machine = block.machine;
+    const leave =(next: string, extra: TS.ObjectLiteralElementLike[]): TS.Statement[] => [
+      f.createReturnStatement(f.createObjectLiteralExpression([carried(f), f.createPropertyAssignment(SCRIPT_CONTROL.next, f.createStringLiteral(next)), ...extra])),
     ];
     if (term === undefined || term.kind === "return") {
       const value = term?.kind === "return" ? (term.value !== undefined ? (this.c.rewrite(f.createExpressionStatement(term.value), false).node as TS.ExpressionStatement).expression : term.fallthrough ? this.c.fallthroughValue(f, block.machine) : undefined) : undefined;
@@ -3909,9 +4837,17 @@ function gotoStatements(f: TS.NodeFactory, to: number): TS.Statement[] {
   return [f.createExpressionStatement(f.createAssignment(f.createIdentifier("$pc"), f.createNumericLiteral(to))), f.createContinueStatement(f.createIdentifier("$dispatch"))];
 }
 
-/** `{ ...$v, _next, _entry?, _return? }` — how a state's code ends it (SCRIPTS.md §6.2). */
+/**
+ * `...$carry()` — what a state hands on BY VALUE besides its control fields: a call's typed arguments
+ * and what a lifted rule reads. Variables are not among them; they live in the scope (SCRIPTS.md §8).
+ */
+function carried(f: TS.NodeFactory): TS.ObjectLiteralElementLike {
+  return f.createSpreadAssignment(f.createCallExpression(f.createIdentifier("$carry"), undefined, []));
+}
+
+/** `{ ...$carry(), _next, _entry?, _return? }` — how a state's code ends it (SCRIPTS.md §6.2). */
 function continuation(f: TS.NodeFactory, next: string, entry: number | undefined, value: TS.Expression | undefined): TS.Expression {
-  const properties: TS.ObjectLiteralElementLike[] = [f.createSpreadAssignment(f.createIdentifier("$v"))];
+  const properties: TS.ObjectLiteralElementLike[] = [carried(f)];
   properties.push(f.createPropertyAssignment(SCRIPT_CONTROL.next, f.createStringLiteral(next)));
   if (entry !== undefined) properties.push(f.createPropertyAssignment(SCRIPT_CONTROL.entry, f.createNumericLiteral(entry)));
   if (value !== undefined) properties.push(f.createPropertyAssignment(SCRIPT_CONTROL.returned, value));
@@ -3984,6 +4920,12 @@ function isTypeOnly(ts: typeof TS, s: TS.Statement): boolean {
   return ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s) || (ts.isModuleDeclaration(s) && hasModifier(ts, s, ts.SyntaxKind.DeclareKeyword));
 }
 
+/** Whether `node` lies inside `container` (or is it). */
+function isWithin(node: TS.Node, container: TS.Node): boolean {
+  for (let at: TS.Node | undefined = node; at !== undefined; at = at.parent) if (at === container) return true;
+  return false;
+}
+
 function isFunctionBoundary(ts: typeof TS, n: TS.Node): boolean {
   return ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n) || ts.isGetAccessor(n) || ts.isSetAccessor(n) || ts.isConstructorDeclaration(n) || ts.isClassDeclaration(n) || ts.isClassExpression(n);
 }
@@ -4000,7 +4942,8 @@ function boundNames(ts: typeof TS, name: TS.BindingName): string[] {
 }
 
 function scriptKindOf(ts: typeof TS, file: string): TS.ScriptKind {
-  return file.toLowerCase().endsWith(".js") ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  const lower = file.toLowerCase();
+  return lower.endsWith(".js") ? ts.ScriptKind.JS : lower.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
 }
 
 /** A value the compiler may read twice without holding it: a literal, or its own temporary. */
@@ -4126,7 +5069,9 @@ function rootProperties(meta: ScriptMeta, stateId: string): Record<string, unkno
 /** Where a segment's code is prepared: beside the script, so its relative imports resolve as written. */
 export function segmentPath(file: string, code: string): string {
   const base = file.replace(/\\/g, "/").split("/").pop()!.replace(/\.[^.]+$/, "");
-  return `${dirOf(file.replace(/\\/g, "/"))}/.${base}.${sha256Hex(code).slice(0, 12)}.segment.ts`;
+  // A `.tsx` script's code may hold JSX (SCRIPTS.md §19), which only a `.tsx` file is read with.
+  const ext = file.toLowerCase().endsWith(".tsx") ? "tsx" : "ts";
+  return `${dirOf(file.replace(/\\/g, "/"))}/.${base}.${sha256Hex(code).slice(0, 12)}.segment.${ext}`;
 }
 
 // --- the generated files ------------------------------------------------------------------------------

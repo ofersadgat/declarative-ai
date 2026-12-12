@@ -139,6 +139,34 @@ describe("freezeUiFunctions", () => {
   });
 });
 
+describe("freezeUiFunctions, for a .tsx script (SCRIPTS.md §19)", () => {
+  const FROM = canonicalModulePath("/w/s.tsx");
+  const UI = { source: `import { Text } from "react-native";\nexport function Notes({ notes }: { notes: string }) { return <Text>{notes}</Text>; }\n`, components: { Notes: { props: { type: "object", properties: { notes: { type: "string" } }, required: ["notes"] } } } };
+  const scriptBundle = (ui: unknown = UI): WorkflowBundle =>
+    ({ rootId: "s", states: { s: { id: "s", operation: { kind: "function", functionRef: "$script" }, generated: { from: FROM, inputs: { [FROM]: "h1" }, ui } } } }) as unknown as WorkflowBundle;
+
+  it("asks about the script for its components, as code that runs in the window", () => {
+    const ui = freezeUiFunctions([], () => undefined, scriptBundle());
+    expect(ui.pending).toEqual([{ file: FROM, hash: "h1", source: UI.source, runsIn: "window", symbols: ["Notes"] }]);
+    expect(ui.frozen.size).toBe(0);
+  });
+
+  it("freezes them once the script is approved at the hash its compile recorded", () => {
+    const ui = freezeUiFunctions([functions], (file) => (file === FROM ? "h1" : undefined), scriptBundle());
+    expect(ui.pending).toEqual([]);
+    expect(ui.frozen.get("Notes")!.frozen).toEqual({ file: FROM, exportName: "Notes", hash: "h1", props: UI.components.Notes.props });
+    expect(ui.frozen.get("Notes")!.code).toContain("exports.Notes");
+    expect(ui.digest).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("refuses a component named as another UI function, and one importing what the window lacks", () => {
+    writeFileSync(join(functions, "N.tsx"), `export function Notes(props: { n: number }) { return null; }`);
+    expect(freezeUiFunctions([functions], () => "h1", scriptBundle()).problems[0]).toContain(`'Notes', a component of ${FROM}, has the name of another UI function`);
+    const bad = { ...UI, source: `import fs from "node:fs";\n` + UI.source };
+    expect(freezeUiFunctions([], () => "h1", scriptBundle(bad)).problems[0]).toContain("node:fs");
+  });
+});
+
 describe("signatures (typed calls)", () => {
   it("calls a component by its props as named slots, with the host's onSubmit and submitted beside them", () => {
     writeFileSync(join(functions, "Counter.tsx"), COUNTER);
@@ -168,5 +196,17 @@ describe("signatures (typed calls)", () => {
     expect(callees.has("show_counter")).toBe(true);
     expect(callees.get("Counter")).toBe(hostOwn);
     expect(callees.has("nothing")).toBe(false);
+  });
+});
+
+describe("variable props (SPEC §8.3)", () => {
+  it("leaves the host's assign and readOnly out of the props a workflow fills", () => {
+    writeFileSync(
+      join(functions, "Board.tsx"),
+      `export function render_canvas(props: { canvas: { nodes?: unknown[] }; assign?: (prop: string, value: unknown) => Promise<unknown>; readOnly?: boolean }) { return null; }`,
+    );
+    const { fn } = uiFunctionIndex([functions]).byName.get("render_canvas")!;
+    expect(fn.props).toEqual({ type: "object", properties: { canvas: { type: "object", properties: { nodes: { type: "array", items: {} } } } }, required: ["canvas"] });
+    expect(Object.keys(uiFunctionSignature(fn).input)).toEqual(["canvas"]);
   });
 });

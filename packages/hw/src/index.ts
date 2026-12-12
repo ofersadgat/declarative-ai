@@ -72,7 +72,27 @@ export * from "./fields.js";
 export * from "./expand.js";
 export { evaluateLoadExpression, type LoadExpressionOptions } from "./loadExpr.js";
 export * from "./loader.js";
+// A JSON Canvas file as a state, and the `render_canvas` contract (SPEC §5.5, §8.4).
+export * from "./canvas.js";
 export * from "./scriptHooks.js";
+// A `.tsx` script's elements, as the engine journals them and a window draws them (SCRIPTS.md §19).
+export {
+  drawingsOf,
+  elementHandlers,
+  elementVars,
+  isUiElement,
+  isUiHandlerProp,
+  isUiVarProp,
+  JSX_RUNTIME,
+  UI_FRAGMENT,
+  UI_HANDLER_EVENT,
+  type JournaledDrawing,
+  type UiElement,
+  type UiHandlerCall,
+  type UiHandlerEvent,
+  type UiHandlerProp,
+  type UiVarProp,
+} from "./uiElement.js";
 export * from "./versions.js";
 export * from "./scriptCompile.js";
 export * from "./scriptRun.js";
@@ -81,5 +101,6 @@ export * from "./materialize.js";
 export * from "./fanout.js";
 export * from "./validate.js";
 export * from "./ports.js";
+export * from "./vars.js";
 export * from "./engine.js";
 export * from "./executor.js";

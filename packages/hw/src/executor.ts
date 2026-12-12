@@ -31,6 +31,7 @@ import { syncOnly } from "@declarative-ai/exec";
 import { WorkflowEngine, type CallResult, type FanOutHost, type SplitEntry } from "./engine.js";
 import type { WorkflowBundle } from "./format.js";
 import type { LoadedInstance } from "./load.js";
+import type { HeapImage } from "./vars.js";
 import type { DirectedTransitions } from "./directed.js";
 import type { ScriptModuleOptions } from "./scriptRun.js";
 import { isByteStream, materialize, MaterializeError } from "./materialize.js";
@@ -54,7 +55,7 @@ import { validateBundle } from "./validate.js";
 export type HierarchicalWorkflowDefinition = WorkflowBundle;
 
 /** What one execution IS: a fresh start from an op, or the continuation of a loaded description. */
-type WorkflowWork = { kind: "start"; op: Operation<InlineFamily> } | { kind: "load"; loaded: LoadedInstance };
+type WorkflowWork = { kind: "start"; op: Operation<InlineFamily> } | { kind: "load"; loaded: LoadedInstance; heap?: HeapImage };
 
 
 export interface WorkflowExecutorOptions {
@@ -152,9 +153,12 @@ export class WorkflowExecutor implements Executor<ExecServices, WorkflowMetrics>
    * Continue a STOPPED run from its loaded description — loading, not replaying (Identity and
    * Resume §04). The description comes from the host's journal joined to its record store; see
    * {@link LoadedInstance}. Same handle contract as {@link start}.
+   *
+   * `heap` is the run's variables as the journal left them (`heapImageOf`, SPEC §4.8) — what a
+   * compiled script keeps across its cuts (SCRIPTS.md §8), and what its states read on from.
    */
-  load(loaded: LoadedInstance, ctx: ExecServices): ExecHandle<ResolvedValue, WorkflowMetrics> {
-    return this.begin({ kind: "load", loaded }, ctx);
+  load(loaded: LoadedInstance, ctx: ExecServices, heap?: HeapImage): ExecHandle<ResolvedValue, WorkflowMetrics> {
+    return this.begin({ kind: "load", loaded, ...(heap !== undefined ? { heap } : {}) }, ctx);
   }
 
   private begin(work: WorkflowWork, ctx: ExecServices): ExecHandle<ResolvedValue, WorkflowMetrics> {
@@ -278,7 +282,7 @@ export class WorkflowExecutor implements Executor<ExecServices, WorkflowMetrics>
       result =
         work.kind === "start"
           ? await engine.run({ inputs: startInputs, abortSignal: abort.signal })
-          : await engine.loadRun(work.loaded, { inputs: {}, abortSignal: abort.signal });
+          : await engine.loadRun(work.loaded, { inputs: {}, abortSignal: abort.signal, ...(work.heap !== undefined ? { heap: work.heap } : {}) });
     } catch (e) {
       // A crashed engine may already have run children that SPENT MONEY, so the spend accumulated up to
       // the crash is reported rather than zeroed — `costUsd: 0` here would silently forgive real charges.

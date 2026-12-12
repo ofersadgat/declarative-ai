@@ -51,6 +51,7 @@ import {
   type LoadedTransition,
   type SlotMeta,
   type WorkflowBundle,
+  VAR_ARGS_INPUT,
 } from "./format.js";
 
 export interface ValidationIssue {
@@ -529,6 +530,24 @@ function validateState(
         if (readable) checkBinding(defaultRef, slot.schema, at, id, def, bundle, scope, reachable, errors, true, undefined, slot.kind, warnings);
       }
     }
+  }
+
+  // --- vars (§4.8) ------------------------------------------------------------
+  // A variable's initial value is evaluated at entry, after the inputs and before the fields, so it
+  // lives in the world an input's computed default does — and is checked against its schema the
+  // same way, the schema standing where the slot's would.
+  for (const [name, decl] of Object.entries(def.vars ?? {})) {
+    if (decl.init === undefined) continue;
+    const at = `vars.${name}.default`;
+    let readable = true;
+    for (const reference of referencePathsOf(decl.init)) {
+      const root = reference[0]!;
+      const why = forbiddenFieldRead(reference) ?? (isFieldRoot(root) ? `a variable's initial value is evaluated at entry, before the state's fields settle, so it cannot read '.${reference.join(".")}'` : undefined);
+      if (why === undefined) continue;
+      err(at, why);
+      readable = false;
+    }
+    if (readable) checkBinding(decl.init, decl.schema, at, id, def, bundle, scope, reachable, errors, true, undefined, "json", warnings);
   }
 
   // --- operation --------------------------------------------------------------
@@ -1015,6 +1034,8 @@ function checkAgainstSignature(
   if (Object.keys(accepted).length === 0) return;
 
   for (const [name, param] of Object.entries(op.input)) {
+    // The host's, not the function's: which props are variables (SPEC §8.3).
+    if (name === VAR_ARGS_INPUT) continue;
     // NAMES first, and this is the check that matters: a document parameter the impl has no slot for
     // arrives as an argument nothing reads. Comparing SCHEMAS alone would miss it entirely, because
     // JSON Schema objects are open — an impl declaring `body` happily validates `{text: …}`.
@@ -1079,6 +1100,7 @@ function checkAgainstBoundCallee(
   const accepted = signature.input;
   if (Object.keys(accepted).length === 0) return;
   for (const [name, param] of Object.entries(op.input)) {
+    if (name === VAR_ARGS_INPUT) continue;
     const slot = accepted[name];
     if (slot === undefined) {
       err(path, `operation passes '${name}', which the bound callable does not accept`);
@@ -1990,7 +2012,21 @@ function exprScopeOf(def: LoadedState, bundle: WorkflowBundle, seen: ReadonlySet
       },
     },
     limits: { type: "object", properties: { max_iterations: { type: "integer" } as JsonValue, timeout: { type: "integer" } as JsonValue } },
+    vars: varsSchemaOf(def, bundle),
   };
+}
+
+/**
+ * The variables visible in a state (SPEC §4.8), typed by the schemas their declarations wrote —
+ * closed, so a name nothing in scope declares is a lint error rather than a read of `undefined`.
+ * Which declaration a name is, is the loader's answer (`LoadedState.varScope`).
+ */
+function varsSchemaOf(def: LoadedState, bundle: WorkflowBundle): JsonSchema {
+  const properties: Record<string, JsonValue> = {};
+  for (const [name, declaredIn] of Object.entries(def.varScope ?? {})) {
+    properties[name] = (bundle.states[declaredIn]?.vars?.[name]?.schema ?? {}) as JsonValue;
+  }
+  return { type: "object", properties, additionalProperties: false };
 }
 
 const STRING_SCHEMA: JsonSchema = { type: "string" };

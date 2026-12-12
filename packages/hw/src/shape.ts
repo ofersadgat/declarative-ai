@@ -173,6 +173,10 @@ export const STATE_SHAPE: Shape = {
     description: scalar,
     inputs: slotMap,
     outputs: slotMap,
+    // A variable's `default` is a VALUE first (SPEC §4.8): `""` is the empty string, not a file, so
+    // only an explicit `{"$ref"}` inside it transcludes; a leading-dot string passes through to the
+    // loader as the runtime reference it is.
+    vars: { t: "object", rest: { t: "object", fields: { schema, default: anyJson, description: scalar, const: scalar } } },
     operation,
     environment,
     children: { t: "object", rest: child },

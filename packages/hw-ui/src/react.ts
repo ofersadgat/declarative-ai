@@ -13,10 +13,14 @@
  *    any after it are ignored.
  *  - Once answered it is drawn again with `submitted` — present, even when the answer was null, so
  *    `'submitted' in props` tells an answered component from one still asking.
+ *  - Given VARIABLE props (`{ "$var" }` arguments, SPEC §8.3), it is drawn again with each new value
+ *    the host streams, and gets `assign(prop, value)` to write one back — until the instance that
+ *    declares them ends, when the host passes `readOnly` and no `assign`.
  *
  * Written with `createElement` rather than JSX so it builds as plain TypeScript.
  */
 import { Component, createElement, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import type { UiAssign } from "./index.js";
 
 /** A component's module, evaluated: its exports by name. */
 export type UiModuleExports = Record<string, unknown>;
@@ -32,6 +36,10 @@ export interface UiFunctionViewProps {
   onSubmit?: ((value: unknown) => void) | undefined;
   /** The answer, once there is one — `{ value }` so a null answer is still an answer. */
   submitted?: { value: unknown } | undefined;
+  /** Writes a variable prop (SPEC §8.3) — given while the drawing is bound; the component gets it as `assign`. */
+  assign?: UiAssign | undefined;
+  /** The drawing's variables' instance has ended: drawn with the last values, and nothing to assign. */
+  readOnly?: boolean | undefined;
   /** How a problem is said in the component's place. Default: the text alone. */
   renderProblem?: (message: string) => ReactNode;
   /** What shows while its code loads. Default: nothing. */
@@ -97,6 +105,8 @@ export function UiFunctionView(view: UiFunctionViewProps): ReactNode {
   const given: Record<string, unknown> = { ...props };
   if (submitted !== undefined) given["submitted"] = submitted.value;
   else if (submit !== undefined) given["onSubmit"] = submit;
+  if (view.readOnly === true) given["readOnly"] = true;
+  else if (view.assign !== undefined) given["assign"] = view.assign;
   return createElement(UiBoundary, { name, problem }, createElement(loaded.component, given));
 }
 

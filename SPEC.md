@@ -77,6 +77,7 @@ Each state may define:
 
 - Inputs (including configuration knobs — inputs with a `default`).
 - Outputs.
+- Variables (§4.8).
 - A title — the instance's display name, computed from its inputs once, at entry (§5.3).
 - Child states.
 - Default child order.
@@ -87,7 +88,9 @@ Each state may define:
 - Safety requirements.
 
 A state only knows about its own declared children. It does not know siblings,
-parents, or arbitrary external states.
+parents, or arbitrary external states. The one exception is lexical: a state reads and
+assigns the variables declared by the states that enclose it in the same workflow (§4.8),
+as a nested block reads its enclosing function's variables.
 
 ### 2.4 State ID
 
@@ -887,6 +890,215 @@ block is the preamble; a `{ "conversation": "<session>", "message": n }` binding
 transcript — or one message of it — into a slot as an ordinary value, which is how a state summarizes or
 answers questions about an earlier session.
 
+### 4.8 Variables
+
+> **Status: BUILT (2026-12-11)** in `packages/hw` (`vars.ts`, wired through `engine.ts`, `loader.ts`,
+> `validate.ts`), with the deviations from the text below listed under **As built** at the end of
+> this section. The script compiler hands its code the scope (SCRIPTS.md §8, built 2026-12-11). Canvas
+> files (§5.5) and variable arguments to UI functions (§8.3) are built on it, each with its own
+> **As built** note.
+
+Inputs and outputs are values handed across a boundary. A **variable** is a value a state OWNS, that
+the states it encloses read and assign, and that keeps changing while they run — a programming
+language's lexical variable. It is what a text box on a canvas holds, what a script's `let` is
+(SCRIPTS.md §8), and what a UI function edits while a run goes on around it.
+
+**Declaring.** A state declares its variables in `vars`, a map of name → slot (§4.1): a `schema`, a
+`default` that is the variable's initial value (a binding, §5.3, evaluated at entry in the state's own
+scope), a `description`, and `const: true` for one that is never reassigned after entry. The NAMES a
+state declares are structure, fixed at load like `children`; only their initial values are computed.
+Because declarations are static, the loader resolves which declaration every use refers to, and a use
+that resolves to none is a load error. No use site looks anything up that the loader has not already
+decided (§7.1b's rule, kept).
+
+```json
+{
+  "vars": {
+    "draft":    { "schema": { "type": "string" }, "default": "" },
+    "comments": { "schema": { "type": "array" }, "default": { "json": [] } },
+    "outline":  { "schema": { "type": "string" }, "default": ".inputs.outline", "const": true }
+  }
+}
+```
+
+**The scope is an object, and its prototype is the enclosing scope.** Every instance has a scope
+object, `__vars__`. Its own properties are the variables its state declares; its prototype is the
+scope object of the nearest enclosing instance in the same workflow. Reading a name is the ordinary
+prototype lookup, so the nearest declaration wins and a nearer one SHADOWS a farther one. The scope
+is a `Proxy`, and its traps are the semantics:
+
+| Trap | Does |
+| --- | --- |
+| `get` | the prototype lookup; records the read (below) |
+| `set` | if this scope owns the name, sets it here; otherwise walks up to the scope that owns it and sets it there. A name no scope owns is a `ReferenceError`, as in strict JavaScript; a `const` is a `TypeError`. The instance's failure, like any unresolvable binding (§5.3) |
+| `defineProperty` | only the engine, at entry, from `vars` — this is what a declaration is |
+| `deleteProperty` | refused |
+
+A plain prototype chain would shadow on assignment — setting an inherited property creates an own one
+— and a write would never reach the variable. The `set` trap is what makes an assignment reach its owner.
+
+**Lexical, within one workflow.** A scope's prototype is the enclosing instance's scope when the
+enclosed state is part of the enclosing state's own definition: its state id is a descendant path of
+the encloser's (`feature/plan` under `feature`), which covers every state a script compiles to
+(SCRIPTS.md §12) and every node of a canvas (§5.5). A state mounted from ELSEWHERE — a library state
+whose id is not a descendant path (§6.2), a called state, a function — starts a new chain: its root
+scope's prototype is `null`. Everything is a workflow, and a workflow reaches outward only in its
+declared ways: inputs and outputs, `environment` (§7.1a), events, and host functions. Lexical
+variables are not among them.
+
+**Instances, not definitions.** A scope belongs to an INSTANCE, as a scoped name's key does (§7.1c):
+a variable declared above a loop is one variable on every pass, one declared inside it is a new one
+per pass, and an `each` element is a scope of its own whose prototype is the scope around the mount —
+so elements read and assign the variables declared outside them, and each has its own for the ones
+declared inside. A variable's key is `name#<instance address>`, the key a scoped name already
+resolves to, so the two can never disagree about which instance owns a name.
+
+**Objects keep their identity.** A variable's value is an ordinary value — JSON, or a type with a wire
+form (§7.5.3) — but an object or array in it is a HEAP object: assigning it to a second variable,
+passing it as an input, or holding it in two closures shares one object, and a mutation through one is
+seen through all of them, as in JavaScript. Within a run nothing is copied. A value crosses the wire
+boundary only where it leaves the engine — dispatched to an executor, or written to an output a host
+reads — and there it is marshalled as it always was.
+
+**One thread.** The engine evaluates one binding, guard or code segment at a time, each to completion
+(a compiled script's code between two calls is one segment, SCRIPTS.md §7). A segment that reads a
+variable, waits on a call and reads it again may see a different value the second time, exactly as
+JavaScript code does across an `await`; what to do about that is the workflow's business, written in
+its structure, not a merge rule. A write from outside the run — a UI function editing a variable
+(§8.3), a host — is processed between segments, in the order it arrived.
+
+**Reads are recorded.** The `get` trap records which variables each binding, guard and segment read,
+by key and version; the journal carries the set on `value.settled` and `operation.completed`
+(`reads`). Nothing in this specification acts on it yet. It is there so a host can tell what to redraw
+when a variable changes, and so a later evaluation mode can tell what is out of date without a second
+mechanism.
+
+**Changes are events.** Every write emits `var.changed { key, version, by }`, where `by` is the
+instance address of the segment that wrote it or the host's own tag (`ui`, `external`). A guard
+listens for it as for any event, `on_event('var.changed', { var: 'outline' })`, with the name
+resolved lexically at load to its key: a listening wait (§3.3).
+
+**The journal.** Four records, each variable stored once, under its key, in the scope that declared it:
+
+```text
+var.declared   { key, scope, name, schema, const?, initial }       at the declaring instance's entry
+var.written    { key, version, objects, by }                        a write from outside a segment
+operation.completed { …, writes: [{ key, version, objects }], reads }  a segment's writes, ATOMIC with it
+heap.snapshot  { objects, scopes }                                  periodically, to bound replay
+```
+
+`objects` carries only the heap objects the write changed, by id; a reference to a heap object is
+written `{ "$obj": "<id>" }`, so an object reachable from several variables is stored once and a
+cycle is no problem. A scope object is a heap object too, with `$proto` naming its prototype's id.
+A segment's writes are journaled with its completion and not before, so a segment interrupted by a
+crash left no writes and simply runs again (§10.3).
+
+**Restoring** rebuilds the heap, then links it: every object is created first, from the last
+`heap.snapshot` and the writes after it in journal order; then references are resolved, each scope's
+prototype is set to the scope `$proto` names, and each scope is wrapped in its proxy. The prototype
+chain is the instance tree, which a resumed run already rebuilds (§10.3), so nothing about it is
+stored that the tree does not already say.
+
+**Hosts.** A host reads and writes a live instance's variables through the engine
+(`run.vars(address)`), and every write it makes is a `var.written`. That is how a UI function edits a
+variable (§8.3) and how a canvas's text nodes are kept (§5.5). Where a variable's value is STORED is a
+port, `VarStore`, with the journal as the default; a host may keep a root scope's variables somewhere
+of its own — a canvas file — and the journal then records versions only, so a value is never kept twice.
+
+**As built (2026-12-11).** Where the implementation differs from, or says more than, the text above:
+
+- **How code reaches the scope.** A segment's entry function is called `(inputs, entry, scope)`: the
+  scope object is its third argument (`SegmentFunction`). Compiled script code reads and assigns what
+  lives across its cuts there (`$scope`, SCRIPTS.md §8).
+- **What a segment is.** One whole run of a `$script` operation, from its start to its return or
+  throw, including any `await` inside it. A host's write waits while ANY segment in the run is running,
+  and until that segment's completion is journaled; queued writes then apply in arrival order.
+- **Concurrent segments are not isolated in the journal.** Segments of instances running side by side
+  (async siblings, a parallel fan-out) can interleave at their `await`s. Each write lands correctly
+  and every version is right, but a heap change made by one DURING another's `await` may be journaled
+  in the `writes` of whichever segment ends first, with that segment's address as `by`. What a segment
+  writes before its first `await` — all of it, for code that awaits nothing — is recorded the moment
+  its code returns, before any other segment runs (2026-12-11), so segments that do not `await` are
+  each journaled with exactly their own writes.
+- **A mutation is a write.** Changing an object a variable holds — through any variable, or through
+  anything else holding the same object — moves that variable's version on and emits `var.changed`,
+  like an assignment. It is found when the next record is made (a segment's end, a host write, a
+  declaration) by comparing every heap object reachable from a live scope with the record last
+  journaled for it: a walk of the live heap per record, not a write barrier.
+- **A segment that throws** keeps what it wrote before it threw, as JavaScript does; its writes are
+  carried on `operation.failed` (`writes`, and `reads`), exactly as a completed segment's are on
+  `operation.completed`. A segment whose instance was aborted or timed out under it — whose completion
+  is never journaled — has its writes journaled as `var.written` (`by` its address) instead of lost.
+  An assignment made through a scope object OUTSIDE any segment (code that kept the scope past its
+  segment, in a timer) is journaled at once as its own `var.written`.
+- **The records, exactly.** `var.declared { instanceId, stateId, key, scope, name, schema?, const?,
+  initial?, version, objects? }` — `scope` is the scope's heap id, `initial` the initial value in heap
+  encoding, and `objects` the scope's record plus every object the initial value holds;
+  `var.written { instanceId, stateId, key, version, objects?, by }`; `var.changed { instanceId, stateId,
+  key, version, by }`; `heap.snapshot { objects, scopes, versions }` — the version of every key rides
+  with the snapshot so a restore needs nothing before it. A snapshot is written after every 64 journaled
+  writes by default (`EngineConfig.vars.snapshotEvery`; 0 never). `writes` entries are `{ key,
+  version, objects? }`; `reads` entries `{ key, version }`.
+- **Heap encoding.** A scope's id is `@<instance address>` (`@/` for the root), an object's `o<n>`.
+  A record is `{ object }`, `{ array }`, `{ date }`, `{ map }`, `{ set }` or `{ scope: { $proto,
+  vars } }`; a value inside one is a JSON primitive, `{ "$obj": id }`, `{ "$undefined": true }` or
+  `{ "$num": "NaN" | "Infinity" | "-Infinity" }`. A value with no heap form — a function, a symbol, a
+  bigint, a class instance other than `Date`/`Map`/`Set`, a scope object — is refused on assignment
+  with a `TypeError`. A `schema` is checked against the value's JSON reading; a value with none (one
+  holding a `Map`, or a cycle) is not schema-checked.
+- **Only scopes that declare something are stored.** A scope declaring no variables is still a link in
+  the chain, but not a heap object: `$proto` names the nearest enclosing scope that IS stored. A scope
+  whose instance has terminated leaves the heap (its objects stay wherever a live variable holds them).
+- **Restoring** is `heapImageOf(journal)` — the fold described above — handed to
+  `WorkflowEngine.loadRun(loaded, { heap })`. Each LIVE instance the load rebuilds takes its scope's
+  variables back from the image under its own declarations (a name the definition no longer declares
+  is dropped; one the image lacks is declared afresh, as at entry), and its prototype is set from the
+  rebuilt instance tree; `$proto` is written for readers and not consulted. A terminated instance's
+  variables are not restored — nothing reads them.
+- **Initial values** are evaluated after the instance's input bindings and before its computed fields,
+  in declaration order, so one may read the inputs and the variables declared before it or above it,
+  and not a field, a child or an output (the validator refuses those, as for an input's computed
+  default). `default` is a VALUE first: a string is that string unless it is a leading-dot runtime
+  reference; an array or a plain object is that literal; only `{ "$expr" }`, `{ "$literal" }` and a
+  base ref (`{ "json" }`, `{ "text" }`) are read as bindings. A variable name is an identifier
+  (`[A-Za-z_][A-Za-z0-9_]*`).
+- **Load-time resolution and typing.** Every `.vars.<name>` the loader can see — in bindings, guards,
+  computed fields, initial values, and `on_event('var.changed', { var })` calls — must resolve, or the
+  load fails naming the mount path. A state reached down several mounts is checked on each; its
+  `varScope` (what `.vars` is TYPED from: closed, each name by its declared schema) is taken from the
+  first mount the loader reached it through. A `{{.vars.x}}` in a prompt template and a name used in
+  script code are not checked at load; at run time a name no scope declares reads `undefined`.
+- **What is recorded as read.** Reads are journaled on `value.settled` (a computed field) and on
+  `operation.completed`/`operation.failed` (the operation's input bindings plus its segment's code).
+  A guard's reads, and those of a binding that has no record of its own (a child's wire, an output),
+  are recorded nowhere.
+- **`on_event('var.changed', { var })`** is answered by the ENGINE: any call of a function named
+  `on_event` whose arguments are the literal `'var.changed'` and an object literal naming `var` is a
+  listening wait the engine settles itself, with `{ key, version, by }`, at the variable's next change
+  after the wait was armed; a change made while no wait is armed (between a rule consuming its answer
+  and re-arming) is not seen. The host must still register an `on_event` — the guard has to lower and
+  type-check against its signature — but is never called for this event. The name is resolved at
+  load (refused if nothing declares it) and, at run time, to its key along the instance's scope chain,
+  which by construction is the same declaration; no key is written into the definition.
+- **Lexical chains, exactly.** A child's scope is enclosed by its parent's when the child's SOURCE id
+  (variant suffix stripped) is a path under the parent's and the mount is neither `called: true` nor
+  entered by a script's call; anything else — a library state, a called state, a newer version of the
+  root — starts a chain with prototype `null`.
+- **Hosts.** The host API is `WorkflowEngine.vars(address)`, by `InstanceAddress` or its path
+  (`"/"`, `"review/critique:1"`, `"item[2]"`), answering `{ address, names(), read(name),
+  write(name, value, by = "external") }` for a LIVE instance (`undefined` otherwise). `read` is the
+  prototype lookup, unrecorded; `write` assigns where the name is declared and resolves to `{ key,
+  version }`, or to `{ error }` for an undeclared name, a `const`, or a value the schema refuses —
+  never a throw.
+- **`VarStore`** is `{ read(name), write(name, value, version) }` (`EngineConfig.vars.store`), for the
+  ROOT scope only. A value `read` returns at entry stands in for the declared default; `write` is told
+  every change of a root variable, assignment or mutation. With a store, the journal's records for root
+  variables carry keys and versions and no values or objects. On load, a store-kept root variable is
+  declared again from the store (one more `var.declared`, at its restored version).
+- **Identity across a boundary.** Within the engine a heap object passed along keeps its identity only
+  where the engine hands the value on by reference; a value marshalled to an executor, or copied by a
+  binding, is a copy, as §7.5.3 says of every value leaving the engine.
+
 ## 5. State File Format
 
 State files are declarative JSON for the MVP.
@@ -903,6 +1115,7 @@ title
 description
 inputs
 outputs
+vars
 operation
 environment
 children
@@ -934,6 +1147,10 @@ limits
 
 `outputs`
 : Declared slots for values the state emits.
+
+`vars`
+: Variables the state owns, by name: slots whose `default` is the initial value. The states it
+  encloses in the same workflow read and assign them (§4.8).
 
 `operation`
 : The state's operation (§7.1): `{ "kind": "prompt", … }` (a structured model call from an
@@ -1079,6 +1296,109 @@ an expression produces must fit its position — a list where a list belongs, an
 object does (sibling keys then override it, as they override a referenced node) — and one that fails,
 produces the wrong shape, or produces a lambda is a load error naming the expression.
 
+### 5.5 A JSON Canvas file as a state
+
+> **Status: BUILT (2026-12-11)** in `packages/hw` (`canvas.ts`, read by `loader.ts`; `needs` and
+> `assigns` in `engine.ts`), with the deviations from the text below listed under **As built** at
+> the end of this section.
+
+A `.canvas` file — [JSON Canvas 1.0](https://jsoncanvas.org/spec/1.0/), the open format Obsidian
+uses — loads as a state, so a whole graph can live in one file that other tools also open. Its id is
+its path without the suffix, as for any state file. Everything hw reads sits under an `hw` key — on
+the file, on a node, on an edge — and nothing outside it changes meaning: a reader that knows nothing
+of hw draws the same canvas. No new node types are used, since the spec defines four and says nothing
+about others.
+
+**Nodes.**
+
+| Node | Is |
+| --- | --- |
+| `text` | A VARIABLE of the canvas state (§4.8), named by `hw.name` or else the node's id, whose value is the node's `text`: the variable IS that field of the canvas state's `canvas` variable (§8.4), which the file stores, so a write rewrites the node's text and nothing is kept twice. |
+| `text` whose whole text is one fenced code block with info string `hw` (a state document), `hw-yaml`, `hw-ts` or `hw-tsx` (a script, SCRIPTS.md) | An INLINE workflow: a child of the canvas, compiled as a file of that kind would be, with the state id `<canvas id>/<node id>`. It is part of the canvas's own definition, so its scope's prototype is the canvas's (§4.8) and it reads and assigns the canvas's variables. |
+| `file` naming a workflow — a state file, a script, another `.canvas` | A child MOUNT, keyed by the node's id, of the state that file is. It is a state from elsewhere, so it starts a new scope chain and reaches the canvas only through its inputs and outputs. |
+| any other node — another `file`, `link`, `group` | Drawn, not run. |
+
+A workflow node may carry `hw.inputs`: bindings for inputs no edge wires, written as in
+`children.<key>.inputs`. An input with neither an edge nor a binding takes its `default`.
+
+**Edges.** An edge with an `hw` key is a binding; one without is drawn only.
+
+| Edge | Means |
+| --- | --- |
+| text node → workflow node, `hw.to: "<input>"` | the child's input `<input>` is bound to that variable |
+| workflow node → workflow node, `hw.from: "<output>"`, `hw.to: "<input>"` | the child's input is `.children.<from>.outputs.<output>` |
+| workflow node → text node, `hw.from: "<output>"` | when the child succeeds, its output is ASSIGNED to the variable — a write, with the child's address as `by` |
+
+**The file's own `hw`** may carry what a state file's top level does — `label`, `description`,
+`inputs`, `outputs`, `vars` beyond the text nodes — and its bindings read `.vars.<name>` like any
+others. A canvas mounted by another workflow is called with its inputs and returns its outputs, as
+any state is.
+
+**Running.** The canvas state's `sequence` is `[]`: nothing runs by itself. Each workflow node gets a
+standing rule, `on_user_event('canvas.run', { node: '<id>' })`, entering it, so a person runs a node,
+and running it again is a new pass (§3.4). A node runs as any state does: its transitions, waits and
+UI functions are its own, and its UI is drawn in its node (§8.4). Running a node one of whose wired
+producers has never finished is refused, naming the producer; running producers on demand is not part
+of this section.
+
+**Layout is not hw's.** Positions, sizes, colours and groups — including the layout a group may carry
+(`hw.layout`) — are drawing, kept by the canvas package of whatever app draws the canvas
+(mist-weaver-framework `canvas`). The loader ignores them, and a change to them alone changes no
+snapshot hash. Neither does a text node's text: that is a variable's value, not the workflow's
+definition. The snapshot hashes the graph — which nodes run, which variables exist, which edges bind.
+
+**As built (2026-12-11).** Where the implementation differs from, or says more than, the text above:
+
+- **What a canvas is read into.** `canvasStates(document, id)` turns the file into ordinary state
+  documents — the canvas, and each inline node — which `loadBundle` then loads like any other; a
+  `.canvas` key in `loadBundle`'s files, or a `.canvas` file under `loadBundleFromDir`, goes through
+  it. Workflow nodes become `children.<node id>`; edges into a workflow become its `inputs`
+  (`.vars.<name>`, or `.children.<from>.output.<output>`); an edge into a text node becomes the
+  mount's `assigns` (`[{ output, var, text: true }]`); a wired producer becomes the mount's `needs`.
+  `needs` and `assigns` are new, general `ChildDecl` fields any state may use.
+- **How a text node's variable is its text.** A text node's variable is a VIEW: a declaration
+  (`VarDecl.view = { of: "canvas", path: ["nodes", { id }, "text"] }`) that stores nothing. Reading it
+  reads that place in `canvas`; assigning it writes there, so `canvas` changes too (both announce
+  `var.changed`), and a change to `canvas` that rewrites the text moves the view's version on. Its
+  `var.declared` carries no `initial`, and nothing of it is journaled but versions. A view whose node
+  has been removed from the document reads `undefined` and refuses an assignment.
+- **The `canvas` variable is the file.** `canvasVarStore(fs, path)` is a `VarStore` (§4.8) that keeps
+  `canvas` alone in the file (`VarStore.keeps`, new: a store may keep some root variables and leave
+  the rest to the journal), writing it as tab-indented JSON as Obsidian does; `fs` is any
+  `{ read, write }` over paths, such as a `Vfs` with a write. A run given it starts from the file's
+  current document. Without it, `canvas` is an ordinary variable whose default is the document as
+  loaded.
+- **Which text nodes are variables.** One with `hw.name`, or whose id is a variable name. Obsidian's
+  hex ids that begin with a digit are not, so such a node without `hw.name` is drawn only and an edge
+  binding it is a load error that says so. A workflow node's id must be letters, digits, `_` or `-`.
+- **`hw-ts` and `hw-tsx` compile as scripts.** Both go through the script compiler
+  (`canvasScriptCompiler`), which `loadBundleFromDir` builds itself when a canvas has one, and which
+  `loadBundle` takes as `compileScript`; without one, either is a load error saying a compiler is
+  needed. An `hw-tsx` node compiles as the `.tsx` script it is (SCRIPTS.md §19), from
+  `<canvas dir>/<canvas id>/<node id>.tsx`: its components are frozen with it (`generated.ui` on the
+  node's document), `renderUI(<…/>)` draws from it, and its handlers are machines of the node. The
+  node's run rule mounts it `async: true` like any workflow node, so a node that draws and waits
+  (`untilClosed()`) keeps running beside the canvas until the person closes its drawing. A script
+  node's text is code, so unlike a text variable's it is in the snapshot hash. (Built 2026-12-11.)
+- **The run rules are listening rules, not standing ones.** Each workflow node gets an ordinary rule
+  `{ name: "run <id>", when: "on_user_event('canvas.run', { node: '<id>' })", to: "<id>" }`, and is
+  mounted `async: true`. A standing rule never keeps a finished state alive, and the canvas's own
+  operation (`render_canvas`) finishes at once, so the host must register `on_user_event` as a
+  LISTENING deferred function (`deferred: true, listens: true`): that is what keeps the canvas waiting
+  for the next "Run", with every node's rule armed. Several nodes may run at once.
+- **A refused run.** Entering a node one of whose `needs` has no successful record in any pass is
+  refused: an `instance.blocked` event names the producer, the answer that fired the rule is spent,
+  and the canvas goes on listening.
+- **A node's output assigned to a text node** is written when the node succeeds, before the canvas's
+  next round, with the node's address as `by`; a value that is not a string is written as its
+  JSON text. A write the variable refuses fails the node.
+- **A node that fails ends the canvas.** It is an unhandled child failure (§3.3) like any other; a
+  canvas does not yet keep running past one.
+- **The file's `hw`** may carry `label`, `description`, `inputs`, `outputs` and `vars`; any other
+  key is a load error, as is a `vars` entry named like a text node's variable or `canvas`.
+- **The snapshot store** keeps the canvas's states, which carry neither layout nor text; the document
+  a run started from is the `canvas` variable's value, in the file or the journal.
+
 ## 6. Transition Expressions
 
 Expressions use a small language with JavaScript evaluation semantics:
@@ -1213,7 +1533,19 @@ children.<id>.failure
 operation.*
 children.<id>.operation.*
 artifacts.*
+vars.*
 ```
+
+`vars.<name>` reads a variable (§4.8) through the instance's scope: the nearest declaration of
+`<name>` in the same workflow, resolved at load. An expression reads variables and never assigns them
+— the language has no mutation; a variable is written by a script's code, an edge that assigns an
+output (§5.5), or a host (§8.3) — and each read is recorded, by key and version, on the binding's
+`value.settled`.
+
+> **Status: BUILT (2026-12-11)** with §4.8. A use nothing in scope declares is a load error; `vars`
+> is typed closed, each name by its declaration's schema. Reads are recorded on `value.settled` for a
+> computed field and on `operation.completed` for an operation's input bindings — not for a guard, or
+> for a binding with no record of its own (§4.8, **As built**).
 
 `children.<id>.inputs` is what the child was ENTERED with, and `children.<id>.failure` how it failed
 (`{ classification, reason }`, absent on success). A failed child publishes no outputs, so a rule that
@@ -1687,6 +2019,23 @@ permissions   The authored per-operation permission baseline: `profile`, `defaul
 
 #### 7.1b The scope of a session name
 
+> **Deprecated (2026-12-11)** in favour of variables (§4.8), which are the same idea — a name
+> qualified by the instance that declared it, keyed `name#<instance address>` — for any value, not
+> only sessions, workspaces and model roles. Scoped names keep working, unchanged, and are still
+> validated; new workflows should not start using them. They correspond as follows, and may later be
+> lowered onto variables by the loader:
+>
+> | Scoped names | Variables |
+> | --- | --- |
+> | `environment.names.<name>` on a state | `vars.<name>` declared on that state |
+> | `$in: "parent"` | declaring the variable one scope up |
+> | `$join: "nearest"` | an ordinary lexical read: the nearest declaration |
+> | `$join: "parent"` or a state id | a read that must resolve to that scope's declaration, or fail at load |
+>
+> One difference is deliberate: `$join` can reach across a mount of a state from elsewhere, and a
+> variable cannot. A workflow from elsewhere is reached through its inputs, its outputs and
+> `environment`.
+
 A name used to live in one flat, run-global namespace: `"review"` written anywhere reached
 everywhere, and nothing in the spelling said so. That is wrong in three ways at once — a loop's
 second pass rejoined the first pass's conversation, a subtree mounted twice collapsed onto one
@@ -1759,6 +2108,8 @@ ancestor reached by a cross-namespace reference — is real and computable, and 
 than given a word that means something else.
 
 #### 7.1c Scoped names in any position
+
+> **Deprecated (2026-12-11)** with §7.1b: variables (§4.8) are the replacement.
 
 What §7.1b says of a session name holds for a name in ANY position; `session` is only its first
 user (`scope.ts`). There is no new structure — everything rides the shape-mismatch rule of §2.1:
@@ -2641,7 +2992,9 @@ the rest of this specification relies on.
   execution model), `"phases"` (a child state per `phase()`), and `"calls"`, the default under a
   workflows root: a state per phase and, inside each, a state per NON-DETERMINISTIC call — `llm()`,
   `agent()`, a called state, a registered function, `now()`, `random()`. No state makes more than one.
-- **The output is ordinary.** Control flow becomes rules (§3.3), a live variable becomes a wire, a
+- **The output is ordinary.** Control flow becomes rules (§3.3), a variable that lives across a cut
+  is declared in the scope it belongs to (§4.8; SCRIPTS.md §8 — built 2026-12-11, replacing the wire
+  each such variable became), a
   fan-out (`parallel`, `pipeline`, `Promise.all` over a map) becomes an `each` mount whose failed
   elements read as the mount's `failureValue`, and code between calls is the operation `operation.script`
   (`{ code, file }`), a call of the engine's own `$script` with the code as its input — so the code is
@@ -2726,6 +3079,102 @@ input slots, one per argument; the operation shape gains nothing for being inter
 This state declares no transitions: once the operation completes, no
 operations remain, so the state terminates with `terminate.success` and its
 validated outputs. The parent branches on `outputs.decision`.
+
+### 8.3 Drawing a variable, and editing it
+
+> **Status: BUILT (2026-12-11)** in `packages/hw` (`loader.ts`, `fields.ts`, `interaction.ts`;
+> `WorkflowEngine.varsOf` and `InstanceVars.binding` in `engine.ts`) and `packages/hw-ui` (the props
+> contract), with the deviations from the text below listed under **As built** at the end of this
+> section.
+
+A UI function drawn by name just renders; one asked through `get_ui_submit_value` also answers, once
+(JaiRA decision 0035). Neither suits a text box that is edited for as long as a run lasts. So an
+argument may be a VARIABLE (§4.8), written `{ "$var": "<name>" }` in `args` and resolved lexically at
+load like `vars.<name>`:
+
+```json
+{ "operation": { "kind": "function", "function": "edit_markdown",
+                 "args": { "text": { "$var": "draft" }, "title": "Draft" } } }
+```
+
+- **The prop is the variable's value**, and the component is drawn again whenever the variable
+  changes, from anywhere — a script's code, an edge that assigns it, another component.
+- **`assign(prop, value)`** is passed to every component that has a `$var` argument. It writes the
+  variable behind that prop: a `var.written` with `by: "ui"`, processed between segments (§4.8). A value
+  the variable's schema refuses is not written, and `assign` reports the schema's error.
+- **It lives as long as the variable.** The state that draws the component may terminate at once (a
+  render-only call does); the drawing stays bound while the instance that DECLARED the variable is
+  live, and is drawn read-only, with the last value, after it ends.
+
+This is the contract `@declarative-ai/hw-ui` adds beside `onSubmit`/`submitted`: a component is
+handed values and `assign`, and knows nothing of scopes or the journal. A `.tsx` script gets the same
+by passing a variable as a prop and assigning it in a handler (SCRIPTS.md §19).
+
+**As built (2026-12-11).** Where the implementation differs from, or says more than, the text above:
+
+- **How the call carries it.** A `{ "$var": name }` argument (exactly that one key) is bound to
+  `.vars.<name>`, so the function is called with the value, and the names travel beside it in one
+  more input, `$vars` (`VAR_ARGS_INPUT`), `{ <prop>: <name> }`, which validation does not hold
+  against the function's signature. An undeclared name is a load error; so is a `$var` argument to a
+  prompt operation. Only top-level `args` are read: a `$var` inside a `get_ui_submit_value`'s
+  `props` is not.
+- **The host side is the `InteractionHub`.** `hub.draw(registry, name, taskId?, vars?)` registers a
+  UI function drawn by name (it answers `null` at once); `hub.register(…, vars?)` an asked one, whose
+  `HubRequest` then carries a `drawingId`. `vars` is a `UiVarSource` — the run's engine, through
+  `varsOf(instanceId)` (new) and `vars(address)`. A call passing variables is kept as a
+  `HubDrawing { drawingId, component, props, vars, live }`, published through `onDrawing` when made
+  and whenever its props or liveness change, which is how a host streams updated props to a window.
+- **Redrawing needs the run's events.** The host forwards its engine's events to `hub.observe`
+  (`EngineConfig.onEvent`): `var.changed` of a bound variable redraws, and `instance.terminated` of
+  the instance that declared one makes the drawing read-only (`live: false`).
+- **`hub.assign(drawingId, prop, value)`** writes with `by: "ui"` and answers `{ key, version }` or
+  `{ error }` — the schema's refusal, a prop that is not a variable, or a drawing that is read-only.
+- **The component's props.** `UiFunctionView` (`@declarative-ai/hw-ui/react`) takes `assign` and
+  `readOnly` and passes them on; `readOnly: true` replaces `assign` once the drawing is read-only.
+  `assign` and `readOnly` are host props (`UI_HOST_PROPS`), never typed as arguments.
+- **A variable default is copied per declaration.** A literal `default` that is an object or array
+  is cloned for each instance that declares it (before, every instance shared — and mutated — the
+  definition's own object).
+
+### 8.4 `render_canvas`
+
+> **Status: BUILT (2026-12-11)** as a contract: the name, its argument and the canvas state's use of
+> it, in `packages/hw` (`canvas.ts`) and `packages/hw-ui` (`index.ts`); the drawing is the app's.
+> Deviations are listed under **As built** at the end of this section.
+
+`render_canvas` is a UI function that draws a JSON Canvas document (§5.5) held in a variable:
+
+```json
+{ "kind": "function", "function": "render_canvas", "args": { "canvas": { "$var": "board" } } }
+```
+
+Moving or resizing a node, editing a text node, adding or removing nodes and edges: each is an
+`assign` of the whole document to the variable (§8.3), so a workflow can also build or rearrange a
+canvas itself, by assigning the variable, and see it drawn.
+
+**A canvas state draws itself with it.** A `.canvas` file loaded as a state (§5.5) declares a variable
+`canvas` — the file's whole document, stored in the file — and its operation is `render_canvas` over
+it. Each text node's variable is that node's `text` field in `canvas`: reading `vars.<name>` reads
+it, and assigning it assigns there, so a text node's value is never kept twice. In a canvas state,
+`render_canvas` also draws each workflow node's own UI inside the node, and a person's "Run" on a node
+is the `canvas.run` user event its standing rule listens for.
+
+**hw specifies the contract, not the drawing.** Laying a canvas out and drawing it needs a screen, so
+the implementation belongs to the app's canvas package (mist-weaver-framework `canvas`), which
+registers it under this name. Layout it computes — a group's `hw.layout` — it writes back into the
+nodes' `x`, `y`, `width` and `height`, through `assign`, so any JSON Canvas reader draws the same picture.
+
+**As built (2026-12-11).**
+
+- **The contract.** hw exports `RENDER_CANVAS` (`"render_canvas"`), `RENDER_CANVAS_SIGNATURE`
+  (`canvas`, an object; returns `null`), `RenderCanvasArgs`, `CANVAS_VAR` and `CANVAS_RUN_EVENT`
+  (`"canvas.run"`, its options `{ node }`). hw-ui exports `RENDER_CANVAS`, `CANVAS_RUN_EVENT`,
+  `RenderCanvasProps` (`canvas` plus the host props), `UiAssign`, `UiAssignResult`, `UiHostProps`,
+  `UI_HOST_PROPS` and `UiDrawingUpdate`. The app registers `render_canvas` as a drawn UI function
+  (`InteractionHub.draw`), so it is bound to `canvas` as §8.3 says.
+- **A canvas state's operation** is exactly `render_canvas({ canvas: { "$var": "canvas" } })`.
+- **A workflow node's own UI drawn inside its node** is not built: its UI functions are drawn as any
+  child's are, and the host places them.
 
 ## 9. Parent State Example
 

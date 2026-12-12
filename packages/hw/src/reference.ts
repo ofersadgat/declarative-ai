@@ -166,13 +166,15 @@ export const REGISTRY_ROOT = "$REGISTRY";
 export const DATA_EXTENSIONS = ["json", "yaml", "yml"] as const;
 
 /**
- * Suffixes a MODULE is written with — a js/ts file contributing symbols (SPEC §7.5.2).
+ * Suffixes a MODULE is written with — a js/ts file contributing symbols (SPEC §7.5.2). A `.tsx` file
+ * is a module only when it is a workflow SCRIPT (SCRIPTS.md §19): one that is a UI function and
+ * nothing else runs in the window, never in the engine, and hw-ui indexes it on its own.
  *
  * Deliberately NOT added to {@link DATA_EXTENSIONS}, and deliberately not probed by
  * {@link splitAtFile}. A module is not found by matching its NAME against the reference: see
  * {@link SymbolIndex} for why that cannot work.
  */
-export const MODULE_EXTENSIONS = ["ts", "js"] as const;
+export const MODULE_EXTENSIONS = ["ts", "tsx", "js"] as const;
 
 /**
  * Resolve a dotted symbol inside ONE directory to the module that contributes it (SPEC §7.5.2).

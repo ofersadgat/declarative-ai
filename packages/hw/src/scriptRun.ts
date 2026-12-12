@@ -20,7 +20,7 @@ import { desugarOperation, splitExecEnvironment } from "./loader.js";
 import type { ScriptCallRecord } from "./load.js";
 import { prepareModules } from "./moduleLoader.js";
 import type { Vfs } from "./reference.js";
-import type { AgentOptions, LlmCall } from "./scriptHooks.js";
+import type { AgentOptions, ElementFunction, LlmCall } from "./scriptHooks.js";
 import { segmentPath } from "./scriptCompile.js";
 
 /** Where a script's imports resolve, and what an `agent()` call defaults to — the host's seam. */
@@ -41,7 +41,12 @@ export interface ScriptModuleOptions {
 }
 
 /** A state's code, loaded: run it from an entry (its own, when omitted) with its variables. */
-export type SegmentFunction = (vars: Record<string, unknown>, entry: number | undefined) => Promise<unknown>;
+/**
+ * A compiled segment: handed its inputs, the entry it starts at, and the instance's SCOPE OBJECT
+ * (`__vars__`, SPEC §4.8) — the variables it reads and assigns. The scope is a third argument so a
+ * segment that declares none is called exactly as it always was.
+ */
+export type SegmentFunction = (vars: Record<string, unknown>, entry: number | undefined, scope?: Record<string, unknown>) => Promise<unknown>;
 
 /**
  * What a script's code sees as `Math` and `Date`: Claude's determinism bans (SCRIPTS.md §11). A
@@ -102,6 +107,27 @@ export class ScriptSegments {
     const namespace = prepared.execute(path, DETERMINISM_GLOBALS) as { default?: unknown };
     if (typeof namespace.default !== "function") throw new Error(`the compiled code of '${file}' exports no segment`);
     return namespace.default as SegmentFunction;
+  }
+
+  /**
+   * An ELEMENT's function from a `.tsx` script's compiled code (SCRIPTS.md §19) — `$element_<id>`,
+   * which every segment of the script carries. How a loaded run draws a drawing again: the element is
+   * evaluated afresh, in the scope the journal restored, without running any of the script's code.
+   */
+  async loadElement(code: string, file: string, elementId: string): Promise<ElementFunction> {
+    const path = segmentPath(file, code);
+    const prepared = await prepareModules([path], {
+      vfs: this.options.vfs ?? NO_FILES,
+      requirePath: this.options.requirePath ?? [],
+      ...(this.options.roots !== undefined ? { roots: this.options.roots } : {}),
+      approved: (f) => f === path || (this.options.approved?.(f) ?? true),
+      cache: this.transpiled,
+      sources: { [path]: code },
+    });
+    const namespace = prepared.execute(path, DETERMINISM_GLOBALS) as Record<string, unknown>;
+    const fn = namespace[`$element_${elementId}`];
+    if (typeof fn !== "function") throw new Error(`the compiled code of '${file}' has no element '${elementId}'`);
+    return fn as ElementFunction;
   }
 
   get maxCalls(): number {

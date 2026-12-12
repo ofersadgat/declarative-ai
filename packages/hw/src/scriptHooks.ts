@@ -31,6 +31,7 @@
  */
 import type { JsonSchema } from "@declarative-ai/json";
 import type { SessionRef } from "./session.js";
+import { handlerRef, varProp, type UiElement } from "./uiElement.js";
 
 /** The specifier a script or function module imports the hooks from. */
 export const HOOK_MODULE = "@declarative-ai/hw/script";
@@ -143,8 +144,22 @@ export interface ScriptHost {
    * it. A target it did not make is ignored. Optional — a host that draws nothing need not.
    */
   present?(target: unknown, config: RenderConfig): void;
+  /**
+   * DRAW an element a `.tsx` script made (SCRIPTS.md §19) — `renderUI(<…/>)`, compiled to the
+   * element's function, its id, what it closed over that is no variable, and the script's root state
+   * (whose scope it reads). A render, not a call: it returns the drawing's id at once.
+   */
+  draw?(element: ElementFunction, elementId: string, captured: Record<string, unknown>, scopeState: string, config: RenderConfig | undefined): string;
+  /** Wait until the person closes the drawing — or, with none named, every drawing this run has open. */
+  untilClosed?(drawingId: string | undefined): Promise<unknown>;
   readonly budget: { total: number | null; spent(): number; remaining(): number };
 }
+
+/**
+ * An element as the compiled code hands it to the host: evaluated in the drawing's scope (`$scope`)
+ * with what it closed over (`$c`) — again whenever a variable it read changes.
+ */
+export type ElementFunction = (scope: Record<string, unknown>, captured: Record<string, unknown>) => UiElement;
 
 /** The async-context store the engine runs script code in. Loaded once, on first use. */
 interface Store {
@@ -357,10 +372,32 @@ export interface RenderConfig {
  *
  * The config must be a literal the compiler can read.
  */
-export function renderUI<T>(target: T, config: RenderConfig): T {
+export function renderUI<T>(target: T, config?: RenderConfig): T {
   // Where the call is not a state of its own, the host is told which call this is (a promise it made).
-  (store?.getStore() ?? standaloneHost())?.present?.(target, config);
+  if (config !== undefined) (store?.getStore() ?? standaloneHost())?.present?.(target, config);
   return target;
+}
+
+/**
+ * `renderUI(<…/>)` as a `.tsx` script's compiled code makes it (SCRIPTS.md §19): the element's
+ * function, drawn by the host where the call is made. Not for scripts to call by hand.
+ */
+export function draw(element: ElementFunction, elementId: string, captured: Record<string, unknown>, scopeState: string, config?: RenderConfig): string {
+  const h = host("renderUI");
+  if (h.draw === undefined) throw new Error("renderUI(<element>): this host draws nothing — run the script under an engine that draws (SCRIPTS.md §19)");
+  return h.draw(element, elementId, captured, scopeState, config);
+}
+
+/**
+ * Wait until the person closes the drawing — `renderUI(<…/>)`'s id — or, named nothing, every drawing
+ * the run has open (SCRIPTS.md §19). What a script that only draws and reacts awaits before it
+ * returns: its handlers do the work, and the run lives until the person is done. A call: recorded, so
+ * a replay of the code after it is not asked again.
+ */
+export function untilClosed(drawing?: string): Promise<null> {
+  const h = host("untilClosed");
+  if (h.untilClosed === undefined) return Promise.reject(new Error("untilClosed(): this host draws nothing, so there is nothing to close"));
+  return h.untilClosed(drawing) as Promise<null>;
 }
 
 /**
@@ -409,6 +446,10 @@ export const hookModule: Readonly<Record<string, unknown>> = Object.freeze({
   now,
   random,
   renderUI,
+  untilClosed,
+  draw,
+  handlerRef,
+  varProp,
   interruptSignal,
   Interrupted,
   budget,
@@ -476,6 +517,8 @@ ${prefix} function workflow(ref: string | { scriptPath: string }, args?: unknown
 ${prefix} function now(): number;
 ${prefix} function random(): number;
 ${prefix} function renderUI<T>(target: T, config: HwRenderConfig): T;
+${prefix} function renderUI(element: any, config?: HwRenderConfig): string;
+${prefix} function untilClosed(drawing?: string): Promise<null>;
 ${prefix} function interruptSignal(): string;
 ${prefix} class Interrupted extends Error { readonly reason: unknown; constructor(reason?: unknown); }
 ${prefix} const budget: HwBudget;

@@ -108,6 +108,8 @@ import {
   type SessionExpr,
 } from "./session.js";
 import { addressPath, keyOfScopedName, NAME_KEY, type ScopedName } from "./scope.js";
+import { jsonProjection, VarSpace, varListenOf, varsView, ROOT_ADDRESS, type HeapImage, type HeapObjects, type VarRead, type VarScope, type VarStore, type VarWrite } from "./vars.js";
+import { isEnclosedBy, sourceStateId } from "./loader.js";
 import { freshWorkspaceKey, isFreshWorkspace, RUN_RESOURCE_KEY, type NormalizedWorkspace } from "./workspace.js";
 import { operationListNode, type OperationListNode, type OperationNode, type StateOperationNode } from "./operationNode.js";
 import { isFannedOut } from "./fanout.js";
@@ -117,7 +119,8 @@ import { fieldDependencies, fieldsView, materializeFields } from "./fields.js";
 import { bindIntoSlots } from "./loader.js";
 import { childrenReadBy } from "./validate.js";
 import { EVENT_NAMESPACE, hasDefault, literalPermissions, SCRIPT_CODE_INPUT, SCRIPT_CONTROL, SCRIPT_FILE_INPUT, SCRIPT_FUNCTION, SPAWN_DEFAULTS, type HostedEachKind, type LiteralPermissions, type LoadedField, type SpawnFields } from "./format.js";
-import { hasScriptContext, INPUT_FUNCTION, loadScriptContext, runWithScriptHost, type AgentOptions, type InputOptions, type LlmCall, type ScriptHost } from "./scriptHooks.js";
+import { hasScriptContext, INPUT_FUNCTION, loadScriptContext, runWithScriptHost, type AgentOptions, type ElementFunction, type InputOptions, type LlmCall, type ScriptHost } from "./scriptHooks.js";
+import { elementVars, isUiElement, isUiVarProp, type JournaledDrawing, type UiElement } from "./uiElement.js";
 import { baseStateIdOf, versionedSource, versionedStateId, versionedStates, versionHashOf, versionOfStateId, VERSION_CHILD, withVersionMount, type OfferedVersion, type VersionSource } from "./versions.js";
 import { agentCall, answerOf, lowerLlmCall, ScriptCallError, ScriptRunState, ScriptSegments, withSessionOf, type LoweredCall, type ScriptModuleOptions } from "./scriptRun.js";
 import { desugarOperation } from "./loader.js";
@@ -270,6 +273,33 @@ function sameBoundary(key: string, old: LoadedState | undefined, next: LoadedSta
   // An `input()` IS its key — the wait, whatever it now asks; any other compiled call is told by what it calls.
   if ((old as { generated?: unknown }).generated !== undefined && !INPUT_KEY.test(key) && old.label !== next.label) return `it is another call ('${old.label}' → '${next.label}')`;
   return undefined;
+}
+
+/** Two records of one segment's writes as one: per key, the later version, and every object either carried. */
+function mergeWrites(first: readonly VarWrite[], then: readonly VarWrite[]): VarWrite[] {
+  if (first.length === 0) return [...then];
+  const out = new Map<string, VarWrite>(first.map((w) => [w.key, w]));
+  for (const w of then) {
+    const before = out.get(w.key);
+    const objects = before?.objects !== undefined || w.objects !== undefined ? { ...(before?.objects ?? {}), ...(w.objects ?? {}) } : undefined;
+    out.set(w.key, { key: w.key, version: w.version, ...(objects !== undefined ? { objects } : {}) });
+  }
+  return [...out.values()];
+}
+
+/**
+ * Whether a level of a newer version declares the variables the old one does — the same names, the
+ * same types — so it can be handed the old one's values (SPEC §4.8). A compiled script keeps what lives
+ * across a cut in its states' scopes (SCRIPTS.md §8), so this is half of "the whole state the rest of B
+ * reads", the inputs being the other half.
+ */
+function sameVars(old: LoadedState, next: LoadedState): string | undefined {
+  const a = old.vars ?? {};
+  const b = next.vars ?? {};
+  const differ = [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .filter((name) => a[name] === undefined || b[name] === undefined || JSON.stringify(a[name]!.schema ?? null) !== JSON.stringify(b[name]!.schema ?? null))
+    .sort();
+  return differ.length > 0 ? differ.join(", ") : undefined;
 }
 
 /**
@@ -439,6 +469,13 @@ export interface EngineConfig {
    * reopened to take one — is claimed by the instance it names as the load builds it.
    */
   directed?: DirectedTransitions;
+  /**
+   * VARIABLES (SPEC §4.8). `store` keeps the ROOT scope's variables somewhere of the host's own — a
+   * canvas file — in place of the journal, which then records their keys and versions only.
+   * `snapshotEvery` is how many journaled writes pass between two `heap.snapshot` records (default
+   * 64; 0 never snapshots), so a restore need not fold every write since the run began.
+   */
+  vars?: { store?: VarStore; snapshotEvery?: number };
 }
 
 /**
@@ -520,6 +557,55 @@ export interface ElementTermination {
 export interface WorkflowRunOptions {
   inputs: Record<string, ResolvedValue>;
   abortSignal?: AbortSignal;
+  /**
+   * The variables' heap as the stopped run's journal last recorded it (`heapImageOf`, SPEC §4.8) —
+   * read by `loadRun` only. Each live instance the load rebuilds gets its scope's variables back
+   * from it, under the same keys, with every object shared as it was.
+   */
+  heap?: HeapImage;
+  /**
+   * The drawings a stopped `.tsx` script had open (`drawingsOf` over its journal, SCRIPTS.md §19) —
+   * read by `loadRun` only. Each is drawn again as its instance is rebuilt: its element evaluated
+   * afresh over the restored variables, and journaled `ui.drawn` with `restored`.
+   */
+  drawings?: readonly JournaledDrawing[];
+}
+
+/**
+ * A drawing a `.tsx` script made (SCRIPTS.md §19), kept while its instance lives and the person has
+ * not closed it: what it was drawn from, and the variables it read — whose change redraws it.
+ */
+interface LiveDrawing {
+  drawingId: string;
+  owner: Instance;
+  elementId: string;
+  fn: ElementFunction;
+  captured: Record<string, JsonValue>;
+  element: JsonValue;
+  reads: Map<string, number>;
+  dirty: boolean;
+  present?: Record<string, JsonValue>;
+}
+
+/**
+ * A live instance's variables, as a host reads and writes them (SPEC §4.8) — `WorkflowEngine.vars`.
+ *
+ * `read` is the prototype lookup code in that instance would make, unrecorded. `write` assigns
+ * where the name is declared, checked against its schema; it is processed BETWEEN segments — while
+ * code is running anywhere in the run it waits — and journaled as `var.written` with `by`. A write
+ * that cannot be made answers `{ error }` rather than throwing: a host's mistake is not the run's.
+ */
+export interface InstanceVars {
+  readonly address: string;
+  names(): string[];
+  read(name: string): unknown;
+  write(name: string, value: unknown, by?: string): Promise<{ key: string; version: number } | { error: string }>;
+  /**
+   * The declaration `name` resolves to from here — its key, its version now, and the instance that
+   * DECLARED it (address and durable id) — or `undefined` when nothing in scope declares it. What a
+   * UI host binds a drawing to (SPEC §8.3): the variable lives as long as that instance does.
+   */
+  binding(name: string): { key: string; version: number; address: string; instanceId: string } | undefined;
 }
 
 export interface WorkflowRunResult {
@@ -917,6 +1003,17 @@ interface Instance {
    * before the target entered (`LoadedInstance.directed`). Made first, and not journaled again.
    */
   owedEntry?: { to: string; inputs?: Record<string, ResolvedValue>; descent?: DirectedDescent };
+  /**
+   * This instance's SCOPE OBJECT (SPEC §4.8): the variables its state declares, its prototype the
+   * scope of the instance enclosing it in the same workflow. Made with the instance, before anything
+   * in it resolves, so an input binding and a guard read the same chain the code does.
+   */
+  scope: VarScope;
+  /**
+   * The variables each call of the operation READ, by key and version, until its completion journals
+   * them — keyed by the call's index (`-1` for a single operation).
+   */
+  callReads?: Map<number, Map<string, number>>;
 }
 
 /**
@@ -1254,6 +1351,12 @@ export class WorkflowEngine {
   private readonly splits: SplitEntry[];
 
   constructor(private readonly config: EngineConfig) {
+    this.varSpace = new VarSpace(
+      { check: (schema, value) => this.checkVarValue(schema, value), assigned: (asking, _owner, key) => this.varAssigned(asking, key) },
+      // A store keeps the root's variables — all of them, or those it says it `keeps` (a canvas file
+      // keeps `canvas` alone, SPEC §5.5).
+      config.vars?.store === undefined ? false : config.vars.store.keeps === undefined ? true : (name) => config.vars!.store!.keeps!(name),
+    );
     if (config.versions !== undefined) {
       if (config.bundle.states[config.bundle.rootId] !== undefined) this.rootHash = versionOfStateId(config.bundle.rootId) ?? versionHashOf(config.bundle, config.bundle.rootId);
       for (const def of Object.values(config.bundle.states)) {
@@ -1355,6 +1458,8 @@ export class WorkflowEngine {
       // already completed never dispatches, so without this its `finish` (terminated history and the
       // live spine alike) would report a recorded success's conversation as not available.
       await this.seedTranscripts(loaded);
+      if (options.heap !== undefined) this.varSpace.restore(options.heap);
+      if (options.drawings !== undefined) this.pendingDrawings = [...options.drawings];
       this.attachDirected();
       try {
         record = await this.resumeInstance(loaded, rootDef, abort, undefined);
@@ -1377,6 +1482,30 @@ export class WorkflowEngine {
   // --- events ---------------------------------------------------------------
 
   private emit(event: EngineEvent): void {
+    // A completion carries what its call read and what its segment wrote (SPEC §4.8) — attached
+    // here, at the one place every completion passes, so no dispatch path can forget them.
+    let wrote: { writes: VarWrite[]; by: string } | undefined;
+    if (event.type === "operation.completed" || event.type === "operation.failed") {
+      const records = this.takeCallVarRecords(event.instanceId, event.index);
+      wrote = records.writes;
+      if (records.reads !== undefined || (wrote !== undefined && wrote.writes.length > 0)) {
+        event = { ...event, ...(records.reads !== undefined ? { reads: records.reads } : {}), ...(wrote !== undefined && wrote.writes.length > 0 ? { writes: wrote.writes } : {}) };
+      }
+    }
+    this.journal(event);
+    if (wrote !== undefined) {
+      this.announce(wrote.writes, wrote.by);
+      this.drainHostWrites();
+    }
+    // A drawing lives no longer than the instance whose scope it reads.
+    if (event.type === "instance.terminated" && this.uiDrawings.size > 0) {
+      for (const [id, drawing] of this.uiDrawings) if (drawing.owner.id === event.instanceId) this.uiDrawings.delete(id);
+      this.wakeClosed();
+    }
+  }
+
+  /** Journal one event, then show it to the observer. */
+  private journal(event: EngineEvent): void {
     // The JOURNAL is allowed to throw. It is the durable record, and a write that failed silently
     // would leave a replay missing an event it has no way to know it is missing — so the failure
     // travels, and `enterChild` turns it into a run failure with a reason rather than a stall.
@@ -1450,6 +1579,7 @@ export class WorkflowEngine {
       deferredKeys: new Set(),
       fieldValues: new Map(),
       unsettledFields: new Set(),
+      scope: this.newScope(def, parent, address.at(-1), id, stateId, calledAt),
     };
     // Pass 0, with `children` and `passes[0]` the same Map — the invariant every read depends on.
     instance.children = new Map();
@@ -1470,7 +1600,9 @@ export class WorkflowEngine {
     // resolves here, once, against the state's own scope — the by-name fill and the parent wire only
     // populate FREE inputs. Without this a bound input, which validation type-checks and fan-out
     // counts as a real consumer, would read as `undefined` everywhere `{ input: … }`/`inputs.*` is used.
-    const inputFailure = this.resolveInputBindings(instance);
+    // The VARIABLES (SPEC §4.8) are declared next: an initial value may read the inputs, and the
+    // fields — which may read a variable — settle after.
+    const inputFailure = this.resolveInputBindings(instance) ?? this.declareVars(instance);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -1492,6 +1624,7 @@ export class WorkflowEngine {
       return record;
     } finally {
       this.liveInstances.delete(instance.id);
+      this.varSpace.retire(instance.scope);
       if (timer !== undefined) clearTimeout(timer);
       await this.cancelRunningChildren(instance);
       // A wait outlives nothing. An instance that has terminated — succeeded, failed, been superseded
@@ -1561,6 +1694,16 @@ export class WorkflowEngine {
       deferredKeys: new Set(),
       fieldValues: new Map(),
       unsettledFields: new Set(),
+      scope: this.newScope(
+        def,
+        parent,
+        loaded.childKey === undefined || parent === undefined
+          ? undefined
+          : { childKey: loaded.childKey, occurrence: loaded.occurrence ?? 0, ...(loaded.element !== undefined ? { element: loaded.element } : {}) },
+        loaded.id,
+        loaded.stateId,
+        loaded.calledAt,
+      ),
     };
     instance.children = new Map();
     instance.passes.push(instance.children);
@@ -1699,7 +1842,11 @@ export class WorkflowEngine {
       const step = nextStepOf(instance.id, loaded.descent);
       if (instance.def.children?.[step.to] !== undefined) instance.directed = step;
     }
-    const inputFailure = this.resolveInputBindings(instance);
+    // The variables the stopped run's journal recorded for this instance come back first; one it
+    // never got as far as declaring is declared now, as an entry would have.
+    const inputFailure = this.resolveInputBindings(instance) ?? this.declareVars(instance, this.varSpace.restoreScope(instance.scope, instance.def.vars ?? {}));
+    // What a `.tsx` script had drawn from this instance's scope is drawn again (SCRIPTS.md §19).
+    if (inputFailure === undefined) await this.restoreDrawings(instance);
     // A SKIP waiting for this instance (a stopped run reopened to take a move) steps past the
     // children it would have interrupted WITHOUT continuing them first: resuming a cut agent call
     // only to abort it would spawn the agent to kill it.
@@ -1783,6 +1930,7 @@ export class WorkflowEngine {
       return record;
     } finally {
       this.liveInstances.delete(instance.id);
+      this.varSpace.retire(instance.scope);
       if (timer !== undefined) clearTimeout(timer);
       await this.cancelRunningChildren(instance);
       await this.cancelDeferredCalls(instance);
@@ -1847,6 +1995,10 @@ export class WorkflowEngine {
       // but a person's instruction to the run, and a held one that lost to the authored rule its
       // source's end happened to fire would be an instruction silently dropped.
       if (instance.directed !== undefined && this.directedReady(instance, instance.directed)) {
+        if (instance.directed.by === "version") {
+          const failure = this.takeCarriedVars(instance);
+          if (failure !== undefined) return this.finish(instance, "error", failure);
+        }
         const step = await this.takeDirected(instance, instance.directed);
         if (typeof step === "object") return this.finish(instance, "error", step.failure);
         instance.endedBySplit = false;
@@ -1926,6 +2078,9 @@ export class WorkflowEngine {
           instance.endedBySplit = false;
           continue;
         }
+        // A rule's entry was REFUSED (a canvas node whose producer never finished): nothing moved,
+        // and the next round asks again.
+        if (step === "refused") continue;
         // "none": fall through — but a child failure no transition handled is fatal (SPEC §3.3).
         if (instance.unhandledFailures.size > 0) {
           const key = [...instance.unhandledFailures][0]!;
@@ -2043,6 +2198,10 @@ export class WorkflowEngine {
       if (final === "entered") {
         continue;
       }
+      if (final === "refused") {
+        evaluationDue = true;
+        continue;
+      }
       if (final === "parked") {
         // Nothing running, so pending references can never resolve.
         return this.finish(instance, "error", {
@@ -2071,6 +2230,8 @@ export class WorkflowEngine {
     | "none"
     | "entered"
     | "parked"
+    /** The rule that fired enters a mount whose `needs` are not met: blocked, and its answer spent. */
+    | "refused"
     | "waiting"
     | "guard-failed"
     | "terminated-success"
@@ -2098,6 +2259,22 @@ export class WorkflowEngine {
     if (!taken) {
       consumeEligibility();
       return "none";
+    }
+    // A mount that NEEDS siblings finished (a canvas node's wired producers, SPEC §5.5) is refused
+    // while one has never succeeded: blocked, naming it, and the answer that fired the rule spent —
+    // the state carries on as though nothing had fired, rather than parking on inputs nobody will make.
+    const unmet = instance.def.children?.[taken.to]?.needs?.find((key) => !instance.passes.some((pass) => pass.get(key)?.outcome === "success"));
+    if (unmet !== undefined) {
+      this.consumeDeferred(instance, taken.read);
+      consumeEligibility();
+      this.emit({
+        type: "instance.blocked",
+        stateId: instance.def.children![taken.to]!.state,
+        childKey: taken.to,
+        parentInstanceId: instance.id,
+        reason: `'${taken.to}' cannot run: '${unmet}', whose output it reads, has never finished — run '${unmet}' first`,
+      });
+      return "refused";
     }
     // A PASS is a step BACKWARD, and the comparison is against the member most recently ENTERED
     // rather than against `cursor`: the cursor sits at 0 before anything has run, which would read
@@ -2239,6 +2416,48 @@ export class WorkflowEngine {
    * loop starts, so the composite takes the step ahead of its own spine.
    */
   private readonly pendingDescents = new Map<string, DirectedDescent>();
+
+  /**
+   * What a newer version takes over of the variables (decision 0029 §3, SPEC §4.8): the scope of each
+   * old composite on a switch's way down — the root's first — keyed by the `$version` mount.
+   */
+  private readonly versionCarry = new Map<string, { way: readonly string[]; scopes: readonly VarScope[] }>();
+
+  private carryVars(root: Instance, way: readonly string[], scopes: readonly VarScope[]): void {
+    this.versionCarry.set(WorkflowEngine.descentKey(root.id, VERSION_CHILD), { way, scopes });
+  }
+
+  /**
+   * The newer version's composites on a switch's way down take over the old ones' variables as they
+   * are — once, as the LAST of them takes its step to the boundary: after every operation on the way
+   * has run, since a compiled script's composite runs its first lines again there (`let replies = []`,
+   * into its own scope or the root's), and what they assign is not what the run had. Each value is
+   * journaled as a write `by: "version"`.
+   */
+  private takeCarriedVars(instance: Instance): Failure | undefined {
+    if (this.versionCarry.size === 0) return undefined;
+    const levels: Instance[] = [];
+    let at: Instance = instance;
+    while (at.childKey !== VERSION_CHILD) {
+      if (at.parent === undefined) return undefined;
+      levels.unshift(at);
+      at = at.parent;
+    }
+    levels.unshift(at);
+    const key = WorkflowEngine.descentKey(at.parent!.id, VERSION_CHILD);
+    const carry = this.versionCarry.get(key);
+    if (carry === undefined || levels.length !== carry.scopes.length || levels.slice(1).some((level, i) => level.childKey !== carry.way[i])) return undefined;
+    this.versionCarry.delete(key);
+    for (const [i, level] of levels.entries()) {
+      const old = carry.scopes[i]!;
+      for (const [name, decl] of Object.entries(level.def.vars ?? {})) {
+        if (decl.view !== undefined || !old.own.has(name) || !level.scope.own.has(name)) continue;
+        const wrote = this.hostWrite(level.scope, name, old.target[name], "version");
+        if ("error" in wrote) return { classification: "permanent", reason: `taking over the variable '${name}': ${wrote.error}` };
+      }
+    }
+    return undefined;
+  }
 
   private static descentKey(parentId: string, childKey: string): string {
     return `${parentId}\u0000${childKey}`;
@@ -2706,6 +2925,7 @@ export class WorkflowEngine {
     if (chain.length === 0) {
       this.mountVersion(root, key, found);
       this.pendingDescents.set(WorkflowEngine.descentKey(root.id, VERSION_CHILD), { path: way, inputs, by: "version" });
+      this.carryVars(root, way, [root.scope]);
       return this.enterChild(root, VERSION_CHILD, root.inputs);
     }
     // Below the root: the root is waiting on the branch this runs in, and the branch is stepped past as
@@ -2718,6 +2938,7 @@ export class WorkflowEngine {
     this.skipJournaled.add(top.instanceId);
     this.emit({ type: "instance.terminated", instanceId: top.instanceId, stateId: chain[0]!.stateId, outcome: "skipped" });
     this.pendingDescents.set(WorkflowEngine.descentKey(root.id, VERSION_CHILD), { path: way, inputs, along: chain.map((c) => c.inputs), by: "version" });
+    this.carryVars(root, way, [root.scope, ...chain.map((c) => c.scope)]);
     const entered = await this.enterChild(root, VERSION_CHILD, root.inputs);
     top.abort.abort(new SkipAbort());
     if (typeof entered === "object") {
@@ -2824,6 +3045,7 @@ export class WorkflowEngine {
     this.skipJournaled.add(at.rec.instanceId);
     this.emit({ type: "instance.terminated", instanceId: at.rec.instanceId, stateId: at.decl.state, outcome: "skipped" });
     this.pendingDescents.set(WorkflowEngine.descentKey(root.id, VERSION_CHILD), { path: [at.key], inputs: at.instance.inputs, by: "version" });
+    this.carryVars(root, [at.key], [root.scope]);
     const entered = await this.enterChild(root, VERSION_CHILD, root.inputs);
     at.rec.abort.abort(new SkipAbort());
     if (typeof entered === "object") {
@@ -2878,6 +3100,8 @@ export class WorkflowEngine {
         const extra = Object.keys(level.old.inputs).filter((n) => declared[n] === undefined);
         const missing = Object.entries(declared).filter(([n, p]) => p.optional !== true && p.binding === undefined && !(n in level.old.inputs)).map(([n]) => n);
         if (extra.length > 0 || missing.length > 0) return `${i === 0 ? "its" : `'${way.slice(0, i).join("/")}'`} inputs are not this run's (${[...extra, ...missing].join(", ")})`;
+        const vars = sameVars(level.old.def, level.next);
+        if (vars !== undefined) return `${i === 0 ? "its" : `'${way.slice(0, i).join("/")}'`} variables are not this run's (${vars})`;
         const read = readsWhatRan(level.next, level.old, way[i]!);
         if (read !== undefined) return `${i === 0 ? "it" : `'${way.slice(0, i).join("/")}'`} reads what '${read}' produced in this run, which a version starting at '${at}' would not have`;
       }
@@ -3168,6 +3392,14 @@ export class WorkflowEngine {
       // handle — the run has already moved past it. A SKIPPED one likewise: the move that stepped
       // past it has already answered for it.
       if (instance.children.get(key) === record && record.skipped !== true) {
+        // Outputs the mount ASSIGNS to variables (a canvas edge into a text node, SPEC §5.5) — written
+        // before the parent's next round, so that round reads them.
+        const unassigned = term.outcome === "success" ? await this.assignOutputs(instance, key, term.outputs ?? {}) : undefined;
+        if (unassigned !== undefined) {
+          term = { ...term, outcome: "error", failure: unassigned };
+          record.outcome = "error";
+          record.failure = unassigned;
+        }
         if (!instance.justFinished.includes(key)) instance.justFinished.push(key);
         if (term.outcome === "error" || term.outcome === "timeout") instance.unhandledFailures.add(key);
       }
@@ -3912,6 +4144,595 @@ export class WorkflowEngine {
     return { outcome: "success", outputs };
   }
 
+  // --- variables (SPEC §4.8) -------------------------------------------------
+
+  /**
+   * The run's VARIABLES: every scope object and every heap object a variable holds (`vars.ts`). One
+   * per engine, because a run is one heap — a variable's object is shared by reference across every
+   * instance that reaches it, for the length of the run.
+   */
+  private readonly varSpace: VarSpace;
+  /** Code segments running now, anywhere in the run — a host's write waits for none to be. */
+  private activeSegments = 0;
+  /**
+   * What each ended segment wrote, until its `operation.completed` (or `.failed`) journals it — by
+   * `<instanceId>\0<call index>`. Journaled WITH the completion, never before, so a crash between the
+   * two leaves no write of a segment that did not finish.
+   */
+  private readonly segmentStash = new Map<string, { writes: VarWrite[]; by: string }>();
+  /** Host writes that arrived while code was running, applied in arrival order once none is. */
+  private readonly pendingHostWrites: Array<() => void> = [];
+  /** Set while a host's write is being applied: the keys it assigned. */
+  private hostAssigning: Set<string> | undefined;
+  /** Who waits on each variable's next change — `on_event('var.changed', { var })` calls, by key. */
+  private readonly varWaiters = new Map<string, Set<(change: { key: string; version: number; by: string }) => void>>();
+
+  // --- drawings: a `.tsx` script's `renderUI(<…/>)` (SCRIPTS.md §19) --------------------------------
+
+  /** The drawings open now, by id. */
+  private readonly uiDrawings = new Map<string, LiveDrawing>();
+  /** Drawings a loaded run owes again — drawn as each owner is rebuilt (`WorkflowRunOptions.drawings`). */
+  private pendingDrawings: JournaledDrawing[] = [];
+  /** Whoever waits for a drawing to close — `untilClosed()`. Each checks for itself. */
+  private readonly closeWaiters = new Set<() => void>();
+  private redrawQueued = false;
+
+  /**
+   * The drawings open now (SCRIPTS.md §19): each one's id, the instance whose scope it reads, and its
+   * element as last drawn. What a host shows a person who opens the run while it waits.
+   */
+  openDrawings(): Array<{ drawingId: string; instanceId: string; stateId: string; element: JsonValue }> {
+    return [...this.uiDrawings.values()].map((d) => ({ drawingId: d.drawingId, instanceId: d.owner.id, stateId: d.owner.stateId, element: d.element }));
+  }
+
+  /**
+   * The person CLOSED a drawing (SCRIPTS.md §19): it is journaled `ui.closed`, never redrawn again,
+   * and an `untilClosed()` waiting for it — or for every drawing — goes on. `false` for a drawing
+   * that is not open.
+   */
+  closeDrawing(drawingId: string): boolean {
+    const drawing = this.uiDrawings.get(drawingId);
+    if (drawing === undefined) return false;
+    this.uiDrawings.delete(drawingId);
+    this.emit({ type: "ui.closed", instanceId: drawing.owner.id, stateId: drawing.owner.stateId, drawingId });
+    this.wakeClosed();
+    return true;
+  }
+
+  private wakeClosed(): void {
+    for (const wake of [...this.closeWaiters]) wake();
+  }
+
+  /** The instance whose scope an element reads: the nearest enclosing instance of the script's root state. */
+  private drawingOwner(instance: Instance, scopeState: string): Instance {
+    for (let at: Instance | undefined = instance; at !== undefined; at = at.parent) if (at.stateId === scopeState) return at;
+    throw new Error(`renderUI(<…/>): no instance of '${scopeState}' encloses '${instance.stateId}' — an element reads the scope of the script that draws it`);
+  }
+
+  /**
+   * Evaluate a drawing's element over its owner's scope, with what it reads recorded — and ONLY into
+   * the drawing: a segment running beside it is not charged with reads it did not make.
+   */
+  private evaluateDrawing(drawing: Pick<LiveDrawing, "owner" | "fn" | "captured" | "elementId">): { element: JsonValue; reads: Map<string, number> } {
+    const scope = drawing.owner.scope;
+    const reads = new Map<string, number>();
+    const outer = scope.recorder;
+    scope.recorder = reads;
+    let element: unknown;
+    try {
+      element = drawing.fn(scope.proxy as Record<string, unknown>, drawing.captured as Record<string, unknown>);
+    } finally {
+      scope.recorder = outer;
+    }
+    const json = jsonProjection(element);
+    if (json === undefined) throw new Error(`the element '${drawing.elementId}' has no wire form — every prop it is drawn with must be JSON (a handler aside)`);
+    return { element: json, reads };
+  }
+
+  /** The `$var` props of an element, bound: each name's declaration from the owner, at its version now. */
+  private drawingVars(drawing: Pick<LiveDrawing, "owner" | "element">): Record<string, { key: string; version: number; address: string; instanceId: string }> | undefined {
+    const out: Record<string, { key: string; version: number; address: string; instanceId: string }> = {};
+    const vars = this.varsOf(drawing.owner.id);
+    for (const name of elementVars(drawing.element)) {
+      const found = vars?.binding(name);
+      if (found !== undefined) out[name] = found;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  }
+
+  /** `renderUI(<…/>)`: draw an element now, from the instance making the call. */
+  private drawElement(instance: Instance, fn: ElementFunction, elementId: string, captured: Record<string, unknown>, scopeState: string, config: Record<string, unknown> | undefined): string {
+    const owner = this.drawingOwner(instance, scopeState);
+    const capturedJson = jsonProjection(captured);
+    if (capturedJson === undefined || capturedJson === null || typeof capturedJson !== "object" || Array.isArray(capturedJson)) {
+      throw new Error(`the element '${elementId}' closes over a value with no wire form — what an element reads that is no variable is journaled with it, so it must be JSON`);
+    }
+    const present = config !== undefined ? (jsonProjection(config) as Record<string, JsonValue> | undefined) : undefined;
+    const base = { owner, fn, captured: capturedJson as Record<string, JsonValue>, elementId };
+    const { element, reads } = this.evaluateDrawing(base);
+    const drawing: LiveDrawing = { ...base, drawingId: `drawing-${this.newInstanceId()}`, element, reads, dirty: false, ...(present !== undefined ? { present } : {}) };
+    this.uiDrawings.set(drawing.drawingId, drawing);
+    this.emitDrawn(drawing, false);
+    return drawing.drawingId;
+  }
+
+  private emitDrawn(drawing: LiveDrawing, restored: boolean): void {
+    const vars = this.drawingVars(drawing);
+    this.emit({
+      type: "ui.drawn",
+      instanceId: drawing.owner.id,
+      stateId: drawing.owner.stateId,
+      drawingId: drawing.drawingId,
+      elementId: drawing.elementId,
+      source: { stateId: drawing.owner.stateId },
+      ...(Object.keys(drawing.captured).length > 0 ? { captured: drawing.captured } : {}),
+      element: drawing.element,
+      reads: [...drawing.reads].map(([key, version]) => ({ key, version })),
+      ...(vars !== undefined ? { vars } : {}),
+      ...(drawing.present !== undefined ? { present: drawing.present } : {}),
+      ...(restored ? { restored: true as const } : {}),
+    });
+  }
+
+  /** Variables changed: every drawing that read one is evaluated again, once, after the writes settle. */
+  private redrawReading(keys: readonly string[]): void {
+    for (const drawing of this.uiDrawings.values()) if (keys.some((key) => drawing.reads.has(key))) drawing.dirty = true;
+    if (this.redrawQueued || ![...this.uiDrawings.values()].some((d) => d.dirty)) return;
+    this.redrawQueued = true;
+    queueMicrotask(() => {
+      this.redrawQueued = false;
+      for (const drawing of [...this.uiDrawings.values()]) {
+        if (!drawing.dirty || this.uiDrawings.get(drawing.drawingId) !== drawing) continue;
+        drawing.dirty = false;
+        let next: { element: JsonValue; reads: Map<string, number> };
+        try {
+          next = this.evaluateDrawing(drawing);
+        } catch {
+          // An element that cannot be drawn from what the variables became keeps its last drawing.
+          continue;
+        }
+        drawing.reads = next.reads;
+        if (JSON.stringify(next.element) === JSON.stringify(drawing.element)) continue;
+        drawing.element = next.element;
+        const vars = this.drawingVars(drawing);
+        this.emit({
+          type: "ui.redrawn",
+          instanceId: drawing.owner.id,
+          stateId: drawing.owner.stateId,
+          drawingId: drawing.drawingId,
+          element: drawing.element,
+          reads: [...drawing.reads].map(([key, version]) => ({ key, version })),
+          ...(vars !== undefined ? { vars } : {}),
+        });
+      }
+    });
+  }
+
+  /**
+   * Draw again what a stopped run had drawn from this instance's scope: the element's function read
+   * off the state's own code — every segment of a `.tsx` script carries all of them — and evaluated
+   * over the variables just restored.
+   */
+  private async restoreDrawings(instance: Instance): Promise<void> {
+    if (this.pendingDrawings.length === 0) return;
+    const mine = this.pendingDrawings.filter((d) => d.instanceId === instance.id);
+    if (mine.length === 0) return;
+    this.pendingDrawings = this.pendingDrawings.filter((d) => d.instanceId !== instance.id);
+    const code = scriptCodeOf(this.config.bundle.states[mine[0]!.source.stateId] ?? instance.def);
+    if (code === undefined) return;
+    for (const journaled of mine) {
+      try {
+        const fn = await this.segments.loadElement(code.code, code.file, journaled.elementId);
+        const base = { owner: instance, fn, captured: journaled.captured, elementId: journaled.elementId };
+        const { element, reads } = this.evaluateDrawing(base);
+        const drawing: LiveDrawing = { ...base, drawingId: journaled.drawingId, element, reads, dirty: false, ...(journaled.present !== undefined ? { present: journaled.present } : {}) };
+        this.uiDrawings.set(drawing.drawingId, drawing);
+        this.emitDrawn(drawing, true);
+      } catch {
+        // A drawing that cannot be made again is not open: nothing could redraw it, or close it.
+      }
+    }
+  }
+
+  /**
+   * `untilClosed()`: settles once the drawing — or, named none, every drawing the run has open — is
+   * closed, or no longer exists (its instance ended). Aborted with the instance waiting.
+   */
+  private waitClosed(instance: Instance, drawingId: string | undefined): Promise<void> {
+    const open = (): boolean => (drawingId !== undefined ? this.uiDrawings.has(drawingId) : this.uiDrawings.size > 0);
+    if (!open()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const signal = instance.abort.signal;
+      const done = (): void => {
+        this.closeWaiters.delete(check);
+        signal.removeEventListener("abort", onAbort);
+      };
+      const check = (): void => {
+        if (open()) return;
+        done();
+        resolve();
+      };
+      const onAbort = (): void => {
+        done();
+        reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"));
+      };
+      this.closeWaiters.add(check);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+  private writesSinceSnapshot = 0;
+
+  /**
+   * A LIVE instance's variables, for the host (SPEC §4.8): by its address — an `InstanceAddress`, or
+   * the path `addressPath` spells (`"/"` for the root, `"review/critique:1"`). `undefined` when no
+   * live instance is at that address: a terminated instance's variables are history.
+   */
+  vars(address: InstanceAddress | string): InstanceVars | undefined {
+    const path = typeof address === "string" ? address : addressPath(address);
+    const instance = [...this.liveInstances.values()].find((at) => at.scope.address === path);
+    if (instance === undefined) return undefined;
+    const scope = instance.scope;
+    return {
+      address: path,
+      names: () => scope.visible(),
+      read: (name) => scope.peek(name),
+      binding: (name) => {
+        const found = scope.lookup(name);
+        if (found === undefined) return undefined;
+        return { key: found.decl.key, version: this.varSpace.versionOf(found.decl.key), address: found.scope.address, instanceId: found.scope.instanceId };
+      },
+      write: (name, value, by = "external") =>
+        new Promise((resolve) => {
+          const apply = (): void => {
+            resolve(this.liveInstances.get(instance.id) === instance ? this.hostWrite(scope, name, value, by) : { error: `the instance at '${path}' has terminated` });
+          };
+          // BETWEEN segments: a write landing inside running code would be seen by half of it.
+          if (this.codeInFlight()) this.pendingHostWrites.push(apply);
+          else apply();
+        }),
+    };
+  }
+
+  /**
+   * {@link vars} by the LIVE instance's durable id — what a host function is told it was called by
+   * (`ExecServices.scope.instanceId`), so a UI host can bind a drawing's `$var` props (SPEC §8.3).
+   */
+  varsOf(instanceId: string): InstanceVars | undefined {
+    const instance = this.liveInstances.get(instanceId);
+    return instance === undefined ? undefined : this.vars(instance.scope.address);
+  }
+
+  /** Whether code is running, or a segment's writes are not journaled yet — either way, a host waits. */
+  private codeInFlight(): boolean {
+    return this.activeSegments > 0 || this.segmentStash.size > 0;
+  }
+
+  /** Apply the host writes that waited, once no code is in flight. */
+  private drainHostWrites(): void {
+    while (!this.codeInFlight() && this.pendingHostWrites.length > 0) this.pendingHostWrites.shift()!();
+  }
+
+  /**
+   * A child SUCCEEDED, and its mount assigns outputs to variables (`LoadedChild.assigns`, SPEC §5.5):
+   * each a write of the variable the name resolves to from the parent, with the child's address as
+   * `by`, made between segments like any write from outside code. A write that cannot be made is the
+   * child's failure, named — the value it produced has nowhere to go.
+   */
+  private async assignOutputs(instance: Instance, key: string, outputs: Record<string, ResolvedValue>): Promise<Failure | undefined> {
+    const assigns = instance.def.children?.[key]?.assigns;
+    if (assigns === undefined || assigns.length === 0) return undefined;
+    const by = addressPath([...instance.address, { childKey: key, occurrence: Math.max(0, (instance.entries.get(key) ?? 1) - 1) }]);
+    for (const assign of assigns) {
+      let value: unknown = outputs[assign.output];
+      if (assign.text === true && typeof value !== "string") value = value === undefined || value === null ? "" : JSON.stringify(value, null, 2);
+      const written = await new Promise<{ key: string; version: number } | { error: string }>((resolve) => {
+        const apply = (): void => resolve(this.hostWrite(instance.scope, assign.var, value, by));
+        if (this.codeInFlight()) this.pendingHostWrites.push(apply);
+        else apply();
+      });
+      if ("error" in written) return { classification: "permanent", reason: `output '${assign.output}' of '${key}' could not be assigned to '${assign.var}': ${written.error}` };
+    }
+    return undefined;
+  }
+
+  /** One host write: assigned where the name is declared, journaled as `var.written`, announced. */
+  private hostWrite(scope: VarScope, name: string, value: unknown, by: string): { key: string; version: number } | { error: string } {
+    const assigned = new Set<string>();
+    this.hostAssigning = assigned;
+    let key: string;
+    try {
+      key = scope.assign(name, value).key;
+    } catch (e) {
+      return { error: (e as Error).message };
+    } finally {
+      this.hostAssigning = undefined;
+    }
+    this.journalWrites(this.collectWrites(assigned), by);
+    return { key, version: this.varSpace.versionOf(key) };
+  }
+
+  /**
+   * An instance's scope object, made with it. Its prototype is the scope of the instance enclosing it
+   * IN THE SAME WORKFLOW — the parent, when this state's id is a path under the parent's and it was
+   * not called (SPEC §4.8). Anything else starts a chain: a library state mounted from elsewhere, a
+   * state a script called, a newer version of the root.
+   */
+  private newScope(def: LoadedState, parent: Instance | undefined, step: InstanceAddressStep | undefined, instanceId: string, stateId: string, calledAt?: string): VarScope {
+    const address = parent === undefined || step === undefined ? ROOT_ADDRESS : parent.scope.address === ROOT_ADDRESS ? addressPath([step]) : `${parent.scope.address}/${addressPath([step])}`;
+    const called = calledAt !== undefined || (step !== undefined && parent?.def.children?.[step.childKey]?.called === true);
+    const encloses = parent !== undefined && !called && isEnclosedBy(sourceStateId(def.id), sourceStateId(parent.def.id));
+    return this.varSpace.scope(address, encloses ? parent.scope : undefined, instanceId, stateId);
+  }
+
+  /**
+   * DECLARE the instance's variables (SPEC §4.8), in the order written: each initial value evaluated
+   * in the state's own scope — so it may read the inputs and the variables above it — checked against
+   * its schema, and journaled as `var.declared`. Names a load restored are skipped. A value that
+   * cannot be made, or does not fit, is the instance's failure, as a computed default's is.
+   */
+  private declareVars(instance: Instance, restored: readonly string[] = []): Failure | undefined {
+    const decls = instance.def.vars;
+    if (decls === undefined) return undefined;
+    const scope = instance.scope;
+    for (const [name, decl] of Object.entries(decls)) {
+      if (restored.includes(name) || scope.own.has(name)) continue;
+      const external = decl.view === undefined && this.varSpace.isExternal(scope, name);
+      let value: unknown;
+      const stored = external ? this.config.vars?.store?.read(name) : undefined;
+      if (decl.view !== undefined) value = undefined;
+      else if (stored !== undefined) value = stored;
+      else if (decl.init !== undefined) {
+        const r = this.recordingReads(scope, new Map(), () => resolveRef(decl.init!, this.scopeFor(instance), "json"));
+        if (isPending(r)) return { classification: "permanent", reason: `variable '${name}': its initial value reads a value that has not settled` };
+        if (isResolveError(r)) return { classification: "permanent", reason: `variable '${name}': default: ${r.error}` };
+        // A LITERAL default is the definition's own object: each declaration gets a copy, or every
+        // instance — and the bundle — would share one heap object and see each other's mutations.
+        value = "json" in decl.init && r.value !== null && typeof r.value === "object" ? structuredClone(r.value) : r.value;
+      }
+      let key: string;
+      try {
+        const options = { ...(decl.schema !== undefined ? { schema: decl.schema } : {}), const: decl.const === true };
+        // A VIEW (a canvas text node, SPEC §5.5) is a part of another variable: declared over it, storing nothing.
+        key = decl.view !== undefined ? this.varSpace.declareView(scope, name, options, decl.view).key : this.varSpace.declare(scope, name, options, value).key;
+      } catch (e) {
+        return { classification: "permanent", reason: (e as Error).message };
+      }
+      const [own, ...others] = this.collectWrites([], [key]);
+      this.emit({
+        type: "var.declared",
+        instanceId: instance.id,
+        stateId: instance.stateId,
+        key,
+        scope: scope.id,
+        name,
+        ...(decl.schema !== undefined ? { schema: decl.schema } : {}),
+        ...(decl.const === true ? { const: true as const } : {}),
+        ...(external || decl.view !== undefined ? {} : { initial: this.varSpace.encode(value) }),
+        version: this.varSpace.versionOf(key),
+        ...(own?.objects !== undefined ? { objects: own.objects } : {}),
+      });
+      if (others.length > 0) this.journalWrites(others, scope.address);
+    }
+    return undefined;
+  }
+
+  /** Why `value` does not fit `schema` — checked on its JSON reading; a value with none (a Map, a cycle) the schema cannot speak to. */
+  private checkVarValue(schema: JsonSchema, value: unknown): string | undefined {
+    const json = jsonProjection(value);
+    if (json === undefined || Object.keys(schema).length === 0) return undefined;
+    const res = this.validator.validateValue(schema, json);
+    return res.ok ? undefined : `does not fit its schema: ${res.errors ?? "invalid"}`;
+  }
+
+  /** An assignment was made through `asking`'s scope object — whose write it is decides when it is journaled. */
+  private varAssigned(asking: VarScope, key: string): void {
+    if (this.hostAssigning !== undefined) this.hostAssigning.add(key);
+    else if (asking.segment !== undefined) asking.segment.add(key);
+    // Outside any segment — code that kept the scope past the segment it was handed to, a timer or a
+    // callback — the write is journaled at once, as its own record.
+    else this.journalWrites(this.collectWrites([key]), asking.address);
+  }
+
+  /**
+   * What changed in the heap since the last journaled record, as one write per variable: the keys
+   * `assigned` names, plus every key whose value reaches an object that changed — a mutation is a
+   * write (its version moves on). Each changed object is carried ONCE, on the write of a variable that
+   * reaches it (a scope's own record on one of its variables). `declared` keys are carried first and
+   * not counted as written. A root variable a `VarStore` keeps is handed to the store here.
+   */
+  private collectWrites(assigned: Iterable<string>, declared: readonly string[] = []): VarWrite[] {
+    const { objects, reach, changed, views } = this.varSpace.flush();
+    const wrote = new Set(assigned);
+    const keys = new Set<string>([...declared, ...wrote]);
+    for (const [key, ids] of reach) {
+      if (keys.has(key)) continue;
+      for (const id of ids) {
+        if (!changed.has(id)) continue;
+        keys.add(key);
+        this.varSpace.bump(key);
+        break;
+      }
+    }
+    // A VIEW whose part reads differently was written too — its variable changed under it.
+    for (const key of views) {
+      if (keys.has(key)) continue;
+      keys.add(key);
+      this.varSpace.bump(key);
+    }
+    const order = [...keys];
+    const carried = new Map<string, HeapObjects>();
+    for (const [id, record] of objects) {
+      const target =
+        ("scope" in record ? order.find((key) => this.varSpace.ownerOf(key)?.scope.id === id) : order.find((key) => reach.get(key)?.has(id))) ?? order[0];
+      if (target === undefined) continue;
+      let bag = carried.get(target);
+      if (bag === undefined) carried.set(target, (bag = {}));
+      bag[id] = record;
+    }
+    const store = this.config.vars?.store;
+    return order.map((key) => {
+      const owner = this.varSpace.ownerOf(key);
+      const version = this.varSpace.versionOf(key);
+      if (store !== undefined && owner !== undefined && !this.varSpace.isView(key) && this.varSpace.isExternal(owner.scope, owner.name) && !declared.includes(key)) {
+        store.write(owner.name, owner.scope.target[owner.name], version);
+      }
+      const bag = carried.get(key);
+      return { key, version, ...(bag !== undefined ? { objects: bag } : {}) };
+    });
+  }
+
+  /** Writes made outside a segment, journaled as `var.written` each and announced. */
+  private journalWrites(writes: readonly VarWrite[], by: string): void {
+    for (const write of writes) {
+      const owner = this.varSpace.ownerOf(write.key);
+      this.emit({
+        type: "var.written",
+        instanceId: owner?.scope.instanceId ?? "",
+        stateId: owner?.scope.stateId ?? "",
+        key: write.key,
+        version: write.version,
+        ...(write.objects !== undefined ? { objects: write.objects } : {}),
+        by,
+      });
+    }
+    this.announce(writes, by);
+  }
+
+  /**
+   * Tell the run a variable CHANGED — after its write is journaled: `var.changed` for each, every
+   * `on_event('var.changed', …)` waiting on it woken, and a `heap.snapshot` when enough have passed.
+   */
+  private announce(writes: readonly VarWrite[], by: string): void {
+    for (const write of writes) {
+      const owner = this.varSpace.ownerOf(write.key);
+      const change = { key: write.key, version: write.version, by };
+      this.emit({ type: "var.changed", instanceId: owner?.scope.instanceId ?? "", stateId: owner?.scope.stateId ?? "", ...change });
+      for (const wake of [...(this.varWaiters.get(write.key) ?? [])]) wake(change);
+    }
+    if (this.uiDrawings.size > 0) this.redrawReading(writes.map((w) => w.key));
+    const every = this.config.vars?.snapshotEvery ?? 64;
+    this.writesSinceSnapshot += writes.length;
+    if (every > 0 && this.writesSinceSnapshot >= every) {
+      this.writesSinceSnapshot = 0;
+      this.emit({ type: "heap.snapshot", ...this.varSpace.snapshot() });
+    }
+  }
+
+  /** Run `fn` with the reads made through `scope` recorded into `into` — and into whatever was recording already. */
+  private recordingReads<T>(scope: VarScope, into: Map<string, number>, fn: () => T): T {
+    const outer = scope.recorder;
+    scope.recorder = into;
+    try {
+      return fn();
+    } finally {
+      scope.recorder = outer;
+      if (outer !== undefined) for (const [key, version] of into) outer.set(key, version);
+    }
+  }
+
+  /** The reads call `index` of the instance's operation has made so far — made on first ask. */
+  private callReadsOf(instance: Instance, index: number | undefined): Map<string, number> {
+    instance.callReads ??= new Map();
+    let reads = instance.callReads.get(index ?? -1);
+    if (reads === undefined) instance.callReads.set(index ?? -1, (reads = new Map()));
+    return reads;
+  }
+
+  /**
+   * Run one code SEGMENT (SPEC §4.8) — `fn` is handed nothing; the segment reaches the scope object
+   * through the third argument the caller gives it. Its reads are recorded for its completion, its
+   * assignments collected, and what it wrote — assigned or mutated — held until the completion
+   * journals it. A segment that throws keeps what it wrote before it did, as JavaScript does.
+   */
+  private async runSegment<T>(instance: Instance, index: number | undefined, fn: () => Promise<T>): Promise<T> {
+    const scope = instance.scope;
+    const outerSegment = scope.segment;
+    const assigned = new Set<string>();
+    scope.segment = assigned;
+    this.activeSegments++;
+    // What the code wrote before its first `await` — all of it, for code that awaits nothing, as a
+    // compiled script's code between two calls does — is recorded the moment it returns, before any
+    // other segment can run: so the elements of a fan-out assigning one variable side by side are
+    // each journaled with what they wrote, and a run stopped between their completions reloads each
+    // element's write once (SCRIPTS.md §8). What it writes after an `await` is recorded at its end.
+    let early: VarWrite[] = [];
+    const recorded = (): Promise<T> => {
+      const running = fn();
+      early = this.collectWrites(assigned);
+      assigned.clear();
+      return running;
+    };
+    try {
+      return await this.recordingReadsAsync(scope, this.callReadsOf(instance, index), recorded);
+    } finally {
+      scope.segment = outerSegment;
+      this.activeSegments--;
+      this.segmentStash.set(`${instance.id}\0${index ?? -1}`, { writes: mergeWrites(early, this.collectWrites(assigned)), by: scope.address });
+    }
+  }
+
+  private async recordingReadsAsync<T>(scope: VarScope, into: Map<string, number>, fn: () => Promise<T>): Promise<T> {
+    const outer = scope.recorder;
+    scope.recorder = into;
+    try {
+      return await fn();
+    } finally {
+      scope.recorder = outer;
+      if (outer !== undefined) for (const [key, version] of into) outer.set(key, version);
+    }
+  }
+
+  /**
+   * A segment's writes whose completion will never be journaled — the instance was aborted under it.
+   * They happened, so they are journaled now, on their own, rather than lost.
+   */
+  private journalStash(instance: Instance, index: number | undefined): void {
+    const at = `${instance.id}\0${index ?? -1}`;
+    const stash = this.segmentStash.get(at);
+    if (stash === undefined) return;
+    this.segmentStash.delete(at);
+    this.journalWrites(stash.writes, stash.by);
+    this.drainHostWrites();
+  }
+
+  /**
+   * The variable reads and writes an operation's completion carries (SPEC §4.8) — taken off the
+   * instance and the stash as the completion is journaled, so they are journaled exactly once.
+   */
+  private takeCallVarRecords(instanceId: string, index: number | undefined): { reads?: VarRead[]; writes?: { writes: VarWrite[]; by: string } } {
+    const at = `${instanceId}\0${index ?? -1}`;
+    const writes = this.segmentStash.get(at);
+    this.segmentStash.delete(at);
+    const instance = this.liveInstances.get(instanceId);
+    const recorded = instance?.callReads?.get(index ?? -1);
+    instance?.callReads?.delete(index ?? -1);
+    const reads = recorded !== undefined && recorded.size > 0 ? [...recorded].map(([key, version]) => ({ key, version })) : undefined;
+    return { ...(reads !== undefined ? { reads } : {}), ...(writes !== undefined ? { writes } : {}) };
+  }
+
+  /**
+   * `on_event('var.changed', { var })` (SPEC §4.8), answered by the engine: the variable is the one
+   * the name resolves to from this instance — the nearest declaration, as a read finds it — and the
+   * call settles with `{ key, version, by }` at its next change.
+   */
+  private awaitVarChange(instance: Instance, name: string, onHandle: (handle: { cancel: () => Promise<void> }) => void): Promise<Resolved> {
+    const found = instance.scope.lookup(name);
+    if (found === undefined) return Promise.resolve({ error: `no variable '${name}' is in scope here` });
+    const key = found.decl.key;
+    return new Promise((resolve) => {
+      let waiters = this.varWaiters.get(key);
+      if (waiters === undefined) this.varWaiters.set(key, (waiters = new Set()));
+      const done = (outcome: Resolved): void => {
+        waiters.delete(wake);
+        if (waiters.size === 0 && this.varWaiters.get(key) === waiters) this.varWaiters.delete(key);
+        resolve(outcome);
+      };
+      const wake = (change: { key: string; version: number; by: string }): void => done({ value: change as unknown as ResolvedValue });
+      waiters.add(wake);
+      onHandle({ cancel: async () => done({ error: "canceled" }) });
+    });
+  }
+
   // --- expression context / resolution scope --------------------------------
 
   private exprContext(instance: Instance, each?: EachContext): Record<string, unknown> {
@@ -3959,6 +4780,13 @@ export class WorkflowEngine {
       // In scope ONLY while a taken rule's own wiring resolves (`Instance.firing`): what the rule's
       // deferred call resolved to.
       ...(instance.firing !== undefined ? { [EVENT_NAMESPACE]: instance.firing.event } : {}),
+      // The VARIABLES in scope (SPEC §4.8), each read through the instance's scope object — the
+      // prototype lookup, recorded by key and version for whatever is resolving. A getter per name,
+      // so a binding that reads one variable records one read — and a getter for the root, so a
+      // resolution that never reads `.vars` builds nothing.
+      get vars() {
+        return varsView(instance.scope);
+      },
     };
   }
 
@@ -4343,8 +5171,10 @@ export class WorkflowEngine {
         ...(value !== undefined ? { value } : {}),
         ...(error !== undefined ? { error } : {}),
         ...(fallback ? { fallback } : {}),
+        ...(reads.size > 0 ? { reads: [...reads].map(([key, version]) => ({ key, version })) } : {}),
       });
     };
+    const reads = new Map<string, number>();
     const failed = (reason: string): { value: ResolvedValue } | { failure: Failure } => {
       if (field.failureValue !== undefined) {
         settled("error", field.failureValue, reason, true);
@@ -4356,7 +5186,7 @@ export class WorkflowEngine {
     for (;;) {
       const demanded = await this.runDemanded(instance, field.ref, undefined, field.environment, field.kind);
       if ("failure" in demanded) return failed(demanded.failure.reason);
-      const r = resolveRef(field.ref, this.scopeFor(instance), field.kind);
+      const r = this.recordingReads(instance.scope, reads, () => resolveRef(field.ref, this.scopeFor(instance), field.kind));
       if (isPending(r)) {
         // Pending on a DEFERRED call — a decision outside the run — waits for it; pending on anything
         // else at entry is a read of something that will never settle here.
@@ -4560,7 +5390,7 @@ export class WorkflowEngine {
     // paying for the same call twice.
     const embeddedFailure = await this.runEmbeddedOps(instance, op.input, op.spread);
     if (embeddedFailure !== undefined) return fail(embeddedFailure);
-    const resolved = resolveOperationInputs(op, this.scopeFor(instance));
+    const resolved = this.recordingReads(instance.scope, this.callReadsOf(instance, index), () => resolveOperationInputs(op, this.scopeFor(instance)));
     if (isPending(resolved)) {
       return fail({ classification: "permanent", reason: "operation inputs depend on a child that has not resolved" });
     }
@@ -4902,9 +5732,13 @@ export class WorkflowEngine {
    * real round may answer, so the walk ends there too. What it reports is whether a round is DUE
    * rather than a wait — a guard already true on an answer that has arrived.
    */
-  private armGuards(instance: Instance): boolean {
+  private armGuards(instance: Instance, besideOnly = false): boolean {
     for (const transition of this.orderedTransitions(instance, [])) {
       if (transition.whenError !== undefined) continue;
+      if (besideOnly) {
+        const decl = instance.def.children?.[transition.to];
+        if (decl === undefined || this.asyncOf(instance, decl) !== true || transition.whenRef === undefined || transition.standing === true) continue;
+      }
       if (transition.standing === true && transition.whenRef === undefined) continue;
       if (this.targetBusy(instance, transition)) continue;
       // Unconditional: the next round takes it, and nothing behind it would be asked anything.
@@ -4969,7 +5803,11 @@ export class WorkflowEngine {
   private async waitArmed(instance: Instance): Promise<boolean> {
     if (!this.hasRunningChildren(instance)) return false;
     const wake = instance.notify.wait();
-    if ((!this.cursorHeld(instance) && this.armGuards(instance)) || this.missedWake(instance)) return true;
+    // While a sync child holds the cursor, only the rules into an async child BESIDE it are armed: such
+    // a rule enters its target alongside the running child, never instead of it — a `.tsx` script's
+    // handler, entered while the script waits on a call (SCRIPTS.md §19).
+    const armed = this.cursorHeld(instance) ? this.armGuards(instance, true) : this.armGuards(instance);
+    if (armed || this.missedWake(instance)) return true;
     instance.idle = true;
     try {
       await wake;
@@ -4996,15 +5834,11 @@ export class WorkflowEngine {
     let cancel: () => Promise<void> = async () => {};
     const call: DeferredCall = { instance, op, cancel: () => cancel(), settled: Promise.resolve() };
     const settled = (async () => {
-      const outcome = await this.runEmbeddedOp(
-        instance,
-        op,
-        (handle) => {
-          cancel = () => handle.cancel();
-        },
-        key,
-        env,
-      );
+      const onHandle = (handle: { cancel: () => Promise<void> }): void => {
+        cancel = () => handle.cancel();
+      };
+      const listen = varListenOf(op);
+      const outcome = listen !== undefined ? await this.awaitVarChange(instance, listen.name, onHandle) : await this.runEmbeddedOp(instance, op, onHandle, key, env);
       // Only its OWN registration: a withdrawn call's key may already belong to the fresh wait the
       // next round registered.
       if (this.deferredCalls.get(key) === call) this.deferredCalls.delete(key);
@@ -5033,6 +5867,9 @@ export class WorkflowEngine {
   /** Whether a call WAITS rather than computes — its registry entry's own statement (§2). */
   private isDeferred(op: Operation<InlineFamily>): boolean {
     if (op.kind !== "function") return false;
+    // A variable's change is the engine's to announce (SPEC §4.8), so waiting on one is deferred
+    // whatever the host registered `on_event` as.
+    if (varListenOf(op) !== undefined) return true;
     const entry = this.config.registry.functions.get(op.functionRef);
     // A `pure` entry is deterministic glue over its arguments (§2) and has nothing to wait on, which
     // is why the capability is not on its record to read.
@@ -5043,6 +5880,7 @@ export class WorkflowEngine {
   /** Whether a deferred call LISTENS rather than asks — `HostCapabilities.listens` (see there). */
   private isListening(op: Operation<InlineFamily>): boolean {
     if (!this.isDeferred(op) || op.kind !== "function") return false;
+    if (varListenOf(op) !== undefined) return true;
     const entry = this.config.registry.functions.get(op.functionRef);
     return entry !== undefined && entry.kind !== "pure" && entry.capabilities.listens === true;
   }
@@ -5343,9 +6181,12 @@ export class WorkflowEngine {
       }
       // A state with several entries is told which; one with a single entry starts at it by default.
       const entry = typeof opInputs[SCRIPT_CONTROL.entry] === "number" ? (opInputs[SCRIPT_CONTROL.entry] as number) : undefined;
-      value = await runWithScriptHost(this.scriptHost(instance, run), () => segment(vars, entry));
+      value = await this.runSegment(instance, index, () => runWithScriptHost(this.scriptHost(instance, run), () => segment(vars, entry, instance.scope.proxy)));
     } catch (e) {
-      if (instance.abort.signal.aborted || instance.timedOut) return undefined; // loop top handles
+      if (instance.abort.signal.aborted || instance.timedOut) {
+        this.journalStash(instance, index);
+        return undefined; // loop top handles
+      }
       const failure = e instanceof ScriptCallError ? e.failure : { classification: "permanent" as const, reason: `the script threw: ${(e as Error)?.message ?? String(e)}` };
       // A failed `withSession` call's position rides where a prompt state's does (`usage.sessionRef`),
       // so a `catch` across the cut reads it the same way (SCRIPTS.md §9).
@@ -5356,7 +6197,10 @@ export class WorkflowEngine {
     }
     const settled = metrics();
     this.settleNode(instance, index, operationNodeOf("success", settled, undefined, undefined, value as ResolvedValue));
-    if (instance.abort.signal.aborted || instance.timedOut) return undefined;
+    if (instance.abort.signal.aborted || instance.timedOut) {
+      this.journalStash(instance, index);
+      return undefined;
+    }
     const failure = index === undefined ? this.acceptOpOutputs(instance, "function", value as ResolvedValue, op.output.kind) : undefined;
     if (failure) return fail(failure, operationId, settled);
     this.emit({
@@ -5436,6 +6280,30 @@ export class WorkflowEngine {
         if (holder !== undefined) holder.config = drawn;
       },
       recorded: (name, fn) => this.scriptRecorded(instance, run, name, fn),
+      // `renderUI(<…/>)` (SCRIPTS.md §19): drawn at once — a render, not a call — and its id recorded,
+      // so a replay of the segment draws nothing twice (a loaded run draws it again from the journal).
+      draw: (fn, elementId, captured, scopeState, config) => {
+        const site = run.site(`ui.draw:${elementId}`);
+        const recorded = run.recordAt(site);
+        if (recorded !== undefined && typeof recorded.value === "string") return recorded.value;
+        const drawingId = this.drawElement(instance, fn, elementId, captured, scopeState, config as Record<string, unknown> | undefined);
+        this.emit({ type: "script.call.settled", instanceId: instance.id, stateId: instance.stateId, site, outcome: "value", value: drawingId });
+        return drawingId;
+      },
+      untilClosed: async (drawingId) => {
+        const site = run.site("untilClosed");
+        if (run.recordAt(site) !== undefined) return null;
+        // Waiting on a person is no code running: a write from the window (a `$var` prop assigned)
+        // lands while the script waits here, as it would while it waits on a call.
+        this.activeSegments--;
+        try {
+          await this.waitClosed(instance, drawingId);
+        } finally {
+          this.activeSegments++;
+        }
+        this.emit({ type: "script.call.settled", instanceId: instance.id, stateId: instance.stateId, site, outcome: "value", value: null });
+        return null;
+      },
       phase: (title) => {
         run.phase = title;
         recordOnce("phase", (site) => this.emit({ type: "script.phase", instanceId: instance.id, stateId: instance.stateId, site, title }));
@@ -5551,7 +6419,9 @@ export class WorkflowEngine {
    * with the call's one argument as its inputs by name, dispatched and recorded like any call.
    */
   private async scriptRegistryCall(instance: Instance, run: ScriptRunState, ref: string, args: readonly unknown[], holder?: PresentHolder): Promise<unknown> {
-    const named = args[0];
+    // `get_ui_submit_value(<Ask … />)` (SCRIPTS.md §19): the element, evaluated where the question was
+    // asked, is the component's name and its props — a variable passed as itself handed over as its value.
+    const named = args.length === 1 && isUiElement(args[0]) ? questionOf(args[0]) : args[0];
     if (args.length > 1 || (named !== undefined && (named === null || typeof named !== "object" || Array.isArray(named)))) {
       throw new ScriptCallError({ classification: "permanent", reason: `'${ref}' takes its arguments by name — call it with one object` });
     }
@@ -6778,4 +7648,23 @@ function shallowRedactArtifacts(values: Record<string, ResolvedValue>, keepConte
     out[k] = isArtifactRef(v) && !keepContent ? { artifact: true, name: v.name, ...(v.format !== undefined ? { format: v.format } : {}) } : v;
   }
   return out;
+}
+
+/** A question's element as `get_ui_submit_value` takes it: the component by name, and its props as values. */
+function questionOf(element: UiElement): Record<string, unknown> {
+  const props: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(element.props)) props[name] = isUiVarProp(value) ? value.value : value;
+  return { component: element.$element, props };
+}
+
+/** The code a compiled script's state runs, when it is one — what a loaded drawing's element is read from. */
+function scriptCodeOf(def: LoadedState): { code: string; file: string } | undefined {
+  for (const op of operationsOf(def)) {
+    if (op.kind !== "function" || op.functionRef !== SCRIPT_FUNCTION) continue;
+    const input = (op.input ?? {}) as Record<string, { binding?: { text?: unknown } }>;
+    const code = input[SCRIPT_CODE_INPUT]?.binding?.text;
+    const file = input[SCRIPT_FILE_INPUT]?.binding?.text;
+    if (typeof code === "string" && typeof file === "string") return { code, file };
+  }
+  return undefined;
 }

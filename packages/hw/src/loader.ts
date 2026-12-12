@@ -28,10 +28,13 @@ import {
   hasComputedPart,
   isNameUse,
   isPick,
+  isVarArg,
   isWrappedBinding,
   kindIsAmbiguous,
+  VAR_ARGS_INPUT,
   RESOLVER_REFS,
   type BindingDecl,
+  type ChildAssign,
   type ChildDecl,
   type EnvironmentDecl,
   type EachKind,
@@ -41,6 +44,8 @@ import {
   type LoadedChild,
   type LoadedState,
   type LoadedTransition,
+  type LoadedVar,
+  VARS_NAMESPACE,
   type NamedParameterDecl,
   OPERATION_OWN_FIELDS,
   SCRIPT_CODE_INPUT,
@@ -98,7 +103,8 @@ function spawnFieldsOf(binding: { id?: unknown; title?: unknown; requires?: unkn
   return fields;
 }
 import { ExprError, parseExpression, referencesOf, selfPathOf, type Argument, type Expr } from "./expr.js";
-import { bindArguments, bindContextRoot, bindTransitionContext, EXPRESSION_REFS, lowerExpression, parametersFor, positionalNames, type LowerOptions } from "./lowerExpr.js";
+import { bindArguments, bindContextRoot, bindTransitionContext, EXPRESSION_REFS, lowerExpression, parametersFor, pathOfRef, positionalNames, type LowerOptions } from "./lowerExpr.js";
+import { VAR_NAME, varListenOf } from "./vars.js";
 import { environmentIdentity, mergeArgs, mergeJson, mergeOperationFields, resolutionEnvironment } from "./merge.js";
 import { isSessionJoin, normalizeSession, type NormalizedSession, type SessionAncestor, type SessionWriter } from "./session.js";
 import { anchorScope } from "./scope.js";
@@ -110,6 +116,7 @@ import { isDataFile, isRuntimeReference, MODULE_EXTENSIONS, parseReferencedFile,
 import type { SymbolIndex } from "./reference.js";
 import type { EntrySignature } from "@declarative-ai/exec";
 import type { UserFunctions } from "./userFunctions.js";
+import { canvasNeedsCompiler, canvasScriptCompiler, canvasStates, isCanvasFile, type InlineScriptCompiler } from "./canvas.js";
 
 export class WorkflowLoadError extends Error {
   constructor(
@@ -135,7 +142,8 @@ function isModuleFile(file: string): boolean {
 }
 
 export function stateIdFromPath(relPath: string): string {
-  return relPath.replace(/\\/g, "/").replace(/\.state\.json$|\.(json|yaml|yml)$/i, "");
+  // A JSON Canvas file is a state too (SPEC §5.5), its id its path without the suffix.
+  return relPath.replace(/\\/g, "/").replace(/\.state\.json$|\.(json|yaml|yml|canvas)$/i, "");
 }
 
 // --- Desugaring (§2.1) --------------------------------------------------------
@@ -380,6 +388,13 @@ function desugarRuntimeReference(reference: string, where: string, stateId: stri
       // path into it. A `context` read like `.each`, put in scope by the engine only while it wires
       // the child that rule enters; WHERE it may be read is the validator's rule.
       return desugarBinding({ $expr: reference }, where, stateId);
+    case "vars":
+      // A VARIABLE in scope (SPEC §4.8) — `.vars.<name>`, or a path into its value. A `context` read,
+      // as `.event` is: the engine puts the visible variables in scope, read through the instance's
+      // scope object so the read is recorded. Which declaration `<name>` is, is decided at load by
+      // `checkVarUses`; a name nothing declares is refused there.
+      if (rest.length === 0) bad("must name a variable, as '.vars.<name>'");
+      return desugarBinding({ $expr: reference }, where, stateId);
     case "title":
     case "label":
     case "description":
@@ -505,9 +520,15 @@ export function desugarOperation(
   outputs?: Record<string, NamedParameterDecl>,
   lower: LowerOptions = {},
 ): Operation<InlineFamily> {
+  // The VARIABLE arguments (SPEC §8.3), read before they are lifted into input slots like any other
+  // computed argument: which props a host must keep drawing from a variable, and assigning to it.
+  const varArgs = varArgsOf(authored.args, stateId);
   // A wrapped `args` value is an input slot's binding (SPEC §5.3) — lifted before anything reads
   // `args` as constants.
   const decl = liftWrappedArgs(authored);
+  if (varArgs !== undefined && decl.script === undefined && decl.body === undefined && inferredKind(decl) === "prompt") {
+    throw new WorkflowLoadError(`operation.args: a { "$var" } argument is for a function a host draws (SPEC §8.3), not for a prompt`, stateId);
+  }
   // A compiled SCRIPT (SCRIPTS.md §6.2): a call of the engine's own `$script`, with the code as its
   // input — so the code is part of the operation's identity, and of the snapshot's.
   if (decl.script !== undefined) return scriptOperation(decl, stateId, lower);
@@ -631,7 +652,7 @@ export function desugarOperation(
     return {
       kind: "function",
       functionRef: call.callee,
-      input: bindIntoSlots({}, input, decl.args, applied.bound, call.callee, stateId),
+      input: withVarArgs(bindIntoSlots({}, input, decl.args, applied.bound, call.callee, stateId), varArgs),
       ...(applied.spread.length > 0 ? { spread: applied.spread } : {}),
       output,
     };
@@ -646,10 +667,31 @@ export function desugarOperation(
   return {
     kind: "function",
     functionRef: callee.functionRef,
-    input: bindIntoSlots(callee.input, input, decl.args, applied.bound, call.callee, stateId),
+    input: withVarArgs(bindIntoSlots(callee.input, input, decl.args, applied.bound, call.callee, stateId), varArgs),
     ...(applied.spread.length > 0 ? { spread: applied.spread } : {}),
     output: decl.output !== undefined ? narrowedOutput(output, callee.output, call.callee, stateId) : callee.output,
   };
+}
+
+/**
+ * The `{ "$var": "<name>" }` arguments of an operation's `args`, by prop (SPEC §8.3) — `undefined`
+ * when it has none. The name must be a variable name; whether something in scope DECLARES it is the
+ * closure walk's to say, since the prop is bound to `.vars.<name>` and every such read is checked.
+ */
+function varArgsOf(args: Record<string, JsonValue> | undefined, stateId: string): Record<string, string> | undefined {
+  let out: Record<string, string> | undefined;
+  for (const [prop, value] of Object.entries(args ?? {})) {
+    if (!isVarArg(value)) continue;
+    if (!VAR_NAME.test(value.$var)) throw new WorkflowLoadError(`operation.args.${prop}: '${value.$var}' is not a variable name — a name is an identifier`, stateId);
+    (out ??= {})[prop] = value.$var;
+  }
+  return out;
+}
+
+/** A function call's input slots with its variable arguments named in {@link VAR_ARGS_INPUT}, for the host. */
+function withVarArgs(input: Record<string, Parameter<InlineFamily>>, varArgs: Record<string, string> | undefined): Record<string, Parameter<InlineFamily>> {
+  if (varArgs === undefined) return input;
+  return { ...input, [VAR_ARGS_INPUT]: { kind: "json", optional: true, binding: { json: varArgs } } };
 }
 
 /**
@@ -1412,6 +1454,8 @@ export function desugarState(
         // the parent's own environment would apply it to the parent's operation too (§5).
         ...(child.environment !== undefined ? { environment: child.environment } : {}),
         ...(child.transitions !== undefined ? { transitions: lowerTransitions(child.transitions) } : {}),
+        ...(child.needs !== undefined ? { needs: siblingsOf(child.needs, `children.${key}.needs`, def.children, id) } : {}),
+        ...(child.assigns !== undefined ? { assigns: assignsOf(child.assigns, `children.${key}.assigns`, id) } : {}),
       };
     }
   }
@@ -1467,9 +1511,12 @@ export function desugarState(
       ? { environment: single.split.env }
       : {};
 
-  const { operation, environment: _e, inputs: _i, outputs: _o, children: _c, sequence: _s, transitions: _t, title: _title, label, description, limits, ...rest } = def;
+  const vars = lowerVars(def.vars, id, lower);
+
+  const { operation, environment: _e, inputs: _i, outputs: _o, vars: _v, children: _c, sequence: _s, transitions: _t, title: _title, label, description, limits, ...rest } = def;
   return {
     ...rest,
+    ...(vars !== undefined ? { vars } : {}),
     // Literal where the author wrote a literal; a bound one left the position empty (`fields`).
     ...(typeof label === "string" ? { label } : {}),
     ...(typeof description === "string" ? { description } : {}),
@@ -1511,6 +1558,123 @@ export function desugarState(
     ...(spreads.length > 0 ? { outputSpreads: spreads } : {}),
     ...(Object.keys(slotMeta).length > 0 ? { slotMeta } : {}),
   };
+}
+
+/**
+ * A state's `vars` (SPEC §4.8), each initial value lowered to a binding.
+ *
+ * A `default` is a VALUE first, as a slot's is: a string is the string it spells unless it is a
+ * leading-dot runtime reference, an array or plain object is the literal it is (with any `$binding`
+ * or name inside it computed), and only the binding forms — `{ "$expr" }`, `{ "$literal" }`, a base
+ * ref — are read as bindings. So `"default": []` and `"default": ""` say what they look like.
+ */
+function lowerVars(decls: StateDef["vars"], id: string, lower: LowerOptions): Record<string, LoadedVar> | undefined {
+  if (decls === undefined) return undefined;
+  if (typeof decls !== "object" || decls === null || Array.isArray(decls)) throw new WorkflowLoadError(`vars: must be an object of variable declarations, by name`, id);
+  const out: Record<string, LoadedVar> = {};
+  for (const [name, decl] of Object.entries(decls)) {
+    const where = `vars.${name}`;
+    if (!VAR_NAME.test(name)) throw new WorkflowLoadError(`${where}: '${name}' is not a variable name — a name is an identifier (letters, digits, '_'), so it reads back out of 'name#<address>' unambiguously`, id);
+    if (typeof decl !== "object" || decl === null || Array.isArray(decl)) throw new WorkflowLoadError(`${where}: must be a declaration — { schema?, default?, const? }`, id);
+    if (decl.const !== undefined && typeof decl.const !== "boolean") throw new WorkflowLoadError(`${where}.const: must be true or false`, id);
+    if (decl.view !== undefined) {
+      // A VIEW (SPEC §5.5): a part of another variable declared here, never one with a value of its own.
+      const of = decl.view?.of;
+      if (typeof of !== "string" || !Array.isArray(decl.view.path)) throw new WorkflowLoadError(`${where}.view: must be { of: <variable>, path: [...] }`, id);
+      if (decl.default !== undefined) throw new WorkflowLoadError(`${where}: a view has no default — its value is the part of '${of}' it names`, id);
+      const base = decls[of];
+      if (base === undefined || base.view !== undefined) throw new WorkflowLoadError(`${where}.view: '${of}' is not a variable this state declares`, id);
+    }
+    // A FILE's own content (SPEC §5.5) is the literal it is, untouched: lowering it as an authored
+    // default would read a canvas's `hw` bindings as computed parts of the value.
+    const init =
+      decl.default === undefined ? undefined : decl.fileValue === true ? { json: decl.default as JsonValue } : lowerVarDefault(decl.default, `${where}.default`, id, lower);
+    out[name] = {
+      ...(decl.schema !== undefined ? { schema: decl.schema } : {}),
+      ...(init !== undefined ? { init } : {}),
+      ...(typeof decl.description === "string" ? { description: decl.description } : {}),
+      ...(decl.const === true ? { const: true as const } : {}),
+      ...(decl.view !== undefined ? { view: { of: decl.view.of, path: [...decl.view.path] } } : {}),
+      ...(decl.fileValue === true ? { fileValue: true as const } : {}),
+    };
+  }
+  return out;
+}
+
+/** A mount's `needs` (SPEC §5.5): sibling keys, each one this state declares. */
+function siblingsOf(value: unknown, where: string, siblings: Record<string, ChildDecl>, id: string): string[] {
+  if (!Array.isArray(value) || !value.every((k) => typeof k === "string")) throw new WorkflowLoadError(`${where}: must be a list of sibling child keys`, id);
+  for (const key of value as string[]) if (siblings[key] === undefined) throw new WorkflowLoadError(`${where}: '${key}' is not a child of this state`, id);
+  return [...(value as string[])];
+}
+
+/** A mount's `assigns` (SPEC §5.5): which output goes to which variable on success. */
+function assignsOf(value: unknown, where: string, id: string): ChildAssign[] {
+  if (!Array.isArray(value)) throw new WorkflowLoadError(`${where}: must be a list of { output, var }`, id);
+  return value.map((entry, i) => {
+    const e = entry as Partial<ChildAssign> | null;
+    if (e === null || typeof e !== "object" || typeof e.output !== "string" || typeof e.var !== "string" || !VAR_NAME.test(e.var)) {
+      throw new WorkflowLoadError(`${where}.${i}: must be { output: <output name>, var: <variable name> }`, id);
+    }
+    return { output: e.output, var: e.var, ...(e.text === true ? { text: true as const } : {}) };
+  });
+}
+
+function lowerVarDefault(value: JsonValue | BindingDecl, where: string, id: string, lower: LowerOptions): Ref<InlineFamily> {
+  if (typeof value === "string") return isRuntimeReference(value) ? desugarBinding(value, where, id, undefined, lower) : { json: value };
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return lowerLiteral(value as JsonValue, where, id, lower);
+  const binding = value as Exclude<BindingDecl, string>;
+  if (isBaseRef(binding) || "$expr" in binding || "$literal" in binding) return desugarBinding(binding, where, id, undefined, lower);
+  return lowerLiteral(value as JsonValue, where, id, lower);
+}
+
+/**
+ * Every variable NAME a loaded state uses (SPEC §4.8) — each `.vars.<name>` read in any of its
+ * bindings, guards, fields or initial values, and each `on_event('var.changed', { var })` it waits
+ * on — found structurally in what it lowered to, so no spelling of a read is missed.
+ */
+function varUsesOf(state: LoadedState): Set<string> {
+  const uses = new Set<string>();
+  const seen = new Set<object>();
+  const walk = (node: unknown): void => {
+    if (typeof node !== "object" || node === null || seen.has(node)) return;
+    seen.add(node);
+    const producer = (node as { op?: unknown }).op;
+    if (typeof producer === "object" && producer !== null) {
+      const path = pathOfRef(node as Ref<InlineFamily>);
+      if (path !== undefined && path[0] === VARS_NAMESPACE && path[1] !== undefined) uses.add(path[1]);
+    }
+    const listen = varListenOf(node);
+    if (listen !== undefined) uses.add(listen.name);
+    for (const child of Array.isArray(node) ? node : Object.values(node)) walk(child);
+  };
+  // Only the state's OWN positions: `vars` declarations' inits are read in this scope too.
+  const { children, ...own } = state;
+  walk(own);
+  for (const child of Object.values(children ?? {})) {
+    walk({ inputs: child.inputs, asyncRef: child.asyncRef, transitions: child.transitions });
+    // An output a child's success ASSIGNS is a write of a variable this state's scope must reach.
+    for (const assign of child.assigns ?? []) uses.add(assign.var);
+  }
+  return uses;
+}
+
+/**
+ * Whether `child` is ENCLOSED by `parent` in one workflow (SPEC §4.8) — its id a path under the
+ * parent's, as `review/critique` is under `review`. Source ids, never variants: a variant suffix is
+ * about the environment a state loads in, not where it sits.
+ */
+export function isEnclosedBy(child: string, parent: string): boolean {
+  return child.startsWith(`${parent}/`);
+}
+
+/** A variable use nothing in scope declares — a load error, naming the path the scope was read down. */
+function unresolvedVar(name: string, variant: string, ancestry: readonly Ancestor[]): WorkflowLoadError {
+  const along = ancestry.length > 0 ? ` (reached through ${ancestry.map((a) => a.id).join(" → ")})` : "";
+  return new WorkflowLoadError(
+    `'.vars.${name}' — no state enclosing this one in its workflow declares a variable '${name}'${along}; declare it in 'vars' here or on an enclosing state`,
+    variant,
+  );
 }
 
 /**
@@ -1723,6 +1887,11 @@ export interface LoadBundleOptions extends Omit<StateRefOptions, "defaultRoot"> 
   onWarn?: (message: string) => void;
   /** Every file expansion read, for the snapshot closure (§8.1). */
   onReferencedFile?: (file: string) => void;
+  /**
+   * How a canvas's inline `hw-ts` node is compiled (SPEC §5.5) — `canvasScriptCompiler`, which
+   * `loadBundleFromDir` builds itself when a canvas needs one. Absent ⇒ such a node is a load error.
+   */
+  compileScript?: InlineScriptCompiler;
 }
 
 /**
@@ -1750,6 +1919,27 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
   const authored = new Map<string, StateDef>();
   for (const [key, raw] of Object.entries(files)) {
     const id = resolveStateRef(stateIdFromPath(key), refs);
+    // A CANVAS (SPEC §5.5) is read into the state documents it is — itself and its inline workflow
+    // nodes — and from here on loads like any other.
+    if (isCanvasFile(key)) {
+      const root = typeof options.defaultRoot === "string" ? options.defaultRoot : options.defaultRoot?.[0];
+      let read: Record<string, StateDef>;
+      try {
+        read = canvasStates(raw, id, {
+          ...(options.compileScript !== undefined ? { compileScript: options.compileScript } : {}),
+          file: root !== undefined && !/^([a-zA-Z]:)?[\\/]/.test(key) ? `${root.replace(/\\/g, "/")}/${key.replace(/\\/g, "/")}` : key,
+        });
+      } catch (e) {
+        throw new WorkflowLoadError((e as Error).message, id);
+      }
+      for (const [stateId, def] of Object.entries(read)) {
+        if (authored.has(stateId) || (stateId !== id && Object.keys(files).some((k) => k !== key && stateIdFromPath(k) === stateId))) {
+          throw new WorkflowLoadError(`the canvas '${key}' defines this state, and so does another file — keep one`, stateId);
+        }
+        authored.set(stateId, def);
+      }
+      continue;
+    }
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
       throw new WorkflowLoadError("state file is not a JSON object", id);
     }
@@ -1868,12 +2058,24 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
   // after the walk, because a name's configuration has writers on more than one path (NAMES.md §4).
   const names = new NameTable();
   const sourceOf = new Map<string, string>();
-  const queue: Array<{ id: string; variant: string; inherited: OperationFields; ancestry: readonly Ancestor[] }> = [
-    { id: rootId, variant: rootId, inherited: {}, ancestry: [] },
+  // The variables VISIBLE to each state from the states enclosing it (SPEC §4.8), by name → the
+  // variant that declares it — the lexical half of a scope, carried down each mount the walk takes.
+  const varUsesByVariant = new Map<string, ReadonlySet<string>>();
+  const queue: Array<{ id: string; variant: string; inherited: OperationFields; ancestry: readonly Ancestor[]; vars: Readonly<Record<string, string>> }> = [
+    { id: rootId, variant: rootId, inherited: {}, ancestry: [], vars: {} },
   ];
   while (queue.length > 0) {
-    const { id, variant, inherited, ancestry } = queue.shift()!;
-    if (states[variant]) continue;
+    const { id, variant, inherited, ancestry, vars: enclosingVars } = queue.shift()!;
+    if (states[variant]) {
+      // Reached again, down another mount: every variable it uses must resolve on THIS path too,
+      // since a scope is the chain of the instance a mount makes, and this mount makes one.
+      const declaredHere = Object.keys(states[variant].vars ?? {});
+      for (const name of varUsesByVariant.get(variant) ?? []) {
+        if (!declaredHere.includes(name) && enclosingVars[name] === undefined) throw unresolvedVar(name, variant, ancestry);
+      }
+      continue;
+    }
+    const visibleVars: Record<string, string> = { ...enclosingVars };
     const def = rawById.get(id);
     if (!def) {
       // Missing children are a VALIDATION error (with context), not a load error —
@@ -2061,6 +2263,14 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
     const scoped = normalizeStateNames(expanded, { id: variant, source: id }, ancestry, (inherited.names ?? {}) as VisibleNames, names);
     const loaded = desugarState(id, scoped.def, inherited, refs, childrenByParent.get(id), lower);
     loaded.id = variant;
+    // The variables in scope here (SPEC §4.8): this state's own, over those of the states enclosing it
+    // in the same workflow — the nearest declaration wins, as a prototype lookup finds it. Every use
+    // must resolve, or the state reads a name nothing declares.
+    for (const name of Object.keys(loaded.vars ?? {})) visibleVars[name] = variant;
+    const uses = varUsesOf(loaded);
+    for (const name of uses) if (visibleVars[name] === undefined) throw unresolvedVar(name, variant, ancestry);
+    varUsesByVariant.set(variant, uses);
+    if (Object.keys(visibleVars).length > 0) loaded.varScope = { ...visibleVars };
     if (scoped.error !== undefined) loaded.sessionError = scoped.error;
     // Fan-out is a static property of the wiring (§7.3, rule 2): with every consumer of every producer
     // desugared to a base ref, the loader can tally them once here rather than the engine discovering a
@@ -2100,7 +2310,10 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
       const childEnvironment = child.environment !== undefined ? resolutionEnvironment(forChildren, child.environment) : forChildren;
       const childVariant = variantFor(childSource, environmentIdentity(childEnvironment));
       child.state = childVariant;
-      queue.push({ id: childSource, variant: childVariant, inherited: childEnvironment, ancestry: childAncestry });
+      // A child ENCLOSED by this state in its workflow — its id a path under this one — sees this
+      // state's variables; one mounted from elsewhere, or CALLED, starts a scope chain of its own (§4.8).
+      const encloses = child.called !== true && isEnclosedBy(childSource, id);
+      queue.push({ id: childSource, variant: childVariant, inherited: childEnvironment, ancestry: childAncestry, vars: encloses ? visibleVars : {} });
     }
   }
   // Spreads resolve against the loaded closure, so they run once the walk is done. Fan-out is
@@ -2189,15 +2402,31 @@ export function snapshotHash(bundle: WorkflowBundle): string {
   return sha256Hex(canonicalize(document));
 }
 
-/** The `id` is the map KEY already, and a variant suffix names a mount rather than content. */
+/**
+ * The `id` is the map KEY already, and a variant suffix names a mount rather than content. A
+ * variable whose initial value is the FILE's own content (a canvas's document, SPEC §5.5) is hashed
+ * without it: what a file holds is a value, and the graph is the definition.
+ */
 function stripDerivedId(def: StateDef | LoadedState): JsonValue {
   const { id: _id, ...rest } = def;
+  const vars = (rest as { vars?: Record<string, { fileValue?: true; init?: unknown; default?: unknown }> }).vars;
+  if (vars !== undefined && Object.values(vars).some((v) => v.fileValue === true)) {
+    const kept: Record<string, unknown> = {};
+    for (const [name, v] of Object.entries(vars)) {
+      if (v.fileValue !== true) kept[name] = v;
+      else {
+        const { init: _init, default: _default, ...shape } = v;
+        kept[name] = shape;
+      }
+    }
+    return { ...rest, vars: kept } as unknown as JsonValue;
+  }
   return rest as unknown as JsonValue;
 }
 
 /**
  * Node-only convenience: load every state under a directory as a bundle rooted at `rootId` — each
- * `*.json`, and each workflow SCRIPT (`*.ts`/`*.js`), compiled to the states it is (SCRIPTS.md §3). A
+ * `*.json`, and each workflow SCRIPT (`*.ts`/`*.tsx`/`*.js`), compiled to the states it is (SCRIPTS.md §3). A
  * script under a workflow directory compiles to states unless its `meta` says otherwise; one whose
  * mode is `"function"` stays a module and contributes no state. A JSON file GENERATED from a script is
  * checked against it and must still match (SCRIPTS.md §12); a JSON file and a script that both define
@@ -2214,10 +2443,10 @@ export async function loadBundleFromDir(dir: string, rootId: string, options: Lo
       const lower = entry.name.toLowerCase();
       if (entry.isDirectory()) {
         if (entry.name !== "node_modules") await walk(full);
-      } else if (entry.isFile() && lower.endsWith(".json")) {
+      } else if (entry.isFile() && (lower.endsWith(".json") || lower.endsWith(".canvas"))) {
         const rel = relative(dir, full);
         files[rel] = JSON.parse(await readFile(full, "utf8")) as unknown;
-      } else if (entry.isFile() && (lower.endsWith(".ts") || lower.endsWith(".js")) && !lower.endsWith(".d.ts") && !entry.name.startsWith(".")) {
+      } else if (entry.isFile() && (lower.endsWith(".ts") || lower.endsWith(".tsx") || lower.endsWith(".js")) && !lower.endsWith(".d.ts") && !entry.name.startsWith(".")) {
         scripts.push(full);
       }
     }
@@ -2226,7 +2455,17 @@ export async function loadBundleFromDir(dir: string, rootId: string, options: Lo
   const root = resolve(dir).split("\\").join("/");
   if (scripts.length > 0) {
     const { readFileSync, readdirSync, existsSync } = await import("node:fs");
-    const { compileScript, staleGenerated } = await import("./scriptCompile.js");
+    const { compileScript, staleGenerated, isTsxScript } = await import("./scriptCompile.js");
+    // A `.tsx` file under a workflow folder may be a UI function (hw-ui) rather than a script: only
+    // one with a `meta`, or whose default export is an async function, is compiled (SCRIPTS.md §19).
+    const tsx = scripts.filter((s) => s.toLowerCase().endsWith(".tsx"));
+    if (tsx.length > 0) {
+      const { loadSignatureContext } = await import("./signature.js");
+      const { ts } = await loadSignatureContext();
+      for (const file of tsx) {
+        if (!isTsxScript(ts, file, await readFile(file, "utf8"))) scripts.splice(scripts.indexOf(file), 1);
+      }
+    }
     const vfs: Vfs = options.vfs ?? {
       read: (path) => {
         try {
@@ -2264,6 +2503,23 @@ export async function loadBundleFromDir(dir: string, rootId: string, options: Lo
       }
     }
   }
+  // A canvas holding an inline `hw-ts` node (SPEC §5.5) compiles it as the script it is, with the
+  // compiler loaded once here so the load itself stays synchronous.
+  let compileScript = options.compileScript;
+  if (compileScript === undefined && Object.entries(files).some(([rel, doc]) => isCanvasFile(rel) && canvasNeedsCompiler(doc))) {
+    const { readFileSync, readdirSync, existsSync } = await import("node:fs");
+    const vfs: Vfs = options.vfs ?? {
+      read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined),
+      list: (d) => {
+        try {
+          return readdirSync(d);
+        } catch {
+          return [];
+        }
+      },
+    };
+    compileScript = await canvasScriptCompiler({ vfs, requirePath: [root], ...(options.roots !== undefined ? { roots: options.roots } : {}) });
+  }
   // The directory IS the default root, so a bare reference in any of these files means "under here".
-  return loadBundle(files, rootId, { defaultRoot: resolve(dir), ...options });
+  return loadBundle(files, rootId, { defaultRoot: resolve(dir), ...options, ...(compileScript !== undefined ? { compileScript } : {}) });
 }

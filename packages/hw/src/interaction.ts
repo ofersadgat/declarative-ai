@@ -36,7 +36,69 @@ import {
 } from "@declarative-ai/exec";
 import type { HostCapabilities } from "@declarative-ai/ops";
 import { isSkipAbort } from "./directed.js";
-import type { WorkflowMetrics } from "./ports.js";
+import type { InstanceVars } from "./engine.js";
+import { VAR_ARGS_INPUT } from "./format.js";
+import type { EngineEvent, WorkflowMetrics } from "./ports.js";
+import { jsonProjection, VAR_CHANGED } from "./vars.js";
+import { elementHandlers, isUiElement, UI_HANDLER_EVENT } from "./uiElement.js";
+
+/** A UI function DRAWN by name (SPEC §8.3): it renders and answers nothing — `null`, at once. */
+export const DRAWN: HostCapabilities = { interactive: false, readOnly: true, memoizable: false };
+
+/**
+ * Where a hub reads and writes a run's VARIABLES for the drawings it keeps (SPEC §8.3) — the run's
+ * `WorkflowEngine` is one. Asked lazily, so a registry built before its engine can name it.
+ */
+export interface UiVarSource {
+  /** The variables visible to a LIVE instance, by its durable id (`ExecServices.scope.instanceId`). */
+  varsOf(instanceId: string): InstanceVars | undefined;
+  /** The variables of a LIVE instance, by its address. */
+  vars(address: string): InstanceVars | undefined;
+  /**
+   * Close a `.tsx` script's drawing (SCRIPTS.md §19) — the person closed its window. The engine is
+   * one (`WorkflowEngine.closeDrawing`); a source without it has no drawings of that kind.
+   */
+  closeDrawing?(drawingId: string): boolean;
+}
+
+/** One prop of a drawing that is a VARIABLE: the declaration it resolved to, and the version last drawn. */
+export interface HubVarBinding {
+  /** The variable's name, as the `$var` argument wrote it. */
+  name: string;
+  key: string;
+  version: number;
+  /** The instance that DECLARED it — the drawing stays bound while that instance lives. */
+  address: string;
+  instanceId: string;
+}
+
+/**
+ * A UI function drawn with VARIABLE props (SPEC §8.3): each such prop is its variable's current value,
+ * drawn again whenever the variable changes, and written back through {@link InteractionHub.assign}.
+ * It stays bound while every instance declaring one of its variables lives; after, it is `live: false`
+ * — drawn read-only, with the last values.
+ */
+export interface HubDrawing {
+  drawingId: string;
+  /** The registered function name — the UI component to render. */
+  component: string;
+  /** The props as last drawn — the call's own inputs, with each variable prop at its current value. */
+  props: Record<string, JsonValue>;
+  /** Which props are variables, by prop. */
+  vars: Record<string, HubVarBinding>;
+  live: boolean;
+  taskId?: string;
+  /** The parked request this drawing is asked through, when it was asked rather than drawn. */
+  requestId?: string;
+  /**
+   * A `.tsx` script's ELEMENT (SCRIPTS.md §19), when the drawing is one: the whole description as
+   * last drawn — `component` and `props` are its outermost element's. Its `vars` are by variable
+   * name, the name a `$var` prop carries, and its handlers are called through {@link InteractionHub.handle}.
+   */
+  element?: JsonValue;
+  /** The instance whose scope an element reads — an element drawing's. */
+  instanceId?: string;
+}
 
 /**
  * A human gate: interactive, side-effect-free, and never memoized (the answer is a fresh human
@@ -63,6 +125,11 @@ export interface HubRequest {
    * in the conversation or a subagent's, rather than nowhere: an agent's turn is no program call.
    */
   callId?: string;
+  /**
+   * The drawing this request's VARIABLE props are bound through, when it has any (SPEC §8.3) — what
+   * the window passes `assign` for, and what streams the props as they change.
+   */
+  drawingId?: string;
 }
 
 type Pending = {
@@ -98,6 +165,23 @@ export interface InteractionHubOptions {
   onResolved?: (requestId: string, fate: RequestFate) => void;
   /** Request id generator — injectable so tests are deterministic. */
   nextId?: () => string;
+  /**
+   * Told of a drawing with variable props when it is made, and again whenever its props or its
+   * liveness change (SPEC §8.3) — how a host streams updated props to the window.
+   */
+  onDrawing?: (drawing: HubDrawing) => void;
+  /** Drawing id generator — injectable so tests are deterministic. */
+  nextDrawingId?: () => string;
+  /**
+   * Where a `.tsx` script's drawings read and write their variables, and are closed (SCRIPTS.md §19)
+   * — the run's engine. Without it, `ui.drawn` events are not kept.
+   */
+  source?: UiVarSource;
+  /**
+   * Deliver a USER EVENT to the run — what the host's listening `on_user_event` hears. A component's
+   * call of a handler is one: `('ui.handler', { handler, args, bound, drawingId })`.
+   */
+  onUserEvent?: (type: string, payload: JsonValue) => void;
 }
 
 export class InteractionHub {
@@ -125,8 +209,194 @@ export class InteractionHub {
    */
   private readonly held = new Map<string, { request: HubRequest; resolve: (r: FunctionResult<ResolvedValue, WorkflowMetrics>) => void }>();
   private counter = 0;
+  /** Drawings with variable props, and where each reads and writes them (SPEC §8.3). */
+  private readonly bound = new Map<string, { drawing: HubDrawing; source: UiVarSource }>();
+  private drawingCounter = 0;
 
   constructor(private readonly options: InteractionHubOptions = {}) {}
+
+  // --- drawings bound to variables (SPEC §8.3) -----------------------------------------------------
+
+  /**
+   * Register `name` as a UI function DRAWN by name (SPEC §8.3): its call answers `null` at once. When
+   * the call passes variables (`{ "$var" }` arguments, carried in `$vars`) and `vars` is given, the
+   * drawing is KEPT — bound to those variables while the instances declaring them live — and
+   * published through `onDrawing`.
+   */
+  draw(registry: CapabilityRegistry<WorkflowMetrics>, name: string, taskId?: string, vars?: UiVarSource): this {
+    registry.functions.set(
+      name,
+      hostFunction(async (inputs: FunctionInputs, ctx: { scope?: { instanceId: string } }) => {
+        this.bindDrawing(name, inputs, ctx?.scope?.instanceId, taskId, vars);
+        return { value: null } as FunctionResult<ResolvedValue, WorkflowMetrics>;
+      }, DRAWN),
+    );
+    return this;
+  }
+
+  /** The drawings currently kept, oldest first. */
+  drawings(): HubDrawing[] {
+    return [...this.bound.values()].map((b) => b.drawing);
+  }
+
+  /** Stop keeping a drawing — its window closed. */
+  forget(drawingId: string): boolean {
+    return this.bound.delete(drawingId);
+  }
+
+  /**
+   * ASSIGN a drawing's variable prop (SPEC §8.3): a write of the variable behind it, `by: "ui"`,
+   * processed between segments like any host write. A value the variable's schema refuses is not
+   * written, and the answer says why; so does a prop that is not a variable, or a drawing whose
+   * variables' instance has ended.
+   */
+  async assign(drawingId: string, prop: string, value: unknown): Promise<{ key: string; version: number } | { error: string }> {
+    const entry = this.bound.get(drawingId);
+    if (entry === undefined) return { error: `no drawing '${drawingId}'` };
+    const binding = entry.drawing.vars[prop];
+    if (binding === undefined) return { error: `'${prop}' is not a variable of ${entry.drawing.component} — only a { "$var" } argument can be assigned` };
+    if (!entry.drawing.live) return { error: `${entry.drawing.component} is read-only: the instance that declared '${binding.name}' has ended` };
+    const vars = entry.source.vars(binding.address);
+    if (vars === undefined) {
+      this.retireDrawing(entry.drawing);
+      return { error: `${entry.drawing.component} is read-only: the instance that declared '${binding.name}' has ended` };
+    }
+    const written = await vars.write(binding.name, value, "ui");
+    if (!("error" in written)) this.refresh(entry, binding.key);
+    return written;
+  }
+
+  /**
+   * What the run journaled, for the drawings this hub keeps — a host forwards its engine's events
+   * here (`EngineConfig.onEvent`). `var.changed` redraws the drawings bound to that variable, from
+   * anywhere it was written; `instance.terminated` of a declaring instance leaves them read-only.
+   */
+  observe(event: EngineEvent): void {
+    if (event.type === VAR_CHANGED) {
+      for (const entry of this.bound.values()) {
+        // An element is redrawn by the engine, which evaluates it again (`ui.redrawn`).
+        if (entry.drawing.element !== undefined) continue;
+        if (Object.values(entry.drawing.vars).some((b) => b.key === (event as { key: string }).key)) this.refresh(entry, (event as { key: string }).key);
+      }
+    } else if (event.type === "instance.terminated") {
+      for (const { drawing } of this.bound.values()) {
+        if (drawing.live && (drawing.instanceId === event.instanceId || Object.values(drawing.vars).some((b) => b.instanceId === event.instanceId))) this.retireDrawing(drawing);
+      }
+    } else if (event.type === "ui.drawn" || event.type === "ui.redrawn") {
+      this.drawElement(event);
+    } else if (event.type === "ui.closed") {
+      const entry = this.bound.get(event.drawingId);
+      if (entry !== undefined) {
+        this.bound.delete(event.drawingId);
+        this.retireDrawing(entry.drawing);
+      }
+    }
+  }
+
+  /** A `.tsx` script's element, drawn or drawn again (SCRIPTS.md §19). */
+  private drawElement(event: Extract<EngineEvent, { type: "ui.drawn" | "ui.redrawn" }>): void {
+    const source = this.options.source;
+    if (source === undefined) return;
+    const element = event.element;
+    const vars: Record<string, HubVarBinding> = {};
+    for (const [name, binding] of Object.entries(event.vars ?? {})) vars[name] = { name, ...binding };
+    const existing = this.bound.get(event.drawingId);
+    if (existing === undefined && event.type === "ui.redrawn") return;
+    const drawing: HubDrawing = existing?.drawing ?? { drawingId: event.drawingId, component: "", props: {}, vars: {}, live: true, instanceId: event.instanceId };
+    drawing.element = element;
+    drawing.component = isUiElement(element) ? element.$element : "";
+    drawing.props = isUiElement(element) ? (element.props as Record<string, JsonValue>) : {};
+    drawing.vars = vars;
+    if (existing === undefined) this.bound.set(drawing.drawingId, { drawing, source });
+    this.options.onDrawing?.(drawing);
+  }
+
+  /**
+   * A component CALLED a handler of a `.tsx` script's drawing (SCRIPTS.md §19): the call reaches the
+   * run as the user event `ui.handler`, and the handler runs in the engine, in the scope it closes
+   * over. Its arguments, and what it closed over, travel as the journal holds them — JSON — and a call
+   * whose are not is refused, as is one of a handler the drawing does not name.
+   */
+  handle(drawingId: string, handler: string, args: readonly unknown[] = [], bound?: Record<string, unknown>): { ok: true } | { error: string } {
+    const entry = this.bound.get(drawingId);
+    if (entry === undefined || entry.drawing.element === undefined) return { error: `no drawing '${drawingId}' of a script's element` };
+    if (!entry.drawing.live) return { error: `the drawing '${drawingId}' is read-only: its run has moved on` };
+    if (!elementHandlers(entry.drawing.element).includes(handler)) return { error: `the drawing '${drawingId}' has no handler '${handler}'` };
+    const wire = jsonProjection([...args]);
+    if (wire === undefined || JSON.stringify(wire) !== JSON.stringify(args)) return { error: `the handler '${handler}' was called with an argument that has no wire form — a handler's arguments travel as JSON` };
+    const kept = bound === undefined ? {} : jsonProjection(bound);
+    if (kept === undefined || kept === null || typeof kept !== "object" || Array.isArray(kept)) return { error: `what the handler '${handler}' closed over has no wire form` };
+    if (this.options.onUserEvent === undefined) return { error: "this hub delivers no user events — give it onUserEvent" };
+    this.options.onUserEvent(UI_HANDLER_EVENT, { handler, args: wire as JsonValue[], bound: kept, drawingId });
+    return { ok: true };
+  }
+
+  /** The person CLOSED a `.tsx` script's drawing (SCRIPTS.md §19) — what `untilClosed()` waits for. */
+  close(drawingId: string): boolean {
+    const entry = this.bound.get(drawingId);
+    if (entry === undefined || entry.drawing.element === undefined) return false;
+    return entry.source.closeDrawing?.(drawingId) ?? false;
+  }
+
+  /** Make a drawing of a call that passes variables — `undefined` (nothing kept) for one that passes none. */
+  private bindDrawing(component: string, inputs: FunctionInputs, instanceId: string | undefined, taskId: string | undefined, source: UiVarSource | undefined, requestId?: string): HubDrawing | undefined {
+    const names = (inputs as Record<string, unknown>)[VAR_ARGS_INPUT];
+    if (source === undefined || instanceId === undefined || names === null || typeof names !== "object") return undefined;
+    const vars = source.varsOf(instanceId);
+    if (vars === undefined) return undefined;
+    const bindings: Record<string, HubVarBinding> = {};
+    for (const [prop, name] of Object.entries(names as Record<string, unknown>)) {
+      if (typeof name !== "string") continue;
+      const found = vars.binding(name);
+      if (found !== undefined) bindings[prop] = { name, ...found };
+    }
+    if (Object.keys(bindings).length === 0) return undefined;
+    const drawing: HubDrawing = {
+      drawingId: this.options.nextDrawingId?.() ?? `drawing-${++this.drawingCounter}`,
+      component,
+      props: propsOf(inputs),
+      vars: bindings,
+      live: true,
+      ...(taskId !== undefined ? { taskId } : {}),
+      ...(requestId !== undefined ? { requestId } : {}),
+    };
+    this.bound.set(drawing.drawingId, { drawing, source });
+    this.options.onDrawing?.(drawing);
+    return drawing;
+  }
+
+  /** Read a drawing's variables again, from the instances that declare them, and publish it if they moved. */
+  private refresh(entry: { drawing: HubDrawing; source: UiVarSource }, key: string): void {
+    const { drawing, source } = entry;
+    // An element is drawn again by the engine (`ui.redrawn`), never patched prop by prop here.
+    if (!drawing.live || drawing.element !== undefined) return;
+    let moved = false;
+    const props = { ...drawing.props };
+    const vars = { ...drawing.vars };
+    for (const [prop, binding] of Object.entries(drawing.vars)) {
+      if (binding.key !== key) continue;
+      const at = source.vars(binding.address);
+      if (at === undefined) {
+        this.retireDrawing(drawing);
+        return;
+      }
+      const now = at.binding(binding.name);
+      if (now === undefined || now.version === binding.version) continue;
+      props[prop] = (jsonProjection(at.read(binding.name)) ?? null) as JsonValue;
+      vars[prop] = { ...binding, version: now.version };
+      moved = true;
+    }
+    if (!moved) return;
+    drawing.props = props;
+    drawing.vars = vars;
+    this.options.onDrawing?.(drawing);
+  }
+
+  private retireDrawing(drawing: HubDrawing): void {
+    if (!drawing.live) return;
+    drawing.live = false;
+    this.options.onDrawing?.(drawing);
+  }
 
   /**
    * Answer the NEXT park of `component` by `taskId` without ever showing it — see {@link seeded}.
@@ -163,13 +433,16 @@ export class InteractionHub {
    * `taskId` is the run this registration serves — a registry is built per run, so it is known here
    * and stamped on every request the registration parks.
    */
-  register(registry: CapabilityRegistry<WorkflowMetrics>, name: string, taskId?: string): this {
+  register(registry: CapabilityRegistry<WorkflowMetrics>, name: string, taskId?: string, vars?: UiVarSource): this {
     registry.functions.set(
       name,
-      hostFunction(
-        async (inputs: FunctionInputs, ctx: { abortSignal?: AbortSignal }) => this.park(name, inputs, taskId, undefined, ctx?.abortSignal),
-        INTERACTIVE,
-      ),
+      hostFunction(async (inputs: FunctionInputs, ctx: { abortSignal?: AbortSignal; scope?: { instanceId: string } }) => {
+        // A call passing VARIABLES (SPEC §8.3) is asked through a drawing bound to them, so the
+        // window can show their values as they change and `assign` them while it asks.
+        const requestId = VAR_ARGS_INPUT in inputs && vars !== undefined ? (this.options.nextId?.() ?? `ui-${++this.counter}`) : undefined;
+        const drawing = requestId === undefined ? undefined : this.bindDrawing(name, inputs, ctx?.scope?.instanceId, taskId, vars, requestId);
+        return this.park(name, drawing === undefined ? inputs : (drawing.props as FunctionInputs), taskId, undefined, ctx?.abortSignal, undefined, drawing === undefined ? undefined : { requestId: requestId!, drawingId: drawing.drawingId });
+      }, INTERACTIVE),
     );
     return this;
   }
@@ -212,6 +485,8 @@ export class InteractionHub {
      */
     abortSignal?: AbortSignal,
     callId?: string,
+    /** A request asked through a drawing bound to variables: its id, minted with the drawing. */
+    bound?: { requestId: string; drawingId: string },
   ): Promise<FunctionResult<ResolvedValue, WorkflowMetrics>> {
     // The answer somebody already gave, if this is the park it was given for — see {@link seeded}.
     // Consumed before a request id is minted, because there is no request: nothing is shown, nothing
@@ -222,13 +497,14 @@ export class InteractionHub {
       if (queue.length === 0) this.seeded.delete(seedKey(taskId!, component));
       return Promise.resolve({ value } as FunctionResult<ResolvedValue, WorkflowMetrics>);
     }
-    const requestId = this.options.nextId?.() ?? `ui-${++this.counter}`;
+    const requestId = bound?.requestId ?? this.options.nextId?.() ?? `ui-${++this.counter}`;
     const request: HubRequest = {
       requestId,
       component,
       inputs: inputs as Record<string, JsonValue>,
       ...(taskId !== undefined ? { taskId } : {}),
       ...(callId !== undefined ? { callId } : {}),
+      ...(bound !== undefined ? { drawingId: bound.drawingId } : {}),
     };
     return new Promise<FunctionResult<ResolvedValue, WorkflowMetrics>>((resolve) => {
       this.pending.set(requestId, { request, resolve });
@@ -339,4 +615,11 @@ export class InteractionHub {
     this.options.onResolved?.(requestId, fate);
     return true;
   }
+}
+
+/** A call's inputs as a drawing's props: everything it was handed, less the host's own `$vars`. */
+function propsOf(inputs: FunctionInputs): Record<string, JsonValue> {
+  const props: Record<string, JsonValue> = {};
+  for (const [name, value] of Object.entries(inputs as Record<string, unknown>)) if (name !== VAR_ARGS_INPUT) props[name] = value as JsonValue;
+  return props;
 }

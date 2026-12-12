@@ -19,6 +19,7 @@ export {
   now,
   random,
   renderUI,
+  untilClosed,
   interruptSignal,
   Interrupted,
   budget,

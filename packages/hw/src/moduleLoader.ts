@@ -32,6 +32,7 @@ import { sha256Hex } from "@declarative-ai/exec";
 import type * as TS from "typescript";
 import { MODULE_EXTENSIONS, ReferenceError_, type Vfs } from "./reference.js";
 import { HOOK_MODULE, hookModule } from "./scriptHooks.js";
+import { JSX_IMPORT_SOURCE, JSX_RUNTIME, jsxRuntimeModule } from "./uiElement.js";
 
 /** The TypeScript compiler, imported on first use — see the note in `moduleExports`. */
 let compiler: Promise<typeof TS> | undefined;
@@ -213,6 +214,10 @@ export async function prepareModules(entries: readonly string[], options: Prepar
           esModuleInterop: true,
           inlineSourceMap: true,
           inlineSources: true,
+          // A `.tsx` script's JSX (SCRIPTS.md §19): React's automatic runtime, but the engine's —
+          // an element is a description the engine draws, never a React element.
+          jsx: ts.JsxEmit.ReactJSX,
+          jsxImportSource: JSX_IMPORT_SOURCE,
         },
       });
       const failure = result.diagnostics?.[0];
@@ -230,7 +235,7 @@ export async function prepareModules(entries: readonly string[], options: Prepar
     const resolved = new Map<string, string>();
     for (const specifier of specifiers) {
       if (isBuiltin(specifier)) continue; // resolved by the host at run time, never bundled
-      if (specifier === HOOK_MODULE) continue; // the script hooks — provided, never a file (SCRIPTS.md §6)
+      if (specifier === HOOK_MODULE || specifier === JSX_RUNTIME) continue; // the script hooks — provided, never a file (SCRIPTS.md §6)
       const target = resolveSpecifier(specifier, dirOf(file), options);
       if (target === undefined) {
         throw new ModuleLoadError(
@@ -311,6 +316,7 @@ function execute(
     // The script hooks are the engine's, not a file: every module that imports them gets the one
     // module, which finds the instance it runs for through the async context (`scriptHooks.ts`).
     if (specifier === HOOK_MODULE) return hookModule;
+    if (specifier === JSX_RUNTIME) return jsxRuntimeModule;
     if (isBuiltin(specifier)) {
       // Not a hole in anything: SPEC §7.5.4 says outright that the require path is resolution and
       // not containment, and the host is free to supply no builtins at all.

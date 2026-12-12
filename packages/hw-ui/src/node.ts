@@ -19,8 +19,8 @@ import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { canonicalModulePath, moduleHash, type FrozenUiFunction, type ModuleApproval, type WorkflowBundle } from "@declarative-ai/hw";
-import { GET_UI_SUBMIT_VALUE } from "./index.js";
+import { canonicalModulePath, moduleHash, type FrozenUiFunction, type ModuleApproval, type ScriptUiDecl, type WorkflowBundle } from "@declarative-ai/hw";
+import { GET_UI_SUBMIT_VALUE, UI_HOST_PROPS } from "./index.js";
 import type { JsonValue } from "@declarative-ai/json";
 import type { EntrySignature, FunctionCapabilities, InlineFamily, JsonSchema, Parameter, Signature } from "@declarative-ai/exec";
 
@@ -29,8 +29,8 @@ export { GET_UI_SUBMIT_VALUE };
 /** The only modules a UI function may import (decision 0035, chosen): the window provides exactly these. */
 export const UI_IMPORTS: readonly string[] = ["react", "react/jsx-runtime", "react-native"];
 
-/** The props a component is handed by the host, never by the workflow. */
-const HOST_PROPS = new Set(["onSubmit", "submitted"]);
+/** The props a component is handed by the host, never by the workflow (`UI_HOST_PROPS`). */
+const HOST_PROPS: ReadonlySet<string> = new Set(UI_HOST_PROPS);
 
 /** One UI function: a component a workflow can call or ask. */
 export interface UiFunction {
@@ -508,6 +508,12 @@ export interface UiFreeze {
 /**
  * The UI functions a bundle reaches, checked against the approval store and transpiled for the
  * snapshot (decision 0035 §5). Nothing is frozen while anything is pending: the caller asks first.
+ *
+ * A `.tsx` script's COMPONENTS (SCRIPTS.md §19) are UI functions of its run too, reached by being
+ * the script's: each root document that carries `generated.ui` contributes them all. They are
+ * approved WITH the script — the file is `generated.from`, its hash the one the compile recorded
+ * (`generated.inputs[from]`) — and what the person is shown, and what the window runs, is the
+ * components' module the compiler cut from it: the script's body never reaches the window.
  */
 export function freezeUiFunctions(
   searchPath: readonly string[],
@@ -516,10 +522,43 @@ export function freezeUiFunctions(
 ): UiFreeze {
   const index = uiFunctionIndex(searchPath);
   const frozen = new Map<string, { frozen: FrozenUiFunction; code: string }>();
-  if (index.byName.size === 0) return { pending: [], problems: [], frozen };
-  const reached = uiFunctionsReached(operationsJsonOf(bundle), index);
+  const scripts = scriptComponentsOf(bundle);
+  if (index.byName.size === 0 && scripts.length === 0) return { pending: [], problems: [], frozen };
+  const reached = index.byName.size > 0 ? uiFunctionsReached(operationsJsonOf(bundle), index) : [];
   const pendingByFile = new Map<string, ModuleApproval>();
   const problems: string[] = [];
+  const claimed = new Set<string>();
+  for (const script of scripts) {
+    const names = Object.keys(script.ui.components).sort();
+    const bad = disallowedImportsOf(typescript(), `${script.from}.ui.tsx`, script.ui.source);
+    if (bad.length > 0) {
+      problems.push(`the components of ${script.from} import ${bad.join(", ")}; a UI function may import only ${UI_IMPORTS.join(", ")}`);
+      continue;
+    }
+    // The window finds a component by its name, so one name is one component across the whole run.
+    const clash = names.find((name) => index.byName.has(name) || claimed.has(name));
+    if (clash !== undefined) {
+      problems.push(`'${clash}', a component of ${script.from}, has the name of another UI function — rename one of them`);
+      continue;
+    }
+    for (const name of names) claimed.add(name);
+    const previous = approved(script.from);
+    if (previous !== script.hash) {
+      pendingByFile.set(script.from, {
+        file: script.from,
+        hash: script.hash,
+        source: script.ui.source,
+        runsIn: "window" as const,
+        symbols: names,
+        ...(previous !== undefined ? { previousHash: previous } : {}),
+      });
+      continue;
+    }
+    const code = transpileUiModule(`${script.from}.ui.tsx`, script.ui.source);
+    for (const name of names) {
+      frozen.set(name, { frozen: { file: script.from, exportName: name, hash: script.hash, props: script.ui.components[name]!.props as Record<string, JsonValue> }, code });
+    }
+  }
   for (const fn of reached) {
     const module = index.byName.get(fn.name)!.module;
     if (module.problem !== undefined) {
@@ -551,6 +590,22 @@ export function freezeUiFunctions(
     .update([...frozen].map(([name, { frozen: f }]) => `${name}\u0000${f.exportName}\u0000${f.hash}`).sort().join("\n"))
     .digest("hex");
   return { pending, problems, frozen, digest };
+}
+
+/**
+ * The `.tsx` scripts a bundle holds, by the root document that carries their components
+ * (`generated.ui`), with the hash their compile recorded for the script — the one an approval names.
+ */
+function scriptComponentsOf(bundle: WorkflowBundle): Array<{ from: string; hash: string; ui: ScriptUiDecl }> {
+  const out = new Map<string, { from: string; hash: string; ui: ScriptUiDecl }>();
+  for (const state of Object.values(bundle.states)) {
+    const generated = (state as { generated?: { from: string; inputs: Record<string, string>; ui?: ScriptUiDecl } }).generated;
+    if (generated?.ui === undefined) continue;
+    const from = canonicalModulePath(generated.from);
+    const hash = generated.inputs[generated.from] ?? generated.inputs[from] ?? moduleHash(generated.ui.source);
+    out.set(from, { from, hash, ui: generated.ui });
+  }
+  return [...out.values()].sort((a, b) => a.from.localeCompare(b.from));
 }
 
 /**

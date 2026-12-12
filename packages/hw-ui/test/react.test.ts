@@ -1,7 +1,7 @@
 import * as React from "react";
 import * as JsxRuntime from "react/jsx-runtime";
 import { describe, expect, it } from "vitest";
-import { drawnBy, GET_UI_SUBMIT_VALUE, uiComponentNameOf } from "../src/index.js";
+import { CANVAS_RUN_EVENT, drawnBy, GET_UI_SUBMIT_VALUE, isUiScriptElement, RENDER_CANVAS, UI_HOST_PROPS, uiComponentNameOf, uiElementProps, type RenderCanvasProps, type UiAssign, type UiDrawingUpdate } from "../src/index.js";
 import { transpileUiModule } from "../src/node.js";
 import { asRequired, evaluateUiModule } from "../src/react.js";
 
@@ -63,5 +63,54 @@ describe("asRequired", () => {
   it("lets a UI function import from a namespace with a name it never reads", () => {
     const code = transpileUiModule("/w/Uses.tsx", `import { View } from "react-native"; export const v = View;`);
     expect(evaluateUiModule(code, { "react-native": asRequired(namespace) })).toMatchObject({ v: "View" });
+  });
+});
+
+describe("the contract of a drawing bound to variables (SPEC §8.3, §8.4)", () => {
+  it("names render_canvas and the canvas run event as hw does", async () => {
+    const hw = await import("@declarative-ai/hw");
+    expect(RENDER_CANVAS).toBe(hw.RENDER_CANVAS);
+    expect(CANVAS_RUN_EVENT).toBe(hw.CANVAS_RUN_EVENT);
+  });
+
+  it("lists every prop the host passes beside the arguments", () => {
+    expect([...UI_HOST_PROPS]).toEqual(["onSubmit", "submitted", "assign", "readOnly"]);
+  });
+
+  it("types render_canvas's props as the document and the host's assign", async () => {
+    const writes: Array<[string, unknown]> = [];
+    const assign: UiAssign = async (prop, value) => {
+      writes.push([prop, value]);
+      return { key: "canvas#/", version: 1 };
+    };
+    const props: RenderCanvasProps = { canvas: { nodes: [] }, assign };
+    expect(await props.assign!("canvas", { nodes: [{ id: "a" }] })).toEqual({ key: "canvas#/", version: 1 });
+    expect(writes).toEqual([["canvas", { nodes: [{ id: "a" }] }]]);
+    const update: UiDrawingUpdate = { drawingId: "d1", component: RENDER_CANVAS, props: { canvas: {} }, vars: ["canvas"], live: false };
+    expect(update.live).toBe(false);
+  });
+});
+
+describe("an element a .tsx script drew (SCRIPTS.md §19)", () => {
+  const element = { $element: "Notes", props: { title: "T", notes: { $var: "notes", value: "draft" }, onSave: { $handler: "onsave", bound: { item: "a" } } } };
+
+  it("hands its component a variable as its value, and assign() writes the variable", async () => {
+    expect(isUiScriptElement(element)).toBe(true);
+    expect(isUiScriptElement({ props: {} })).toBe(false);
+    const writes: Array<[string, unknown]> = [];
+    const props = uiElementProps(element, { assignVar: async (name, value) => (writes.push([name, value]), { key: name, version: 1 }) });
+    expect(props["title"]).toBe("T");
+    expect(props["notes"]).toBe("draft");
+    expect(await (props["assign"] as UiAssign)("notes", "edited")).toEqual({ key: "notes", version: 1 });
+    expect(await (props["assign"] as UiAssign)("title", "x")).toMatchObject({ error: expect.stringMatching(/not a variable/) });
+    expect(writes).toEqual([["notes", "edited"]]);
+  });
+
+  it("hands it a handler as a function that asks the engine, with what the element bound", () => {
+    const calls: unknown[] = [];
+    const props = uiElementProps(element, { handle: (handler, args, bound) => calls.push({ handler, args, bound }) });
+    (props["onSave"] as (text: string) => void)("hello");
+    expect(calls).toEqual([{ handler: "onsave", args: ["hello"], bound: { item: "a" } }]);
+    expect("assign" in props).toBe(false);
   });
 });

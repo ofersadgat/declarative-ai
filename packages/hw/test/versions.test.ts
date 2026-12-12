@@ -196,8 +196,10 @@ export default async function session(first: string): Promise<{ replies: string[
     expect(entered.filter((e) => e.parentInstanceId === handed.instanceId).map((e) => e.childKey)[0]).toBe("input");
   });
 
-  it("does not switch where the new version's state takes other inputs, and says why", async () => {
-    // v2 counts the messages: a variable alive across the wait, so its `input` is not v1's.
+  it("does not switch where the new version keeps other variables, and says why", async () => {
+    // v2 counts the messages: a variable alive across the wait, which v1 does not have. 2026-12-11: it
+    // used to be wired into the `input` state ("the state takes other inputs"); it is declared on the
+    // root's scope now (SCRIPTS.md §8), and the root's variables are what differ.
     const counting = LOOP("v2: ")
       .replace("let replies: string[] = [];", "let replies: string[] = [];\n  let asked = 0;")
       .replace("const next = await input({ prompt: \"next?\" });", "const next = await input({ prompt: \"next?\" });\n    asked = asked + 1;")
@@ -205,7 +207,9 @@ export default async function session(first: string): Promise<{ replies: string[
     const v2 = await bundleOf({ [`${ROOT}/session.ts`]: counting }, ["session"], "session");
     const { calls, events } = await converse(async () => ({ bundle: v2 }), [{ text: "second" }, null]);
     expect(calls).toEqual(["v1: hello", "v1: second"]);
-    expect(events.find((e) => e.type === "version.declined")).toMatchObject({ reason: expect.stringMatching(/takes other inputs/) });
+    // Declined at every boundary now — the root's own variables differ — the first of them the first call's.
+    expect(events.find((e) => e.type === "version.declined")).toMatchObject({ reason: expect.stringMatching(/its variables are not this run's \(asked\)/) });
+    expect(events.filter((e) => e.type === "version.declined").map((e) => (e as { reason: string }).reason)).toContain("not at 'input': its variables are not this run's (asked)");
   });
 
   it("takes a second improvement too, one level deeper — v1 hands to v2, v2 to v3", async () => {
@@ -324,7 +328,8 @@ export default async function session(first: string): Promise<{ replies: string[
     expect(await run.directed.takeNewerVersion()).toBe(false);
     run.offer({ bundle: v2 });
     expect(await run.directed.takeNewerVersion()).toBe(false);
-    expect(run.events().find((e) => e.type === "version.declined")).toMatchObject({ reason: expect.stringMatching(/not at 'input'.*takes other inputs/) });
+    // 2026-12-11: the variable v2 adds lives in the root's scope, no longer on the wait's inputs (SCRIPTS.md §8).
+    expect(run.events().find((e) => e.type === "version.declined")).toMatchObject({ reason: expect.stringMatching(/not at 'input'.*variables are not this run's \(asked\)/) });
     expect(run.waits[0]!.aborted()).toBe(false);
     run.offer(undefined);
     run.waits[0]!.answer({ text: "second" });

@@ -29,6 +29,7 @@ import { OPERATION_ENGINE_OUTPUT, OPERATION_METADATA_FIELDS } from "./operationN
 import type { NormalizedSession, SessionDecl } from "./session.js";
 import type { NameEntry } from "./names.js";
 import type { NormalizedWorkspace, WorkspaceDecl } from "./workspace.js";
+import type { VarView } from "./vars.js";
 
 // The op vocabulary is hw's format vocabulary — re-exported so authors and consumers import
 // one set of names.
@@ -72,6 +73,22 @@ export const SCRIPT_CONTROL = { next: "_next", entry: "_entry", returned: "_retu
 /** `_next` when the script returned rather than moving to another phase. */
 export const SCRIPT_RETURN = "$return";
 
+/**
+ * A `function` operation's VARIABLE arguments (SPEC §8.3): the input slot an operation whose `args`
+ * pass `{ "$var": "<name>" }` carries, holding `{ <prop>: <variable name> }`. The prop itself is bound
+ * to the variable's value (`.vars.<name>`); this slot is what tells the host which props are
+ * variables, so it can redraw on `var.changed` and hand the component `assign`. Never checked against
+ * the callee's signature — it is the host's, not the function's.
+ */
+export const VAR_ARGS_INPUT = "$vars";
+
+/** One variable argument as authored in `args` (SPEC §8.3). */
+export function isVarArg(value: unknown): value is { $var: string } {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length === 1 && keys[0] === "$var" && typeof (value as { $var: unknown }).$var === "string";
+}
+
 /** A compiled script's code, as `operation.script` carries it (SCRIPTS.md §12). */
 export interface ScriptDecl {
   /** The module the state runs — the phase's own code, as the compiler emitted it. */
@@ -97,6 +114,24 @@ export interface GeneratedDecl {
   whole?: string;
   /** The line of the script this state comes from — the source map (SCRIPTS.md §12). */
   at?: { line: number; column: number };
+  /**
+   * A `.tsx` script's COMPONENTS (SCRIPTS.md §19), on its root document: the module the window runs
+   * them from, and each one's props. They are UI functions of the run — approved with the script
+   * (`from`, at `inputs[from]`) and frozen with it — and never run in the engine.
+   */
+  ui?: ScriptUiDecl;
+}
+
+/** A `.tsx` script's components as the window draws them — `GeneratedDecl.ui`. */
+export interface ScriptUiDecl {
+  /**
+   * The components' module: TSX, importing only what a window provides (`react`, `react-native`), and
+   * exporting every component by its name — the script's own module-level code the components use
+   * included, nothing of its body.
+   */
+  source: string;
+  /** Each component's props, as a JSON Schema — what an element hands it (handlers left out). */
+  components: Record<string, { props: Record<string, JsonValue> }>;
 }
 
 /** State run statuses (SPEC §10.1). */
@@ -451,6 +486,47 @@ export function positionalOrder(input: Readonly<Record<string, { index?: number 
 /** A standalone (named) slot as authored — a state's output. */
 export interface NamedParameterDecl extends ParameterDecl {
   name?: string;
+}
+
+/**
+ * One VARIABLE as authored (SPEC §4.8) — a slot whose `default` is the initial value.
+ *
+ * `default` is a binding (§5.3), evaluated at the declaring instance's entry in its own scope: a
+ * leading-dot runtime reference (`".inputs.outline"`), `{ "$expr" }`, `{ "$binding" }`, or a base ref
+ * (`{ "json": [] }`, `{ "text": "" }`). Any other value is the literal it is, so `"default": ""` is
+ * the empty string — a variable's default is a VALUE first, as a slot's is.
+ */
+export interface VarDecl {
+  schema?: JsonSchema;
+  default?: JsonValue | BindingDecl;
+  description?: string;
+  /** Never reassigned after entry: an assignment is a `TypeError`. An object it holds may still change. */
+  const?: boolean;
+  /**
+   * A VIEW: this variable is a part of another this state declares (`vars.ts`, {@link VarView}) — a
+   * JSON Canvas text node's `text` inside the canvas state's `canvas` (SPEC §5.5). Written by the
+   * canvas reader; it takes no `default`, since its value is whatever that part holds.
+   */
+  view?: VarView;
+  /**
+   * The `default` is the state FILE's own content, which is a value and not the workflow's
+   * definition — a canvas's whole document (SPEC §5.5). Written by the canvas reader. It is kept out
+   * of the snapshot hash, so editing what the file holds is not a new version.
+   */
+  fileValue?: true;
+}
+
+/** A variable as loaded: its initial value lowered to a binding. */
+export interface LoadedVar {
+  schema?: JsonSchema;
+  /** The initial value. Absent ⇒ `undefined`, as `let x;` is. */
+  init?: Ref<InlineFamily>;
+  description?: string;
+  const?: true;
+  /** A part of another variable of this state — see {@link VarDecl.view}. */
+  view?: VarView;
+  /** `init` is the file's content, not definition: not hashed — see {@link VarDecl.fileValue}. */
+  fileValue?: true;
 }
 
 // --- Authored operations (§7.1) ----------------------------------------------
@@ -970,6 +1046,28 @@ export interface ChildDecl {
    * error or timeout routed here is dealt with, not merely reacted to.
    */
   transitions?: TransitionDecl[];
+  /**
+   * Siblings this mount's wiring reads that must have FINISHED — a record of theirs that succeeded,
+   * in any pass — before a RULE may enter it (SPEC §5.5: a canvas node whose wired producer never
+   * ran). An entry before then is REFUSED: `instance.blocked` names the first producer that has not
+   * finished, the rule's answer is consumed, and the state carries on as though nothing fired.
+   * Written by the canvas reader.
+   */
+  needs?: string[];
+  /**
+   * Outputs ASSIGNED to variables when this child succeeds (SPEC §5.5, a canvas edge from a workflow
+   * node to a text node): each a write of the variable the name resolves to from the parent, with
+   * the child's address as `by`. `text: true` writes a value that is not a string as its JSON, for a
+   * variable that holds text. Written by the canvas reader.
+   */
+  assigns?: ChildAssign[];
+}
+
+/** One output a child's success assigns to a variable — see {@link ChildDecl.assigns}. */
+export interface ChildAssign {
+  output: string;
+  var: string;
+  text?: true;
 }
 
 export interface TransitionDecl {
@@ -1114,6 +1212,11 @@ export interface StateDef {
   description?: Bindable<string>;
   inputs?: Record<string, ParameterDecl>;
   outputs?: Record<string, NamedParameterDecl>;
+  /**
+   * The VARIABLES this state owns (SPEC §4.8), by name. The names are structure, fixed at load like
+   * `children`; only their initial values are computed — once, at the declaring instance's entry.
+   */
+  vars?: Record<string, VarDecl>;
   /** The state's operation (§7.1). A state with children and no operation is a pure composite;
    *  `{}` means "the operation my `environment` chain describes". An ARRAY is a list of calls run in
    *  order, whose result is the array of their results (SPEC §7.1d); each element inherits alone. */
@@ -1194,7 +1297,16 @@ export const FIELD_NAMESPACES = ["title", "label", "description", "environment"]
  * execution environment rather than the partial defaults layer the author wrote.
  */
 export interface LoadedState
-  extends Omit<StateDef, "operation" | "environment" | "inputs" | "outputs" | "children" | "sequence" | "transitions" | "label" | "title" | "description" | "limits"> {
+  extends Omit<StateDef, "operation" | "environment" | "inputs" | "outputs" | "vars" | "children" | "sequence" | "transitions" | "label" | "title" | "description" | "limits"> {
+  /** The variables this state declares (SPEC §4.8), their initial values lowered. */
+  vars?: Record<string, LoadedVar>;
+  /**
+   * Every variable VISIBLE here — this state's own and those of the states enclosing it in the same
+   * workflow (§4.8) — by name, mapped to the (variant) id of the state that declares it, the nearest
+   * winning. Decided at load, from the mount the loader first reached this state through; it is what
+   * a `.vars.<name>` read is checked and typed against. Absent when nothing is visible.
+   */
+  varScope?: Record<string, string>;
   /** Transitions with their guards lowered (§1). */
   transitions?: LoadedTransition[];
   id: string;
@@ -1418,6 +1530,10 @@ export interface LoadedChild {
   /** This mount's own transitions, guards lowered — considered when this child finishes, ahead of the
    *  state's list (`ChildDecl.transitions`). */
   transitions?: LoadedTransition[];
+  /** Siblings that must have succeeded before a rule may enter this mount — `ChildDecl.needs`. */
+  needs?: string[];
+  /** Outputs assigned to variables when this child succeeds — `ChildDecl.assigns`. */
+  assigns?: ChildAssign[];
 }
 
 /** A loaded workflow: the root state ID plus every reachable state, keyed by state ID. */
@@ -1457,7 +1573,13 @@ export interface WorkflowBundle {
  * The old `function.*` namespace is GONE: a function state's result is an ordinary state output,
  * so guards read `outputs.*` / `children.<key>.outputs.*` uniformly.
  */
-export const REF_NAMESPACES = ["inputs", "outputs", "operation", "children", "artifacts"] as const;
+export const REF_NAMESPACES = ["inputs", "outputs", "operation", "children", "artifacts", "vars"] as const;
+/**
+ * The variables in scope (SPEC §4.8): `.vars.<name>` reads the nearest declaration of `<name>` in the
+ * same workflow — this state's, or an enclosing one's — resolved at load. Read-only here: the
+ * expression language has no mutation.
+ */
+export const VARS_NAMESPACE = "vars" as const;
 export const GUARD_NAMESPACES = ["run", "limits"] as const;
 /**
  * The one namespace readable ONLY in the wiring of a mount that fans out (`each: true`, §6.2):

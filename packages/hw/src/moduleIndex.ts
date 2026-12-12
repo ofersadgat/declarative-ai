@@ -24,6 +24,7 @@ import { sha256Hex } from "@declarative-ai/exec";
 import { MODULE_EXTENSIONS, type SymbolIndex, type SymbolLookup, type Vfs } from "./reference.js";
 import type * as TS from "typescript";
 import { loadCompiler, moduleSymbolsWith, type SymbolTable } from "./moduleExports.js";
+import { isTsxScript } from "./scriptCompile.js";
 
 /** The compiler namespace, named once so `indexDirectory` can take it. */
 type TypeScriptModule = typeof TS;
@@ -107,6 +108,9 @@ function indexDirectory(ts: TypeScriptModule, dir: string, options: ModuleIndexO
     if (options.approved !== undefined && !options.approved(file)) continue;
     const source = options.vfs.read(file);
     if (source === undefined) continue;
+    // A `.tsx` file contributes symbols only when it is a workflow script (SCRIPTS.md §19). A UI
+    // function's file is hw-ui's: its components run in the window, never in the engine.
+    if (entry.toLowerCase().endsWith(".tsx") && !isTsxScript(ts, file, source)) continue;
 
     const key = sha256Hex(source);
     let table = options.cache?.get(key);

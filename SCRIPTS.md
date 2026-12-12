@@ -14,8 +14,9 @@ What the implementation found that the first draft of this document did not anti
 - **Reachability cannot see which state returned.** The root's outputs read "whichever state returned
   the value", which is a run-time fact, so they are `optional` (the §6.2 opt-out) and the script's
   return type is what guarantees them.
-- **`Set` and `Map` have no wire form** (`wireType.ts` refuses both), so one live across a cut is a
-  compile error, as §8 says of a closure.
+- **`Set` and `Map` have no wire form** (`wireType.ts` refuses both). Since 2026-12-11 a variable that
+  lives across a cut is kept in a scope, not on a wire (§8), and a scope keeps both; what has no heap
+  form — a closure, a class instance, a pending promise — is still a compile error.
 - **TypeScript infers an untyped `llm()`'s `T` from context**, and the compiler follows the checker:
   `flag || await llm("…")` has `T = boolean`, because `||`'s right operand is contextually typed by its
   left. Write `llm<string>` where the context would say otherwise.
@@ -232,18 +233,18 @@ compiler finds it by walking the control flow and tracking the current phase:
 
 - **Entry points.** A phase is entered at a `phase("X")` call site, and there may be several (the
   first pass through a loop, and every later one). The child takes an `_entry` input naming which
-  entry it was entered through, plus the live variables its entries need (§8).
+  entry it was entered through; the variables its code reads are in the root's scope (§8).
 - **Exits.** The child ends where control reaches a `phase()` naming another phase, a `return`, or
-  the end of the function. It ends SUCCESSFULLY and outputs its continuation: the phase to go to,
-  the entry point there, and the live variables the target needs.
+  the end of the function. It ends SUCCESSFULLY and outputs its continuation: the phase to go to and
+  the entry point there.
 - **Transitions go on the mount.** hw lets a child reach a sibling only through its parent (SPEC
   §3.1), so every exit becomes a rule on the child's mount (SPEC §3.3): `{ name, when, to, inputs }`.
-  The rule's `inputs` hand the target its live variables. The composite's OWN code — what runs
+  The rule's `inputs` hand the target its `_entry`, and a call its arguments. The composite's OWN code — what runs
   before its first call — has no mount, so the rules after it are on the composite's own list,
   written `after: "operation"`: they answer that code finishing, once, and no later round that finds
   nothing else to do enters its first call again (SPEC §3.3).
-- **Guards are LIFTED where they can be.** A branch whose condition reads only variables the state
-  outputs becomes the guard itself, in the expression language (`.operation.output.round < 3`,
+- **Guards are LIFTED where they can be.** A branch whose condition reads only variables with a wire
+  form becomes the guard itself — the state outputs what the guard reads, by value — in the expression language (`.operation.output.round < 3`,
   `.children.call_0.output.r.ok`), so the rule reads like one a person wrote. A condition that
   cannot be written that way (it calls a helper, say) is decided by the code, and the rule reads the
   continuation: `.children.find.output._next === 'triage'`.
@@ -311,15 +312,16 @@ An author who wants one value twice keeps it in a variable.
 | a call buried in an expression | lifted into a statement of its own, with everything JavaScript evaluates before it held in a temporary, so evaluation order is kept exactly |
 | a helper that makes a call | INLINED where it is called, once per call of it; a generic one with its caller's `T` substituted. A helper that calls itself is refused. |
 | an `if`, a loop or a `switch` around calls | rules between the call states, forward or backward, as §6.2 |
-| `try { … } catch` around a call | a rule on the call's mount that handles its failure, named `catch`, entering the state the `catch` block compiled to with the variables as they were before the call (`.children.<call>.inputs.<name>`) and the error (`.children.<call>.failure`) |
+| `try { … } catch` around a call | a rule on the call's mount that handles its failure, named `catch`, entering the state the `catch` block compiled to with the error (`.children.<call>.failure`); the variables are in the scope, as the failed call left them (§8) |
 | a promise stored and awaited later (`const p = llm(…); …; await p`) | the call, made where it is written, as if awaited there |
 
 **Fan-outs.** Parallel and pipeline turn a failed element into `null` and carry on, so their mount
 carries `failureValue: null` (a mount's `failureValue` is what a failed element reads as); a failed
 element of `Promise.all` fails the fan-out, as it rejects in JavaScript. A pipeline's element runs its
-stages in order for its item, and the items run side by side. An element reads the variables it needs
-from outside it as inputs, and may not WRITE one: each item runs apart from the others, so it returns
-what it computed instead.
+stages in order for its item, and the items run side by side. An element reads and ASSIGNS the
+variables declared outside it, as a JavaScript callback does: its scope's prototype is the scope around
+the fan-out (§8). (Built, 2026-12-11. Until then an element was handed the outer variables it read as
+inputs, and a write to one was refused.)
 
 Generated states are real states. They show on the phase's sub-board, resume like any other, and
 carry the source line they came from (§12), but no name the author wrote refers to them.
@@ -328,30 +330,93 @@ carry the source line they came from (§12), but no name the author wrote refers
 `for await` that is cut; a call in a `for` loop's condition or step, a `do…while` condition, or a
 `case` label; a fan-out over a list made elsewhere (`parallel(thunks)`); a callback that is neither
 written in place nor a helper's name; a recursive helper that makes a call. A `for…of` that is cut
-iterates an array it copies into a variable, so the iterated value must have a wire form.
+iterates an array it copies into a variable in the scope, so each item must be a value a scope can
+hold (§8).
 
 ## 8. Values across states
 
-A variable that is live where control crosses a cut becomes a WIRE: an output of the state it leaves
-and an input of the state it enters. The compiler does the liveness analysis, and nothing the author
-writes names it.
+> **Status: BUILT (2026-12-11)** in `scriptCompile.ts`, on the scopes of SPEC §4.8. Until then a
+> variable that lived across a cut was a WIRE — an output of the state it left and an input of the
+> state it entered, through the continuation record `$v` — so only values with a wire form could
+> cross, mutation was by value, and a fan-out's element was handed copies of what it read and could
+> not assign them. What differs from the design below is listed under **As built**.
 
-- **Only wire values cross.** A value crossing a cut must have a wire form (SPEC §7.5.3): JSON, or
-  `Date` through its marshaller. A `Set` or a `Map`, a closure, a class instance, or a pending
-  promise living across a cut is a compile error naming the variable. Claude's `seen = new Set()`
-  pattern works as long as the set stays between two calls. Across one, it is an array.
-- **Liveness is ordinary backward dataflow over the blocks**, with the cuts being where a live value
-  crosses. A variable used only between two cuts never becomes a wire, and a state hands on only what
-  the states after it read. A fan-out's element takes only the outer variables its callback reads.
-- **Mutation is by value.** `confirmed.push(x)` before a call is seen after it because the array
-  travels as a wire.
-- **Hoisting.** Scoping does not survive being cut into `switch` cases, so a variable declared
-  directly in a structure that contains a cut (the function body, or a loop body that is cut) lives
-  in the continuation record `$v`. Everything inside a statement with no cut in it keeps its own
-  scoping. The one visible difference: a closure created in a loop that is cut, and called after the
-  iteration, sees the variable's latest value.
+### 8.1 Variables live in scopes
+
+A script's variables behave as JavaScript's do, across cuts included. The compiler declares every
+variable that lives across a cut in the scope it belongs to (SPEC §4.8), and the code reads and writes
+it there:
+
+- **The code reads and assigns through the scope.** A state's code is handed its instance's scope
+  object (`$scope`, the segment's third argument) and reads and assigns every variable that lives
+  across a cut there. A variable declared in the function body is declared on the script's root state;
+  one only a fan-out's element declares — its parameter, a local of its callback — on the element's
+  state, so each element has its own.
+- **Closures capture the scope, not a copy.** A callback, a fan-out's element, or a handler (§19)
+  reads and assigns the variable itself. `let total = 0; await parallel(xs.map(x => async () => {
+  const n = await llm<number>(…); total += n; }))` adds every element's answer to the one `total`.
+  (Not `total += await llm(…)`: JavaScript reads `total` BEFORE the `await`, so elements running side
+  by side each add to the value they read when they started, and all but one sum is lost — in a
+  compiled script exactly as in JavaScript.)
+- **`let` is a variable; `const` is a binding that never changes.** A `const` whose value is an object
+  still holds the same object, which the code may mutate; the scope stores it once (SPEC §4.8, heap).
+- **One thread.** Code between two calls runs to completion before anything else runs, so a script
+  reasons about its variables exactly as JavaScript code does about its state across an `await`.
+- **What may live across a cut** is what the heap can store (SPEC §4.8): JSON, objects and arrays
+  with their identity (shared references and cycles included), `Date`, `Set` and `Map`. A closure, a
+  class instance other than those, or a pending promise living across a cut is still a compile error
+  naming the variable; the heap's identity is what would make closures storable later, as a function
+  id and the scope it closes over.
 - **Static code is not a value.** Module-level code, function declarations, and `const`s whose value
-  is a literal nobody changes or a function are re-declared in every state's code and never travel.
+  is a literal nobody changes or a function are re-declared in every state's code and never stored.
+
+Liveness analysis is no longer needed for correctness, since nothing is handed on by value. The
+compiler still runs it, to declare in a scope only what outlives a cut and keep the rest as plain
+locals of the state's code.
+
+### 8.2 As built
+
+- **Where a variable is declared.** In the `vars` of the root state, or of a fan-out element's state
+  (`<machine>/map_<n>`): the machine whose code declares it, or, for the compiler's own temporaries,
+  the innermost one enclosing every machine that uses it. A phase declares nothing; its code reads
+  and assigns the root's. A parameter that lives across a cut — the root's, `args`, an element's item
+  or index — is declared with its input as its initial value (`default: ".inputs.<name>"`). Each
+  declaration is typed by the variable's TypeScript type where that has a schema, as the wire was.
+- **A variable declared in a loop body that is cut is declared once, not per pass**, on its machine's
+  state, and assigned at its declaration on every pass (the design: on the state for that pass). One
+  state of a machine runs at a time and a fan-out is awaited where it is written, so the only way to
+  tell is the one §8's hoisting always had: a closure made in a pass and called after it sees the
+  variable's latest value.
+- **The scope is `$scope`, not `__vars__`.** `$v` stays: it is the state's inputs and its code's own
+  locals — a variable used only between two cuts, a call's result as the state after it starts.
+- **What a state still hands on by value**: a call's arguments (`_call`, and the typed inputs a
+  computed option reads), a fan-out's items, `_entry`, `_next`, `_return` — and what a LIFTED guard
+  (§6.2) reads, since a rule reads a child's outputs, not its scope; a variable with no wire form is
+  never read by a lifted guard. A phase's inputs are its `_entry` alone, an element's its item (and
+  index); a `catch` rule hands on only the failure.
+- **How the heap form is decided.** From the variable's TypeScript type, at compile time: a function
+  type, `Promise`, `bigint`, `symbol`, a class instance, or a standard-library object other than
+  `Date`, `Set` and `Map` (`Error`, `RegExp`, `URL`, typed arrays, `WeakMap`…), anywhere inside it, is
+  refused when the variable lives across a cut — `the variable 'x' lives across a cut (into '<state>')
+  … but it holds <what>`. A type the checker cannot see into (`any`, `unknown`, a type parameter)
+  passes, and the scope refuses a value with no heap form when it is assigned — on EVERY assignment of
+  a variable declared in a scope, not only on one a cut will carry.
+- **A `catch` binding used after a cut is refused**: it holds an `Error`, which a scope cannot keep.
+  Copy what is needed from it (its message, its `session`) into a variable first.
+- **A `const` arrow function or function expression is a helper**, code every state has (§7), not a
+  value; a closure held in a `let` and living across a cut is refused.
+- **A variable's scope name is an identifier the scope accepts**: a name with `$` in it is declared
+  with `_` in its place.
+- **Replay** (§11, SPEC §10.3): a stopped run is loaded with the heap its journal folds to
+  (`heapImageOf`; `loadRun(…, { heap })`, `WorkflowExecutor.load(loaded, ctx, heap)`), so its states
+  see the variables as they were. A segment's writes are recorded the moment its code returns — before
+  any other segment runs — and journaled with its completion; so the elements of a fan-out assigning
+  one variable side by side are each journaled with their own write, and a run stopped between their
+  completions runs the unfinished ones again on the loaded value, adding once. Code that `await`s
+  something that is not a call before it returns is still subject to SPEC §4.8's caveat on concurrent
+  segments: what another segment writes during that `await` may be journaled with it.
+- **A newer version (§17.2)** is taken only where every composite on its way down declares the same
+  variables as the old one, and takes their values over.
 
 ## 9. `llm()` and the functions built on it
 
@@ -569,8 +634,8 @@ out.
 | `meta.phases` | descriptions of the compiled children (§6.5) |
 | `phase()` inside a function, a `parallel` thunk or a `pipeline` stage | **refused**: only the script's own control flow moves the phase |
 | a `finally`, a `for…in` or a `for await` around a cut | **refused** (§7) |
-| a value with no wire form (closure, class instance, `Set`, `Map`) live across a cut | **refused** (§8) |
-| a fan-out element that writes an outer variable (`"calls"`) | **refused** (§7) |
+| a value with no heap form (closure, class instance, pending promise) live across a cut | **refused** (§8) |
+| a fan-out element that writes an outer variable (`"calls"`) | assigns it, as a callback does (§7, §8) |
 | `workflow(x)` with a computed `x` | **refused** in every mode (§10) |
 | `workflow("name")` finds a saved workflow by `meta.name` | resolves as a state id along the workflow root in every mode |
 | `agent()` runs Claude Code's subagent | runs the model the call resolves to, route-bound, under the host's agent layer (§9) |
@@ -736,14 +801,17 @@ be a state boundary". So the boundary is not only a call: every child the run's 
 
 - **The same boundary in both versions.** The host offers a newer root (`versions`, asked about the root
   with its hash). It is taken at the child being entered when the new root has that child, its state takes
-  the same inputs — by name and by type; for a compiled script's state, the variables live there — and,
+  the same inputs — by name and by type — and every composite on the way down declares the same
+  variables (names and types; for a compiled script, what lives across its cuts, §8) — and,
   for a compiled call, makes the same call (its label); and when the new root takes the run's own inputs.
   An `input()` is its key, whatever it now asks. Otherwise the run goes on, and `version.declined` names
   the boundary and why — once per version and boundary.
 - **A child of the old version.** The root mounts the new one as its `$version` child (`withVersionMount`,
   each input it requires wired from the root's own), entered with the root's inputs, its way down
   directed straight at the boundary with the inputs that child was about to be handed (`by: "version"`).
-  The old root takes no rule of its own again: it ends with `$version`'s outcome. A version that took the
+  The old root takes no rule of its own again: it ends with `$version`'s outcome. As the last
+  composite on the way down takes its step to the boundary — after their own code ran — each takes
+  over the old one's variables as they were, journaled as writes `by: "version"` (2026-12-11). A version that took the
   run hands it on the same way, one level deeper — `version.adopted { at, from }` says where, and which
   version handed off. A replay mounts it again (`AdoptedVersion.root`).
 - **An `input()`'s key is stable**: `input`, `input_2`, … in the order the code waits, not a call number —
@@ -809,7 +877,7 @@ can be resumed. With no engine listening, nothing changes.
 ### 18.1 `renderUI`
 
 ```ts
-import { llm, renderUI } from "@declarative-ai/hw/script";
+import { llm, renderUI, untilClosed } from "@declarative-ai/hw/script";
 
 const reply = await renderUI(llm({ prompt: text, session: conv, withSession: true }), { title: "Reply" });
 const check = renderUI(async (text: string) => { … }, { role: "aside", title: "Checking for a correction" });
@@ -858,3 +926,178 @@ as the knob `config.interrupt`, which the host reads and takes out before a mode
 call fails as `canceled`, its reason `interrupted: <what it was interrupted with>`: the script may catch
 it, and a run that does not ends stopped rather than failed. `Interrupted` is exported for scripts that
 throw one of their own.
+
+## 19. `.tsx` scripts: JSX, drawn from the run
+
+> **Status: BUILT (2026-12-11)** in `scriptCompile.ts` (components, elements, handlers), `engine.ts`
+> (drawing, redrawing, `untilClosed`), `interaction.ts` (the hub draws elements and takes handler
+> calls), `uiElement.ts` (the element model and the JSX runtime) and hw-ui (`freezeUiFunctions` freezes
+> a script's components; `uiElementProps` unfolds an element for a window). What differs from the
+> design below is listed under **As built**.
+
+A script may be a `.tsx` file. JSX in it compiles as React's automatic runtime compiles it, to
+element descriptions, and what those mean follows from three rules: components are UI functions,
+elements are drawn where `renderUI` is called, and handlers are the script's own code.
+
+```tsx
+import { llm, renderUI } from "@declarative-ai/hw/script";
+import { Row, Column, Button } from "@mist-weaver-framework/ui";
+import { MarkdownPage, Redline } from "@mist-weaver-framework/documenteditor";
+
+export default async function deviationDesk(outline: string, draft: string) {
+  let notes: string[] = [];
+  let proposal: string | null = null;
+
+  async function check() {
+    notes = await llm<string[]>({ prompt: `Where does this draft stray from its outline?\n${outline}\n---\n${draft}` });
+  }
+  async function propose() {
+    proposal = await llm({ prompt: `Rewrite the draft to follow the outline.\n${outline}\n---\n${draft}` });
+  }
+
+  const desk = renderUI(
+    <Row gap={24}>
+      <MarkdownPage text={outline} />
+      <Column gap={12}>
+        <MarkdownPage text={draft} onEdit={(text: string) => { draft = text; }} notes={notes} />
+        {proposal !== null && <Redline from={draft} to={proposal} onAccept={() => { draft = proposal!; proposal = null; }} />}
+      </Column>
+      <Column gap={8}>
+        <Button onPress={check}>Check against the outline</Button>
+        <Button onPress={propose}>Propose a rewrite</Button>
+      </Column>
+    </Row>,
+  );
+  await untilClosed(desk);
+  return draft;
+}
+```
+
+**Components are UI functions** (JaiRA decision 0035). A component a `.tsx` script declares — a
+function whose name starts with a capital and that returns JSX — is a UI function of the run: frozen
+into its snapshot and approved as module code, since it runs in the renderer with the app's privileges.
+The module index takes `.tsx` script files for this (today `MODULE_EXTENSIONS` leaves them out). A
+component imported from a package is one the app registered. A component's body runs in the renderer
+and keeps its own state with React's hooks; it may make no non-deterministic call — `llm()`, `agent()`,
+a registered function, `now()`, `random()` in it is a compile error, since nothing there is journaled.
+
+**`renderUI(element)` draws it**, in the run, where the call is made: a render, not a question, so it
+is no cut and returns at once. `get_ui_submit_value(element)` is the question, as today: a call, and a
+cut. (`renderUI(target, config)`, §18.1, is unchanged; a JSX element as the first argument is the new
+case.)
+
+**Props follow variables.** The element is an expression evaluated in its scope, and the scope's
+proxy records what it read (SPEC §4.8). When a variable it read changes, the expression is evaluated
+again and the drawing is given the new props: `notes={notes}` redraws when `check` assigns `notes`. The
+element expression therefore makes no non-deterministic call either. A prop that IS a variable is
+passed as SPEC §8.3's `$var`, so a component may also `assign` it directly.
+
+**Handlers are the script's code.** A function passed as a prop and declared in the script — `check`,
+`(text) => { draft = text; }` — runs in the ENGINE, in the scope it closes over, when the component
+calls it: the call arrives as a user event, and its arguments must have wire forms. A handler that
+makes no non-deterministic call runs as one segment (§8.1). One that makes them is compiled as any
+function that does (§7): a machine of its own, entered by a standing rule on
+`on_user_event('ui.handler', { handler, args })`, so its calls are journaled and a restart resumes it.
+Its assignments are ordinary writes to the script's variables, and whatever reads them is redrawn.
+
+**Layout is not hw's.** `Row`, `Column`, `Grid`, a free board with absolute positions: these are
+components the app's UI package provides (mist-weaver-framework `ui`, `canvas`), laid out by React
+Native's layout engine, which does both flex layout and absolute positioning. JSX gives them no
+meaning beyond any other component.
+
+**What the program waits on.** A script that draws and then only reacts — its handlers doing the work
+— still has a body that must not return while it is wanted. `await untilClosed(drawing)` waits for the
+person to close the drawing `renderUI` returned (with no argument: every drawing the run has
+open); a canvas state (SPEC §5.5) needs nothing of the kind, since its `sequence` is empty and its
+listening rules keep it waiting.
+
+### 19.1 As built
+
+- **What compiles.** A `.tsx` file is a script when it has a `meta` or an async default export
+  (`isTsxScript`); any other `.tsx` beside it — a UI function's file — is left out of the bundle and of
+  the module index. `MODULE_EXTENSIONS` is `ts`, `tsx`, `js`. JSX compiles through the automatic
+  runtime with `jsxImportSource: "@declarative-ai/hw/script"`; the engine's `require` answers
+  `@declarative-ai/hw/script/jsx-runtime` with `jsx`/`jsxs`/`Fragment`, which build DESCRIPTIONS:
+  `{ $element, props, key? }`, a component or tag by its name. A segment file of a `.tsx` script is
+  `.segment.tsx`.
+- **JSX is `"calls"` mode only.** A `.tsx` script with JSX and `meta.compile: "phases"` is a compile
+  error: a phase cannot hold a handler's machine.
+- **Where JSX may stand.** In a component; as `renderUI`'s element; as the element of the question
+  `get_ui_submit_value(<Ask … />)`. Anywhere else (`const el = <b/>`) is a compile error. A drawing is
+  made from the script's OWN function body only: `renderUI(<…/>)` in a helper, a handler or a fan-out
+  element is refused (its scope would end before the drawing).
+- **Components.** A top-level function of the file whose name starts with a capital and that returns
+  JSX. One declared inside the script's function is refused ("declare it at the top level"). Its body
+  may call none of `llm`, `agent`, `input`, `now`, `random`, `workflow`, `renderUI`, `untilClosed`,
+  `call`, `log`, `parallel`, `pipeline`, a registered function or a state; it may not read the
+  script's variables or code it imports as the engine's. The compiler cuts the components' module
+  from the file — the window's imports a component uses, the types, the file's top-level code the
+  components reach, each component exported by name — and puts it on the root document as
+  `generated.ui = { source, components: { Name: { props } } }` (props: the JSON Schema of what an
+  element hands it). In the ENGINE a component is only its name (`const Notes: any = "Notes"`).
+- **Approval and freezing** (hw-ui `freezeUiFunctions`). A script's components are UI functions of the
+  run, approved WITH the script: the pending approval names the script (`generated.from`) at the hash
+  its compile recorded (`generated.inputs[from]`), `runsIn: "window"`, its symbols the components,
+  and shows the components' module. Approved, each is frozen by name with that module's transpiled
+  code. A component named as another UI function, or a module importing what the window does not
+  provide (`UI_IMPORTS`), is a problem and is not drawn.
+- **What a window provides.** `react`, `react-native` (and `react/jsx-runtime`; the compiler also takes
+  `react-dom` as a window's, but hw-ui's `UI_IMPORTS` does not, so a component using it is refused at
+  freezing); and an
+  import from a PACKAGE whose bindings the script uses only as JSX tags is the app's components:
+  the engine stubs them as names and the window resolves them by name (`<Row>` from
+  `@mist-weaver-framework/ui`). Such an import enters the components' module only when a component
+  uses it — and is then refused at freezing unless the window provides it. Anything else imported
+  from a window module and used as a value in the script's code is a compile error.
+- **The element.** `renderUI(<…/>, config?)` compiles to `$rt.draw($element_eN, "eN", { captured },
+  "<state>", config?)`; `$element_eN($scope, $c)` is the element as a function of the scope every
+  segment carries, emitted in each segment's preamble. It may make no call (the same list as a
+  component, as a compile error), since it is evaluated again at every change. `config` is a literal
+  (`title`, `role`, …); `interrupt` is refused — a drawing has no calls of its own. Whatever the
+  element reads is forced into the scope (`scoped`), whatever liveness says.
+- **Drawing.** `draw` evaluates the element at once with its reads recorded (a JSON check: an element
+  must have a wire form), emits `ui.drawn { drawingId, elementId, source, captured, element, reads,
+  vars, present? }` and returns the drawing's id; the id is recorded at the site
+  `ui.draw:<elementId>` (`script.call.settled`), so a replayed segment draws nothing twice. The hub
+  (`InteractionHub`) shows it as a `HubDrawing` with `element`, its variables keyed by name.
+- **Redrawing.** On `var.changed` of a key a drawing read, the element is evaluated again (in a
+  microtask, so a segment's several writes are one redraw) and `ui.redrawn { element, reads, vars }`
+  is emitted only when the description changed.
+- **A prop that IS a variable** (`notes={notes}`) is `{ $var: "notes", value }`; the hub's
+  `assign(drawingId, "notes", value)` writes it, and the redraw follows. A prop that reads one in an
+  expression (`label={"n=" + n}`) is its value, redrawn.
+- **Handlers.** A function written as a prop, or the name of a function (or `const` arrow) the script
+  declares, is a handler: `{ $handler: "<id>", bound? }` in the element, its id the prop's (or the
+  function's) name SANITIZED, so lower case (`onSave` → `onsave`). Each is a machine
+  `<root>/handler_<id>` mounted `async: true` on the root, entered by a listening rule
+  `on_user_event('ui.handler', { handler: '<id>' })` with inputs `_args: .event.args`,
+  `_bound: .event.bound`. A handler with no call is that machine's one segment; one with calls is cut
+  like any code (`handler_<id>/call_<n>`), journaled and resumed. Its parameters are read from
+  `_args`; what it closes over that is no variable — an item of the list the element maps — is
+  handed back with the call as `bound`, evaluated when the element was drawn. Its assignments are
+  writes to the root's scope, so they redraw. A handler is armed while the script's body waits on a
+  call (`untilClosed`, an `llm()`): a rule into an async child beside the running one is armed even
+  while the cursor is held (`armGuards(…, besideOnly)`). While one run of a handler is still going its
+  rule sits out (`targetBusy`), so a second click on it is the host's to queue in its `on_user_event`
+  (as the tests' fake does) — or it is lost.
+- **The hub.** `InteractionHub` takes `source.closeDrawing` and `onUserEvent(type, payload)`;
+  `handle(drawingId, handler, args, bound?)` checks the handler is the drawing's and that its
+  arguments have wire forms, then sends `ui.handler`; `close(drawingId)` closes it
+  (`WorkflowEngine.closeDrawing` → `ui.closed`). A drawing ends with its instance.
+- **`untilClosed(drawing?)`.** A cut (a call state `untilClosed()`): it waits until the drawing — or,
+  with no argument, every drawing the run has open — is closed, and returns `null`; an abort ends
+  the wait. While it
+  waits no segment counts as running, so a `$var` assign lands.
+- **Resuming.** `drawingsOf(journal)` folds `ui.drawn`/`ui.redrawn`/`ui.closed` into the open
+  drawings; `loadRun(…, { drawings })` redraws each when its instance resumes — evaluated again from
+  the restored scope, emitted as `ui.drawn` with `restored: true` — and a handler that was mid-call
+  resumes as any machine does: its call is asked once.
+- **The question.** `get_ui_submit_value(<Ask q={q} />)`, with `get_ui_submit_value` imported from
+  `$REGISTRY`, is a registered call like any (a cut, journaled): the element is evaluated ONCE where
+  it is asked, and the engine hands the function `{ component: "Ask", props }`, a variable prop as
+  its value. Its element is one component with props: a fragment, children or a function prop are
+  compile errors (it answers through its `onSubmit`).
+- **A window** draws an element with hw-ui's `uiElementProps(element, { assignVar, handle })`: a
+  variable prop as its value plus `assign(prop, value)`, a handler prop as a function that calls
+  `handle`. Drawing the React tree itself is the host's.
+- **Inline canvas nodes.** An `hw-tsx` node compiles as a `.tsx` script (SPEC §5.5).

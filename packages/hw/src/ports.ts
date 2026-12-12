@@ -43,6 +43,8 @@ export function emptyWorkflowMetrics(): WorkflowMetrics {
   return { durationMs: 0, costUsd: 0, costSource: "unknown" };
 }
 import type { TerminationOutcome } from "./format.js";
+import type { JsonSchema } from "@declarative-ai/exec";
+import type { HeapObjects, HeapValue, VarRead, VarWrite } from "./vars.js";
 import type { DirectedDescent, TransitionAsker } from "./directed.js";
 
 /** An artifact value flowing through workflow inputs/outputs (SPEC §4.6). For
@@ -148,6 +150,13 @@ export type EngineEvent =
        * host that loads a run from its records has nowhere else to read it from.
        */
       value?: JsonValue;
+      /**
+       * The variables a code SEGMENT wrote (SPEC §4.8), journaled with its completion and not before —
+       * so a segment a crash interrupted left no writes, and simply runs again.
+       */
+      writes?: VarWrite[];
+      /** The variables the operation read — its bindings and its code — by key and version (SPEC §4.8). */
+      reads?: VarRead[];
     }
   /**
    * `metrics` is present exactly when the operation actually RAN — a post-dispatch failure, where
@@ -169,6 +178,13 @@ export type EngineEvent =
       operationId?: string;
       failure: Failure;
       metrics?: WorkflowMetrics;
+      /**
+       * What a code segment that THREW had written before it did (SPEC §4.8). JavaScript does not undo
+       * an assignment when the code after it throws, so neither does the engine: the writes stand, and
+       * are journaled here, with the failure, as a completed segment's are with its completion.
+       */
+      writes?: VarWrite[];
+      reads?: VarRead[];
     }
   /**
    * A DEFERRED call was started and the round moved on without it — the state is now waiting on
@@ -210,7 +226,74 @@ export type EngineEvent =
       error?: string;
       /** The value is the binding's `failureValue`, standing in for one it could not compute. */
       fallback?: boolean;
+      /** The variables the binding read, by key and version (SPEC §4.8). */
+      reads?: VarRead[];
     }
+  /**
+   * A variable was DECLARED (SPEC §4.8), at its instance's entry: `key` is `name#<instance address>`,
+   * `scope` the heap id of the scope object that owns it. `objects` holds the scope's record and every
+   * heap object the initial value holds — absent for a root variable a `VarStore` keeps, whose value
+   * the journal does not.
+   */
+  | {
+      type: "var.declared";
+      instanceId: string;
+      stateId: string;
+      key: string;
+      scope: string;
+      name: string;
+      schema?: JsonSchema;
+      const?: true;
+      initial?: HeapValue;
+      version: number;
+      objects?: HeapObjects;
+    }
+  /**
+   * A write from OUTSIDE a segment — a host's (`by`: its own tag, `ui` or `external`), or one the
+   * engine made between segments. `objects` holds only the heap objects that changed.
+   */
+  | { type: "var.written"; instanceId: string; stateId: string; key: string; version: number; objects?: HeapObjects; by: string }
+  /**
+   * A variable CHANGED — every write emits one, after it is journaled. `by` is the instance address
+   * of the segment that wrote it, or the host's own tag. What `on_event('var.changed', { var })` wakes on.
+   */
+  | { type: "var.changed"; instanceId: string; stateId: string; key: string; version: number; by: string }
+  /** The whole heap, periodically, so a restore need not replay every write since the run began. */
+  | { type: "heap.snapshot"; objects: HeapObjects; scopes: HeapObjects; versions: Record<string, number> }
+  /**
+   * A `.tsx` script DREW an element (SCRIPTS.md §19): `renderUI(<…/>)`. `instanceId` is the instance
+   * whose scope the element reads (the script's root); `source` the state whose code holds the
+   * element's function, by which a loaded run evaluates it again; `captured` what it closed over that
+   * is no variable; `element` the description as drawn; `reads` the variables it read, by key and
+   * version — what redraws it. `vars` binds each `$var` prop's name to its declaration. `restored`
+   * marks the drawing a loaded run made again from the journal (`loadRun`'s `drawings`).
+   */
+  | {
+      type: "ui.drawn";
+      instanceId: string;
+      stateId: string;
+      drawingId: string;
+      elementId: string;
+      source: { stateId: string; index?: number };
+      captured?: Record<string, JsonValue>;
+      element: JsonValue;
+      reads: Array<{ key: string; version: number }>;
+      vars?: Record<string, { key: string; version: number; address: string; instanceId: string }>;
+      present?: Record<string, JsonValue>;
+      restored?: true;
+    }
+  /** A variable a drawing read CHANGED, and the element was evaluated again: its new description. */
+  | {
+      type: "ui.redrawn";
+      instanceId: string;
+      stateId: string;
+      drawingId: string;
+      element: JsonValue;
+      reads: Array<{ key: string; version: number }>;
+      vars?: Record<string, { key: string; version: number; address: string; instanceId: string }>;
+    }
+  /** The person closed a drawing (`WorkflowEngine.closeDrawing`) — what `untilClosed()` waits for. */
+  | { type: "ui.closed"; instanceId: string; stateId: string; drawingId: string }
   /**
    * A HOSTED fan-out's elements became runs of their own (§6.3) — the host's record of what it made,
    * written under the mount BEFORE the runs exist, so that a split copy cut at the mount carries it
