@@ -186,12 +186,14 @@ export class VarScope {
 
   /**
    * Assign `name` where it is declared — this scope or the nearest enclosing one that owns it. The
-   * `set` trap's whole body, and the host's write path with the trap's errors as values.
+   * `set` trap's whole body, and the host's write path with the trap's errors as values. `overConst`
+   * is the engine's alone: a state's outputs handed to the variable that shows them (SPEC §4.3, an
+   * attached canvas's node named like its workflow's output) write a `const` nothing else may.
    */
-  assign(name: string, value: unknown): { owner: VarScope; key: string } {
+  assign(name: string, value: unknown, options: { overConst?: boolean } = {}): { owner: VarScope; key: string } {
     const found = this.lookup(name);
     if (found === undefined) throw new ReferenceError(`${name} is not defined — no scope enclosing this one in its workflow declares it`);
-    if (found.decl.const) throw new TypeError(`Assignment to constant variable '${name}'`);
+    if (found.decl.const && options.overConst !== true) throw new TypeError(`Assignment to constant variable '${name}'`);
     this.space.store(found.scope, found.decl, value);
     this.space.hooks.assigned(this, found.scope, found.decl.key);
     return { owner: found.scope, key: found.decl.key };

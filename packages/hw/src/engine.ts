@@ -86,6 +86,7 @@ import { SchemaValidator } from "@declarative-ai/validate";
 import { isPending, parseExpression, PENDING } from "./expr.js";
 import { lowerExpression } from "./lowerExpr.js";
 import type {
+  ChildAssign,
   ExecEnvironmentDecl,
   LoadedChild,
   LoadedState,
@@ -94,7 +95,7 @@ import type {
   TerminationOutcome,
   WorkflowBundle,
 } from "./format.js";
-import { environmentOf, isOperationList, operationsOf } from "./format.js";
+import { ATTACHED_CHILD, environmentOf, isOperationList, operationsOf } from "./format.js";
 import { bindElement, bindInputs, higherOrderEdgesOf, higherOrderOf, isResolvedValue, isResolveError, resolveInputs, resolveOperationInputs, resolveRef, type ResolutionScope, type Resolved } from "./resolve.js";
 import { isByteStream, materialize, MaterializeError } from "./materialize.js";
 import {
@@ -788,6 +789,12 @@ interface ChildRecord {
    * answers nothing, and no round is owed for it.
    */
   skipped?: boolean;
+  /**
+   * What the mount's `assigns` last wrote, by target (`<var>.<path>`), as canonical JSON — so an
+   * output followed as it resolves (SPEC §4.3) is written once per value, and the child's success
+   * does not write again what it already holds.
+   */
+  followed?: Map<string, string>;
   abort: AbortController;
   promise: Promise<void>;
 }
@@ -993,6 +1000,11 @@ interface Instance {
   roundMark?: number;
   /** Whether any evaluation round has run — see the final check in `evaluationLoop`. */
   evaluated?: boolean;
+  /** What `attachedAssigns` last wrote into the attached child, by target — see `ChildRecord.followed`. */
+  followedAttach?: Map<string, string>;
+  /** Its outputs are being followed now (`followOutputs`); `followAgain` asks for one more pass after. */
+  following?: boolean;
+  followAgain?: boolean;
   /**
    * The instance's SETTLED computed fields (SPEC §5.3), by authored path — what `value.settled`
    * journaled, and what a loaded instance is handed back. `def` is the definition with these written
@@ -1634,6 +1646,7 @@ export class WorkflowEngine {
       return record;
     } finally {
       this.liveInstances.delete(instance.id);
+      this.outputFollowers.delete(instance);
       this.varSpace.retire(instance.scope);
       if (timer !== undefined) clearTimeout(timer);
       await this.cancelRunningChildren(instance);
@@ -1941,6 +1954,7 @@ export class WorkflowEngine {
       return record;
     } finally {
       this.liveInstances.delete(instance.id);
+      this.outputFollowers.delete(instance);
       this.varSpace.retire(instance.scope);
       if (timer !== undefined) clearTimeout(timer);
       await this.cancelRunningChildren(instance);
@@ -2076,6 +2090,7 @@ export class WorkflowEngine {
           // A guard asked for something and has not been answered. Nothing later in the list may run
           // ahead of that answer, so the round ends here and resumes — from the top of the same list,
           // with the same children still eligible — when the call settles or a child completes.
+          this.followOutputsBeforeWait(instance);
           if (!(await this.waitForProgress(instance))) {
             return this.finish(instance, "error", {
               classification: "permanent",
@@ -2164,7 +2179,11 @@ export class WorkflowEngine {
       // The wait is ARMED (`waitArmed`): the state's own rules register their deferred calls first,
       // so an event a rule listens for wakes this wait while the children it started still run —
       // rather than being unheard until one of them finishes.
+      //
+      // Before any wait, its outputs that have resolved are handed to whoever follows them (SPEC §4.3):
+      // a workflow whose own work is done while its attached canvas keeps it open has its outputs now.
       if (this.hasRunningChildren(instance)) {
+        this.followOutputsBeforeWait(instance);
         await this.waitArmed(instance);
         evaluationDue = true;
         continue;
@@ -2193,6 +2212,7 @@ export class WorkflowEngine {
         // an answer, and a state that terminates while a person is being asked where it should go has
         // answered the question itself. So it waits here instead, which is what makes this a state
         // PAUSED on a decision rather than one that quietly succeeded.
+        this.followOutputsBeforeWait(instance);
         if (await this.waitForProgress(instance)) {
           evaluationDue = true;
           continue;
@@ -2477,6 +2497,7 @@ export class WorkflowEngine {
   /** An instance joins the run: addressable from here on, and handed any move that was waiting for it. */
   private registerLive(instance: Instance): void {
     this.liveInstances.set(instance.id, instance);
+    if (this.followsOutputs(instance)) this.outputFollowers.add(instance);
     if (instance.parent === undefined) this.rootInstance = instance;
     if (instance.parent !== undefined && instance.childKey !== undefined && this.pendingDescents.size > 0) {
       const key = WorkflowEngine.descentKey(instance.parent.id, instance.childKey);
@@ -4445,44 +4466,203 @@ export class WorkflowEngine {
   /**
    * A child SUCCEEDED, and its mount assigns outputs to variables (`LoadedChild.assigns`, SPEC §5.5):
    * each a write of the variable the name resolves to from the parent, with the child's address as
-   * `by`, made between segments like any write from outside code. A write that cannot be made is the
-   * child's failure, named — the value it produced has nowhere to go.
+   * `by`, made between segments like any write from outside code — unless following the output as it
+   * resolved (SPEC §4.3) already wrote this very value. A write that cannot be made is the child's
+   * failure, named — the value it produced has nowhere to go.
    */
   private async assignOutputs(instance: Instance, key: string, outputs: Record<string, ResolvedValue>): Promise<Failure | undefined> {
     const assigns = instance.def.children?.[key]?.assigns;
     if (assigns === undefined || assigns.length === 0) return undefined;
     const by = addressPath([...instance.address, { childKey: key, occurrence: Math.max(0, (instance.entries.get(key) ?? 1) - 1) }]);
+    const followed = instance.children.get(key)?.followed;
     for (const assign of assigns) {
       const output: unknown = outputs[assign.output];
-      const written = await new Promise<{ key: string; version: number } | { error: string }>((resolve) => {
-        const apply = (): void => {
-          // A FIELD inside the variable (a canvas variable inside a group): the object is copied with
-          // the field set, and the copy assigned — one write of the variable, checked as any is.
-          let value = output;
-          if (assign.path !== undefined && assign.path.length > 0) {
-            const set = (at: unknown, steps: readonly string[]): unknown => {
-              const base = at !== null && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
-              return { ...base, [steps[0]!]: steps.length === 1 ? output : set(base[steps[0]!], steps.slice(1)) };
-            };
-            value = set(instance.scope.read(assign.var), assign.path);
-          }
-          resolve(this.hostWrite(instance.scope, assign.var, value, by));
-        };
-        if (this.codeInFlight()) this.pendingHostWrites.push(apply);
-        else apply();
-      });
+      if (followed !== undefined && followed.get(assignTarget(assign)) === canonicalOrUndefined(output)) continue;
+      const written = await this.writeAssigned(instance.scope, assign, output, by, false);
       if ("error" in written) return { classification: "permanent", reason: `output '${assign.output}' of '${key}' could not be assigned to '${[assign.var, ...(assign.path ?? [])].join(".")}': ${written.error}` };
     }
     return undefined;
   }
 
+  /**
+   * One output written to the variable an assign names, from `scope` — between segments, like any
+   * write from outside code. A FIELD inside the variable (a canvas variable inside a group) is one
+   * write of the variable: the object is copied with the field set, and the copy assigned.
+   */
+  private writeAssigned(scope: VarScope, assign: ChildAssign, output: unknown, by: string, overConst: boolean): Promise<{ key: string; version: number } | { error: string }> {
+    return new Promise((resolve) => {
+      const apply = (): void => {
+        let value = output;
+        if (assign.path !== undefined && assign.path.length > 0) {
+          const set = (at: unknown, steps: readonly string[]): unknown => {
+            const base = at !== null && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
+            return { ...base, [steps[0]!]: steps.length === 1 ? output : set(base[steps[0]!], steps.slice(1)) };
+          };
+          try {
+            value = set(scope.read(assign.var), assign.path);
+          } catch (e) {
+            resolve({ error: (e as Error).message });
+            return;
+          }
+        }
+        resolve(this.hostWrite(scope, assign.var, value, by, overConst));
+      };
+      if (this.codeInFlight()) this.pendingHostWrites.push(apply);
+      else apply();
+    });
+  }
+
+  // --- outputs that resolve before the state ends (SPEC §4.3) ------------------------------------------
+
+  /**
+   * The live instances whose outputs something takes AS THEY RESOLVE: their mount's `assigns` (a canvas
+   * edge from a workflow node into a variable), or their attached child's (`attachedAssigns`, a backed
+   * canvas's nodes named like the workflow's outputs).
+   */
+  private readonly outputFollowers = new Set<Instance>();
+  private followQueued = false;
+
+  /** Whether anything takes this instance's outputs as they resolve. */
+  private followsOutputs(instance: Instance): boolean {
+    if ((instance.def.attachedAssigns?.length ?? 0) > 0) return true;
+    const key = instance.childKey;
+    return key !== undefined && instance.parent !== undefined && (instance.parent.def.children?.[key]?.assigns?.length ?? 0) > 0;
+  }
+
+  /** Before an instance's loop waits: its outputs as they stand, handed on — never awaited by the loop. */
+  private followOutputsBeforeWait(instance: Instance): void {
+    if (this.outputFollowers.has(instance)) void this.followOutputs(instance);
+  }
+
+  /** After a write anywhere — which may move an output's binding — every followed instance is looked at again. */
+  private queueOutputFollow(): void {
+    if (this.outputFollowers.size === 0 || this.followQueued) return;
+    this.followQueued = true;
+    queueMicrotask(() => {
+      this.followQueued = false;
+      for (const instance of [...this.outputFollowers]) void this.followOutputs(instance);
+    });
+  }
+
+  /** Hand on the outputs an instance has now — one pass at a time per instance, a request meanwhile making one more. */
+  private async followOutputs(instance: Instance): Promise<void> {
+    if (instance.following === true) {
+      instance.followAgain = true;
+      return;
+    }
+    instance.following = true;
+    try {
+      do {
+        instance.followAgain = false;
+        await this.followOnce(instance);
+        // A request that came while this pass awaited a write asks for one more.
+      } while ((instance.followAgain as boolean | undefined) === true && this.outputFollowers.has(instance));
+    } catch {
+      // Following is a courtesy to whoever shows the outputs; the state's own end still resolves them.
+    } finally {
+      instance.following = false;
+    }
+  }
+
+  private async followOnce(instance: Instance): Promise<void> {
+    if (!this.outputFollowers.has(instance)) return;
+    const outputs = this.outputsSoFar(instance);
+    if (Object.keys(outputs).length === 0) return;
+    const by = addressPath(instance.address);
+    // Its mount's assigns, into its parent's scope — while this instance is the mount's live record.
+    const parent = instance.parent;
+    const key = instance.childKey;
+    const mountAssigns = parent !== undefined && key !== undefined ? parent.def.children?.[key]?.assigns : undefined;
+    const record = parent !== undefined && key !== undefined ? parent.children.get(key) : undefined;
+    if (mountAssigns !== undefined && record !== undefined && record.instanceId === instance.id && record.status === "running") {
+      await this.assignFollowed(parent!.scope, mountAssigns, outputs, (record.followed ??= new Map()), by, false);
+    }
+    // Its attached child's, into the attached child's scope — a `const` there is written too.
+    const attachedAssigns = instance.def.attachedAssigns;
+    const attachedRecord = attachedAssigns !== undefined ? instance.children.get(ATTACHED_CHILD) : undefined;
+    const attached = attachedRecord?.status === "running" ? this.liveInstances.get(attachedRecord.instanceId) : undefined;
+    if (attachedAssigns !== undefined && attached !== undefined) {
+      await this.assignFollowed(attached.scope, attachedAssigns, outputs, (instance.followedAttach ??= new Map()), by, true);
+    }
+  }
+
+  /**
+   * The outputs an instance HAS now (SPEC §4.3): each bound one whose binding resolves — not pending,
+   * not an error — and each its operation has produced, that fits its slot. Never a default, which is
+   * what a slot ends with only when nothing produced it; never an artifact, which is registered once,
+   * at the end; never a binding that has to run a call first.
+   */
+  private outputsSoFar(instance: Instance): Record<string, ResolvedValue> {
+    const outputs: Record<string, ResolvedValue> = {};
+    let scope: ResolutionScope | undefined;
+    for (const [name, slot] of Object.entries(instance.def.outputs ?? {})) {
+      if (isArtifactSlot(slot)) continue;
+      let value: ResolvedValue | undefined;
+      if (slot.binding !== undefined) {
+        scope ??= this.scopeFor(instance);
+        let r: Resolved;
+        try {
+          r = resolveRef(slot.binding, scope, slot.kind);
+        } catch {
+          continue;
+        }
+        if (isPending(r) || isResolveError(r)) continue;
+        value = r.value;
+      } else {
+        value = instance.outputs[name];
+      }
+      if (value === undefined || isByteStream(value) || this.validateSlotValue(name, slot, value)) continue;
+      outputs[name] = value;
+    }
+    return outputs;
+  }
+
+  /** Write each assigned output whose value is not the one last written there — the target's own value counting, the first time. */
+  private async assignFollowed(
+    scope: VarScope,
+    assigns: readonly ChildAssign[],
+    outputs: Record<string, ResolvedValue>,
+    followed: Map<string, string>,
+    by: string,
+    overConst: boolean,
+  ): Promise<void> {
+    for (const assign of assigns) {
+      if (!(assign.output in outputs)) continue;
+      const value = outputs[assign.output];
+      const now = canonicalOrUndefined(value);
+      if (now === undefined) continue;
+      const target = assignTarget(assign);
+      const last = followed.get(target);
+      if (last === now || last === REFUSED + now) continue;
+      // The first time, the target may hold it already — a resumed run's journaled value, or a default
+      // that happens to match: nothing to write.
+      if (last === undefined) {
+        let held: unknown;
+        try {
+          held = (assign.path ?? []).reduce<unknown>((at, step) => (at !== null && typeof at === "object" ? (at as Record<string, unknown>)[step] : undefined), scope.read(assign.var));
+        } catch {
+          held = undefined;
+        }
+        if (canonicalOrUndefined(held as ResolvedValue) === now) {
+          followed.set(target, now);
+          continue;
+        }
+      }
+      // Tried once per value. One that cannot go is marked REFUSED, so it is not tried again mid-run —
+      // and so the child's success, which compares against the value itself, tries it and says why.
+      followed.set(target, now);
+      const written = await this.writeAssigned(scope, assign, value, by, overConst);
+      if ("error" in written && followed.get(target) === now) followed.set(target, REFUSED + now);
+    }
+  }
+
   /** One host write: assigned where the name is declared, journaled as `var.written`, announced. */
-  private hostWrite(scope: VarScope, name: string, value: unknown, by: string): { key: string; version: number } | { error: string } {
+  private hostWrite(scope: VarScope, name: string, value: unknown, by: string, overConst = false): { key: string; version: number } | { error: string } {
     const assigned = new Set<string>();
     this.hostAssigning = assigned;
     let key: string;
     try {
-      key = scope.assign(name, value).key;
+      key = scope.assign(name, value, { overConst }).key;
     } catch (e) {
       return { error: (e as Error).message };
     } finally {
@@ -4643,6 +4823,8 @@ export class WorkflowEngine {
       for (const wake of [...(this.varWaiters.get(write.key) ?? [])]) wake(change);
     }
     if (this.uiDrawings.size > 0) this.redrawReading(writes.map((w) => w.key));
+    // A write may move an output's binding: whoever follows one sees it move (SPEC §4.3).
+    this.queueOutputFollow();
     const every = this.config.vars?.snapshotEvery ?? 64;
     this.writesSinceSnapshot += writes.length;
     if (every > 0 && this.writesSinceSnapshot >= every) {
@@ -7656,6 +7838,24 @@ function nonFiniteAt(
     return undefined;
   } finally {
     seen.delete(value);
+  }
+}
+
+/** Marks a followed value whose write was refused (`assignFollowed`) — no canonical JSON starts with it. */
+const REFUSED = "\u0000refused:";
+
+/** Where an assign writes — the variable, and the field inside it — as one key. */
+function assignTarget(assign: ChildAssign): string {
+  return [assign.var, ...(assign.path ?? [])].join(".");
+}
+
+/** A value as canonical JSON, to tell whether it changed — `undefined` for one that has no such form. */
+function canonicalOrUndefined(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return canonicalize(value as never);
+  } catch {
+    return undefined;
   }
 }
 

@@ -87,6 +87,9 @@ export const RENDER_CANVAS = "render_canvas";
 /** The user event a canvas node's "Run" sends — `{ node: '<id>' }` (SPEC §5.5). */
 export const CANVAS_RUN_EVENT = "canvas.run";
 
+/** The user event closing an opened canvas sends — no options (SPEC §5.5): the canvas state ends. */
+export const CANVAS_CLOSE_EVENT = "canvas.close";
+
 /**
  * One variable a canvas shows (SPEC §8.4), by name: its value in the run now — not the default its node
  * holds in the file — who owns it, its type, and whether a person may assign it. A backing workflow's

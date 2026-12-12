@@ -1603,14 +1603,18 @@ function siblingsOf(value: unknown, where: string, siblings: Record<string, Chil
   return [...(value as string[])];
 }
 
-/** A mount's `attach` (SPEC §5.5): the state mounted into the child, and its wiring from the child's scope. */
+/**
+ * A mount's `attach` (SPEC §5.5): the state mounted into the child, its wiring from the child's scope,
+ * and the child's outputs it is handed as they resolve (`assigns`).
+ */
 function attachOf(value: unknown, where: string, id: string, key: string, refs: StateRefOptions, lower: LowerOptions): NonNullable<LoadedChild["attach"]> {
   const a = value as ChildDecl["attach"] | null;
-  if (a === null || typeof a !== "object" || typeof a.state !== "string") throw new WorkflowLoadError(`${where}: must be { state: <state reference>, inputs? }`, id);
+  if (a === null || typeof a !== "object" || typeof a.state !== "string") throw new WorkflowLoadError(`${where}: must be { state: <state reference>, inputs?, assigns? }`, id);
   if (a.inputs !== undefined && (a.inputs === null || typeof a.inputs !== "object" || Array.isArray(a.inputs))) throw new WorkflowLoadError(`${where}.inputs: must be an object of bindings, by input`, id);
   const inputs: Record<string, Ref<InlineFamily>> = {};
   for (const [name, binding] of Object.entries(a.inputs ?? {})) inputs[name] = desugarBinding(binding, `${where}.inputs.${name}`, id, undefined, lower);
-  return { state: resolveChildRef(a.state, id, key, refs), ...(a.inputs !== undefined ? { inputs } : {}) };
+  const assigns = a.assigns !== undefined ? assignsOf(a.assigns, `${where}.assigns`, id) : [];
+  return { state: resolveChildRef(a.state, id, key, refs), ...(a.inputs !== undefined ? { inputs } : {}), ...(assigns.length > 0 ? { assigns } : {}) };
 }
 
 /** A mount's `assigns` (SPEC §5.5): which output goes to which variable on success. */
@@ -2303,13 +2307,15 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
     const loaded = desugarState(id, scoped.def, inherited, refs, childrenByParent.get(id), lower);
     loaded.id = variant;
     // A state ATTACHED by the mount that reached this variant (a backed canvas, SPEC §5.5) is one more
-    // child of it: async, enclosed by its scope, wired from it, and entered with it.
+    // child of it: async, enclosed by its scope, wired from it, entered with it, and handed this
+    // state's outputs as they resolve.
     if (attach !== undefined) {
       loaded.children = {
         ...(loaded.children ?? {}),
         [ATTACHED_CHILD]: { state: attach.state, ...(attach.inputs !== undefined ? { inputs: attach.inputs } : {}), async: true, encloses: true },
       };
       loaded.attached = [ATTACHED_CHILD];
+      if (attach.assigns !== undefined) loaded.attachedAssigns = attach.assigns;
     }
     // The variables in scope here (SPEC §4.8): this state's own, over those of the states enclosing it
     // in the same workflow — the nearest declaration wins, as a prototype lookup finds it. Every use

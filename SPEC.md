@@ -549,7 +549,9 @@ Parents own:
 
 Children do not directly mutate parent state.
 
-A parent's declared outputs are resolved when the parent terminates.
+A parent's declared outputs are resolved when the parent terminates. Where something takes them as
+they resolve — a mount's `assigns`, an attached state's (§4.3) — they are also handed on before then;
+what the parent returns is still what they are when it terminates.
 
 ## 4. Inputs, Outputs, and Artifacts
 
@@ -762,6 +764,36 @@ Outputs should be schema-validated when they are used for:
 - UI decisions.
 - Parent control flow.
 - Automation.
+
+**Outputs that resolve early.** An output HAS a value as soon as it resolves: a bound one when its
+binding resolves (is no longer pending, and is not an error), one the operation produces when the
+operation has produced it. A default is not a value it has — it is what the slot ends with when
+nothing produced one. What the state RETURNS is still resolved at termination, as above. But a
+variable that shows an output is filled as soon as the output has a value, and follows it if it
+changes later:
+
+- a mount's `assigns` (a canvas edge from a workflow node into a variable, §5.5) writes the output to
+  the parent's variable as it resolves, again whenever its value changes while the child runs, and at
+  the child's success only if that value is not the one already written;
+- an `attach`'s `assigns` (§5.5) hands the child's outputs to the state attached to it the same way —
+  a backed canvas's node named like its workflow's output shows the output while the canvas keeps
+  the workflow open.
+
+Each write is a variable write like any other (§4.8): journaled as `var.written` with the producing
+instance's address as `by`, so a resumed run has the value back, and does not write it again.
+
+> **As built (2026-12-12).** The engine keeps a set of the live instances something follows (a mount
+> with `assigns`, a state with `attachedAssigns`); every other instance pays nothing. A followed
+> instance's outputs are looked at (`outputsSoFar`) before each wait of its evaluation loop — so a
+> workflow whose own work is done while its attached canvas keeps it open has its outputs then, a
+> script's return value included — and after every variable write in the run, which may move a
+> binding (`.vars.draft`). Both are cheap: a binding is resolved against the instance's scope, and
+> nothing that has to run is run — a binding with a call in it, an artifact (`blob`) output, a stream,
+> or a value its slot refuses is left for termination. A target is written only when the output's
+> value differs from what was last written there (canonical JSON), the target's own value counting
+> the first time — which is what keeps a resumed run from writing it twice. A write that cannot be
+> made mid-run is skipped; at success it fails the child, as before. Writes wait for code in flight,
+> as any host write does, and the loop never waits on them.
 
 ### 4.4 Generic Passthrough Outputs
 
@@ -1343,9 +1375,8 @@ A `.canvas` file — [JSON Canvas 1.0](https://jsoncanvas.org/spec/1.0/), the op
 uses — loads as a state, so a whole graph can live in one file that other tools also open. Its id is
 its path without the suffix, as for any state file. The file is plain JSON Canvas with a few more keys
 on the file, on nodes and on edges, each named for what it is (no wrapper key), and no node types
-beyond the spec's four. A reader that knows nothing of hw draws the same picture. Files written with
-the older wrapper — `hw`, or before it `inklings` — are read by lifting what the wrapper holds to the
-level it sits on; only the flat keys are written.
+beyond the spec's four. A reader that knows nothing of hw draws the same picture. Only these flat keys
+are read; any other key is unknown, and binds nothing.
 
 A canvas is a workflow in either of two ways, freely mixed in one file:
 
@@ -1395,7 +1426,7 @@ every other edge is drawn only.
 | --- | --- |
 | variable → workflow | the input is bound to the variable |
 | workflow → workflow | the input is bound to the output (`.children.<from>.outputs.<output>`) |
-| workflow → variable | when the workflow succeeds, the output is ASSIGNED to the variable — a write, with the child's address as `by` |
+| workflow → variable | the output is ASSIGNED to the variable as soon as it has a value, and again whenever it changes (§4.3) — a write, with the child's address as `by` |
 
 `toPort` names the input at the edge's workflow end, `fromPort` the output. A variable end never takes
 a port: it has one value. Left out, a port is the end's only one on that side, else the one named like
@@ -1416,8 +1447,9 @@ another canvas, the canvas takes its inputs and returns its outputs as any state
 canvas mounted in its root scope:
 
 - **Named nodes bind to the workflow's names** — its inputs (a script's parameters), the variables its
-  root declares (a script's top-level `let`s, a state's `vars`) and its outputs (drawn when the
-  workflow ends). No edge is needed: the name is the link. A node whose name the workflow does not
+  root declares (a script's top-level `let`s, a state's `vars`) and its outputs (drawn as soon as
+  each has a value, §4.3 — when the workflow's own work is done, a script's return value included,
+  or earlier where its binding resolves earlier). No edge is needed: the name is the link. A node whose name the workflow does not
   have declares a variable of the canvas's own, in the canvas's scope, and is drawn as one.
 - **Scopes.** The canvas's scope's prototype is the workflow root's, so an inline node reads and
   assigns the workflow's variables through the chain (§4.8), and a change from the workflow redraws
@@ -1427,7 +1459,8 @@ canvas mounted in its root scope:
 - **The signature is the workflow's.** `role` is refused in a backed canvas: it is called as its
   workflow is.
 - **Opening it** starts a run of the workflow, or takes up one, as for any run; the canvas's own
-  workflow nodes run inside it as children.
+  workflow nodes run inside it as children. The run ends when a person closes the canvas, or stops
+  the run; the canvas state's outputs are the workflow's as they are then.
 
 **Running.** A canvas is translated into an hw state and runs as one; the engine adds nothing for it.
 The translation makes two states of one file:
@@ -1438,6 +1471,7 @@ The translation makes two states of one file:
 - **Opened** — by a person — its `sequence` is `[]`, and each workflow node has a rule entering it on
   `on_user_event('canvas.run', { node: '<id>' })`, so a person runs a node, and running it again is a
   new pass (§3.4). A node one of whose producers has never finished is refused, naming the producer.
+  It stays open until a person closes it (`on_user_event('canvas.close')`), or the run is stopped.
 
 A node runs as any state does: its transitions, waits and UI functions are its own. Where its
 drawings appear is §8.4's.
@@ -1462,11 +1496,8 @@ more than it:
   it, and always for a canvas that is mounted (by a state, or as a file node on another canvas), a
   canvas is read as called. `canvasStates` takes the same choice as `mode: "called" | "opened"`,
   `"called"` by default.
-- **Lifting.** `liftCanvas(document)` lifts `inklings`, then `hw`, onto each level, a flat key winning;
-  an edge's `from`/`to` become `fromPort`/`toPort`, and the file's `x`/`y`/`zoom` become `viewport`. The
-  older file-level `inputs`, `outputs` and `vars` are lifted as keys but not read: a wired canvas's
-  signature comes only from `role`. `href` and `offset` are ignored. Unknown keys and node types are
-  kept in the document and bind nothing.
+- **Only the flat format.** A canvas is read as it is; nothing is rewritten first. Unknown keys and node
+  types are kept in the document and bind nothing; a wired canvas's signature comes only from `role`.
 - **Variables.** Each top-level variable is a `vars` entry whose `default` is its node's value, marked
   `fileValue` so it stays out of the snapshot hash. A text node with a `schema` that is not a string's
   is parsed as JSON; empty text gives no default, and text that does not parse is a load error. A file
@@ -1498,9 +1529,12 @@ more than it:
   async; the `needs` an opened canvas uses are dropped, since the order already holds them.
 - **Opened.** As in the design: `render_canvas` as the operation (§8.4), `sequence: []`, each node
   mounted `async: true` with the rule `on_user_event('canvas.run', { node: '<id>' })`, and a wired
-  producer becoming the mount's `needs`. `on_user_event` must be registered as a LISTENING deferred
-  function (`deferred: true, listens: true`): that is what keeps the canvas waiting for the next "Run",
-  since `render_canvas` answers at once. Several nodes may run at once. A node one of whose `needs`
+  producer becoming the mount's `needs`; then a last rule, `close`:
+  `on_user_event('canvas.close')` → `terminate.success` (`CANVAS_CLOSE_EVENT`, new). Without it a
+  canvas with no workflow node listened for nothing and ended at once — and a backing workflow with
+  it. `on_user_event` must be registered as a LISTENING deferred function (`deferred: true, listens:
+  true`): that is what keeps the canvas waiting for the next "Run", since `render_canvas` answers at
+  once. Several nodes may run at once. A node one of whose `needs`
   has no successful record is refused: `instance.blocked` names the producer and the canvas goes on
   listening.
 - **Inline nodes are enclosed by the canvas** through a new mount flag, `ChildDecl.encloses: true`: a
@@ -1518,10 +1552,13 @@ more than it:
   nodes and its run rules, and draws itself; its scope's prototype is the workflow root's. A node
   named like a root variable of the workflow declares nothing and reads and writes the workflow's. One
   named like an input is a read-only variable of the board (`const`, default `.inputs.<name>`, wired
-  from the workflow's inputs). One named like an output is a read-only board variable holding the
-  node's default and is not updated: the workflow's outputs are the canvas state's, computed when the
-  workflow ends, and an opened workflow ends only when its board does — when the run is stopped,
-  since the board keeps listening. An edge assigning a workflow input or output is a load error.
+  from the workflow's inputs). One named like an output is a read-only board variable (`const`) that
+  holds the node's default until the output has a value: the mount's `attach.assigns` (new,
+  `LoadedState.attachedAssigns` on the variant) hands each output to it as it resolves and again when
+  it changes (§4.3), by the workflow's address — the one write a `const` takes (`VarScope.assign`'s
+  `overConst`, the engine's alone). The workflow's outputs are still the canvas state's, computed
+  when the workflow ends, and an opened workflow ends only when its board does — when a person
+  closes it or the run is stopped. An edge assigning a workflow input or output is a load error.
   Called, a backed canvas is the wrapper alone: its own nodes are a person's, and are not loaded.
 - **A node that fails ends the canvas.** It is an unhandled child failure (§3.3) like any other.
 - **`hw-ts` and `hw-tsx` compile as scripts**, as built on 2026-12-11 and still true: through the script
@@ -1532,10 +1569,10 @@ more than it:
 - **The snapshot hash** leaves out `canvas`'s default, every variable node's default and every input
   default a node holds (`fileValue` on a var, on an input, and on its `SlotMeta`).
 
-**Superseded (2026-12-11).** What the design of 2026-12-11 built and this one removed: text-node
-variables as VIEWS into `canvas` (`VarDecl.view`), `canvasVarStore` and `VfsWriter`, `VarStore.keeps`,
-the `hw` wrapper as the only spelling, text nodes that were variables by an identifier id, output
-values written as JSON text, a called canvas that ran nothing, and the file-level `hw` keys.
+**Superseded (2026-12-11).** Gone with the earlier design: text-node variables as views into `canvas`
+(`VarDecl.view`, `canvasVarStore`, `VfsWriter`, `VarStore.keeps`), output values written as JSON
+text, a called canvas that ran nothing, and every wrapped key — a file is read only in the flat format
+above.
 
 ## 6. Transition Expressions
 
@@ -3295,7 +3332,11 @@ nodes show:
   node's default, and redrawn when it changes. Editing it assigns the variable (`by: "ui"`), never the
   document, so a run's values never reach the file (§5.5). The host hands `render_canvas` the canvas
   scope's variables by name, each bound as a `$var` argument is (§8.3), with `assign` for each.
-- **Running.** A person's "Run" on a workflow node is the `canvas.run` user event its rule listens for.
+- **Running.** A person's "Run" on a workflow node is the `canvas.run` user event its rule listens for;
+  closing the canvas is `canvas.close`, which ends the canvas state.
+- **Outputs.** A node that shows an output — named like a backing workflow's, or wired from a workflow
+  node's — is drawn with the output's value as soon as it has one, and redrawn as it changes (§4.3);
+  before then it shows its default.
 
 **Where a workflow's drawings appear.** hw journals every drawing with the address of the instance
 that made it and the config it was drawn with (`ui.drawn`, SCRIPTS §18.1 and §19). Placing it is
@@ -3331,7 +3372,10 @@ differs from the text above, or says more than it:
   backing workflow has, else `"canvas"`), whether a person may assign it (a backing workflow's input
   or output may not), and its type. hw exports `RENDER_CANVAS`, `RENDER_CANVAS_SIGNATURE` (`canvas`,
   an object; `variables`, an optional object; returns `null`), `RenderCanvasArgs`,
-  `CanvasVariableDecl`, `CANVAS_VAR` and `CANVAS_RUN_EVENT` (`"canvas.run"`, its options `{ node }`).
+  `CanvasVariableDecl`, `CANVAS_VAR`, `CANVAS_RUN_EVENT` (`"canvas.run"`, its options `{ node }`) and
+  `CANVAS_CLOSE_EVENT` (`"canvas.close"`, no options; hw-ui exports it too).
+- **Outputs on the board** are variable writes (§4.3), so the hub needs nothing for them: the
+  `var.changed` of a node's variable redraws it, as for any other write.
 - **The host's half is `InteractionHub`.** Registered with `hub.draw(registry, "render_canvas", …)`,
   the drawing is bound to `canvas` as §8.3 says, and the hub reads each name in `variables` from the
   drawing's scope and hands the drawing `props.variables`: per name, `{ value, owner, schema?,

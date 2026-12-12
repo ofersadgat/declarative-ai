@@ -17,20 +17,20 @@ import "./verifyTracking.js";
 import { hostFunction, type ExecServices, type FunctionInputs, type InlineFamily, type ResolvedValue, type Signature } from "@declarative-ai/exec";
 import { SchemaValidator } from "@declarative-ai/validate";
 import {
+  CANVAS_CLOSE_EVENT,
   CANVAS_FILE_SCHEMA,
   CANVAS_RUN_EVENT,
   CANVAS_VAR,
   canvasStates,
   canvasVariableNodes,
   inlineWorkflowOf,
-  liftCanvas,
   mediaTypeOf,
   RENDER_CANVAS,
   RENDER_CANVAS_SIGNATURE,
   type JsonCanvas,
 } from "../src/canvas.js";
 import { WorkflowEngine } from "../src/engine.js";
-import type { StateDef } from "../src/format.js";
+import type { StateDef, WorkflowBundle } from "../src/format.js";
 import { InteractionHub, type HubDrawing } from "../src/interaction.js";
 import type { LoadedInstance } from "../src/load.js";
 import { loadBundle, loadBundleFromDir, snapshotHash, WorkflowLoadError } from "../src/loader.js";
@@ -101,8 +101,8 @@ function host(options: { onDrawing?: (d: HubDrawing) => void } = {}) {
   const hub = new InteractionHub({ ...(options.onDrawing !== undefined ? { onDrawing: options.onDrawing } : {}), nextDrawingId: () => "d1" });
   hub.draw(registry, RENDER_CANVAS, undefined, source);
   const load = (files: Record<string, unknown>, root: string, open = false) => loadBundle(files, root, { functions: registry.functions, ...(open ? { openCanvas: true } : {}) });
-  const start = (files: Record<string, unknown>, root: string, open = true) => {
-    const bundle = load(files, root, open);
+  const start = (files: Record<string, unknown>, root: string, open = true) => startWith(load(files, root, open));
+  const startWith = (bundle: WorkflowBundle) => {
     const persistence = new InMemoryPersistence();
     const engine = new WorkflowEngine({
       bundle,
@@ -117,7 +117,7 @@ function host(options: { onDrawing?: (d: HubDrawing) => void } = {}) {
       events().filter((e): e is Extract<EngineEvent, { type: T }> => e.type === type);
     return { engine, bundle, events, ofType };
   };
-  return { users, registry, hub, calls, load, start, run: (node: string) => users.send(`${CANVAS_RUN_EVENT}:${node}`) };
+  return { users, registry, hub, calls, load, start, startWith, run:(node: string) => users.send(`${CANVAS_RUN_EVENT}:${node}`) };
 }
 
 async function settled(): Promise<void> {
@@ -169,6 +169,29 @@ function begin(engine: WorkflowEngine, inputs: Record<string, ResolvedValue> = {
   };
 }
 
+/** A stopped run as a host loads it from its journal (SPEC §10.3): every instance entered, live unless it ended, with its operation's answer. */
+function loadedTree(events: readonly EngineEvent[], answers: Record<string, ResolvedValue> = {}): LoadedInstance {
+  type Node = LoadedInstance & { children: LoadedInstance[] };
+  const nodes = new Map<string, Node>();
+  let root: Node | undefined;
+  for (const event of events) {
+    if (event.type === "instance.entered") {
+      const node: Node = { id: event.instanceId, stateId: event.stateId, inputs: event.inputs, live: true, children: [], ...(event.childKey !== undefined ? { childKey: event.childKey } : {}) };
+      const parent = event.parentInstanceId !== undefined ? nodes.get(event.parentInstanceId) : undefined;
+      if (parent === undefined) root = node;
+      else parent.children.push(node);
+      nodes.set(node.id, node);
+    } else if (event.type === "operation.completed") {
+      const node = nodes.get(event.instanceId)!;
+      node.operation = { value: answers[node.stateId] ?? ((event.value ?? null) as ResolvedValue) };
+    } else if (event.type === "instance.terminated") {
+      const node = nodes.get(event.instanceId);
+      if (node !== undefined) Object.assign(node, { live: false, outcome: event.outcome });
+    }
+  }
+  return root!;
+}
+
 // --- reading --------------------------------------------------------------------------------------------
 
 describe("reading a canvas", () => {
@@ -195,35 +218,32 @@ describe("reading a canvas", () => {
     });
     expect(def.sequence).toEqual([]);
     expect(def.children).toEqual({ shout: { state: "board/shout", encloses: true, async: true, inputs: { text: ".vars.idea" }, assigns: [{ output: "result", var: "out" }] } });
-    expect(def.transitions).toEqual([{ name: "run shout", when: "on_user_event('canvas.run', { node: 'shout' })", to: "shout" }]);
+    expect(def.transitions).toEqual([
+      { name: "run shout", when: "on_user_event('canvas.run', { node: 'shout' })", to: "shout" },
+      { name: "close", when: "on_user_event('canvas.close')", to: "terminate.success" },
+    ]);
     expect(states["board/shout"]).toEqual(SHOUT);
   });
 
-  it("lifts an older hw or inklings wrapper to its level, a flat key winning", () => {
-    const old: JsonCanvas = {
-      inklings: { label: "Oldest", description: "kept" },
-      hw: { label: "Old" },
+  it("reads only the flat keys: an older hw or inklings wrapper is an unknown key, and binds nothing", () => {
+    const old = {
+      inklings: { label: "Oldest", workflow: "w.json" },
+      hw: { label: "Old", inputs: { idea: {} }, outputs: { out: {} } },
       nodes: [
-        { id: "idea", type: "text", text: "a canvas", ...at, hw: { name: "idea" } },
-        { id: "n", type: "text", text: "7", ...at, inklings: { name: "older", schema: { type: "string" } }, hw: { name: "count" }, schema: { type: "integer" } },
+        { id: "idea", type: "text", text: "a canvas", ...at, hw: { name: "idea", role: "input" } },
+        { id: "n", type: "text", text: "7", ...at, inklings: { name: "older" } },
         { id: "shout", type: "text", text: fence("hw", SHOUT), ...at },
-        { id: "out", type: "text", text: "", ...at, inklings: { name: "out" } },
       ],
-      edges: [
-        { id: "e1", fromNode: "idea", toNode: "shout", hw: { to: "text" } },
-        { id: "e2", fromNode: "shout", toNode: "out", hw: { from: "result" }, fromPort: "result" },
-      ],
+      edges: [{ id: "e1", fromNode: "shout", toNode: "idea", hw: { from: "result", to: "text" } }],
     } as unknown as JsonCanvas;
-    const lifted = liftCanvas(old);
-    expect(lifted).toMatchObject({ label: "Old", description: "kept" });
-    expect(lifted).not.toHaveProperty("hw");
-    expect(lifted.nodes![1]).toMatchObject({ name: "count", schema: { type: "integer" } });
-    expect(lifted.edges![0]).toMatchObject({ toPort: "text" });
-    expect(lifted.edges![1]).toMatchObject({ fromPort: "result" });
     const states = canvasStates(old, "b");
-    expect(states["b"]).toMatchObject({ label: "Old", description: "kept" });
-    expect(states["b"]!.vars!["count"]).toMatchObject({ schema: { type: "integer" }, default: 7 });
-    expect(states["b"]!.children!["shout"]).toMatchObject({ inputs: { text: ".vars.idea" }, assigns: [{ output: "result", var: "out" }] });
+    const def = states["b"]!;
+    expect(def).not.toHaveProperty("label");
+    expect(def).not.toHaveProperty("inputs");
+    expect(def).not.toHaveProperty("outputs");
+    // No node is named, so none is a variable, and the edge joins a note: it is drawn only.
+    expect(Object.keys(def.vars!)).toEqual([CANVAS_VAR]);
+    expect(def.children).toEqual({ shout: { state: "b/shout", encloses: true } });
   });
 
   it("ignores keys and node types it does not know", () => {
@@ -493,6 +513,41 @@ describe("an opened canvas", () => {
     expect(() => h.load({ "b.canvas": doc, "tools/shout.json": reads }, "b", true)).toThrow(/idea/);
   });
 
+  it("assigns a node's output to its variable as soon as the output resolves, while the node still runs — and once", async () => {
+    /** Its output is bound to its input, so it resolves at once; it ends only when told. */
+    const ECHO = {
+      inputs: { text: { schema: { type: "string" } } },
+      outputs: { result: { schema: { type: "string" }, binding: ".inputs.text" } },
+      sequence: [],
+      transitions: [{ when: "on_user_event('done')", to: "terminate.success" }],
+    };
+    const doc: JsonCanvas = {
+      nodes: [
+        { id: "idea", type: "text", name: "idea", text: "early", ...at },
+        { id: "echo", type: "text", text: fence("hw", ECHO), ...at },
+        { id: "out", type: "text", name: "out", text: "", ...at },
+      ],
+      edges: [
+        { id: "e1", fromNode: "idea", toNode: "echo" },
+        { id: "e2", fromNode: "echo", toNode: "out", fromPort: "result" },
+      ],
+    };
+    const h = host();
+    const { engine, ofType } = h.start({ "b.canvas": doc }, "b");
+    const stop = begin(engine);
+    await settled();
+    h.run("echo");
+    await settled();
+    expect(h.users.listening("done:")).toBe(true);
+    expect(engine.vars("/")!.read("out")).toBe("early");
+    h.users.send("done:");
+    await settled();
+    expect(ofType("instance.terminated").some((e) => e.stateId === "b/echo" && e.outcome === "success")).toBe(true);
+    // The success wrote nothing more: the value was already there.
+    expect(ofType("var.written").filter((e) => e.key === "out#/").map((e) => e.by)).toEqual(["echo"]);
+    await stop();
+  });
+
   it("refuses to run a node whose wired producer has never finished, naming it", async () => {
     const doc: JsonCanvas = {
       nodes: [
@@ -643,7 +698,9 @@ describe("a canvas that is the UI of a workflow", () => {
     expect(states["b"]).toEqual({
       inputs: { topic: { schema: { type: "string" }, optional: true } },
       outputs: { answer: { schema: { type: "string" }, binding: ".children.workflow.output.answer" } },
-      children: { workflow: { state: "w", inputs: { topic: ".inputs.topic" }, attach: { state: "b/$canvas", inputs: { topic: ".inputs.topic" } } } },
+      children: {
+        workflow: { state: "w", inputs: { topic: ".inputs.topic" }, attach: { state: "b/$canvas", inputs: { topic: ".inputs.topic" }, assigns: [{ output: "answer", var: "answer" }] } },
+      },
       sequence: ["workflow"],
     });
     const board = states["b/$canvas"]!;
@@ -690,10 +747,111 @@ describe("a canvas that is the UI of a workflow", () => {
     await stop();
   });
 
+  it("opened: a node named like the workflow's output shows it as soon as the workflow's own work is done, the canvas still open", async () => {
+    const drawn: HubDrawing[] = [];
+    const h = host({ onDrawing: (d) => drawn.push(structuredClone(d)) });
+    const { engine, ofType } = h.start(files(backed), "b");
+    const stop = begin(engine, { topic: "given" });
+    await settled();
+    // The workflow is still running — its board keeps it open — and its output has resolved.
+    expect(ofType("instance.terminated").some((e) => e.stateId === "w")).toBe(false);
+    expect(engine.vars("workflow/$attached")!.read("answer")).toBe("GIVEN");
+    expect(ofType("var.written").filter((e) => e.key === "answer#workflow/$attached").map((e) => e.by)).toEqual(["workflow"]);
+    const views = drawn.filter((d) => d.component === RENDER_CANVAS).at(-1)!.props["variables"] as Record<string, { value: unknown; readOnly?: boolean }>;
+    expect(views["answer"]).toMatchObject({ value: "GIVEN", readOnly: true });
+    // Still the workflow's, not a person's.
+    expect(await h.hub.assignVariable("d1", "answer", "mine")).toEqual({ error: expect.stringMatching(/does not assign/) });
+    await stop();
+  });
+
+  it("opened: a node named like an output bound to a root variable follows the variable as it is set", async () => {
+    const ECHOES: StateDef = {
+      vars: { draft: { schema: { type: "string" } } },
+      outputs: { echo: { schema: { type: "string" }, binding: ".vars.draft" } },
+    } as unknown as StateDef;
+    const doc: JsonCanvas = {
+      workflow: "e.json",
+      nodes: [
+        { id: "draft", type: "text", name: "draft", text: "", ...at },
+        { id: "echo", type: "text", name: "echo", text: "not yet", ...at },
+      ],
+    };
+    const h = host();
+    const { engine, ofType } = h.start({ "e.json": ECHOES, "b.canvas": doc }, "b");
+    const stop = begin(engine);
+    await settled();
+    const board = engine.vars("workflow/$attached")!;
+    expect(board.read("echo")).toBe("not yet");
+    await h.hub.assignVariable("d1", "draft", "first");
+    await settled();
+    expect(board.read("echo")).toBe("first");
+    await h.hub.assignVariable("d1", "draft", "second");
+    await settled();
+    expect(board.read("echo")).toBe("second");
+    expect(ofType("var.written").filter((e) => e.key === "echo#workflow/$attached").map((e) => e.by)).toEqual(["workflow", "workflow"]);
+    await stop();
+  });
+
+  it("opened: runs until a person closes it, and the canvas state's outputs are what they are then", async () => {
+    const ECHOES = { vars: { draft: { schema: { type: "string" } } }, outputs: { echo: { schema: { type: "string" }, binding: ".vars.draft" } } };
+    const doc: JsonCanvas = { workflow: "e.json", nodes: [{ id: "draft", type: "text", name: "draft", text: "", ...at }] };
+    const h = host();
+    const { engine } = h.start({ "e.json": ECHOES, "b.canvas": doc }, "b");
+    const run = engine.run({ inputs: {} });
+    await settled();
+    expect(h.users.listening(`${CANVAS_CLOSE_EVENT}:`)).toBe(true);
+    await h.hub.assignVariable("d1", "draft", "at the close");
+    h.users.send(`${CANVAS_CLOSE_EVENT}:`);
+    const result = await run;
+    expect(result.outcome).toBe("success");
+    expect(result.outputs).toEqual({ echo: "at the close" });
+  });
+
+  it("opened: a script's return value fills the node named like its output, the canvas still open", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hw-canvas-backed-"));
+    try {
+      writeFileSync(join(dir, "w.ts"), `export default async function (topic: string): Promise<{ answer: string }> {\n  return { answer: topic + "!" };\n}`);
+      const doc: JsonCanvas = { workflow: "w.ts", nodes: [{ id: "answer", type: "text", name: "answer", text: "not yet", ...at }] };
+      writeFileSync(join(dir, "b.canvas"), JSON.stringify(doc));
+      const h = host();
+      const bundle = await loadBundleFromDir(dir, "b", { functions: h.registry.functions, openCanvas: true });
+      const { engine, ofType } = h.startWith(bundle);
+      const stop = begin(engine, { topic: "returned" });
+      await settled();
+      expect(ofType("instance.terminated").some((e) => e.stateId === "w")).toBe(false);
+      expect(engine.vars("workflow/$attached")!.read("answer")).toBe("returned!");
+      await stop();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("opened: a resumed run keeps the outputs its nodes were handed, and writes them no second time", async () => {
+    const h = host();
+    const first = h.start(files(backed), "b");
+    const stop = begin(first.engine, { topic: "kept" });
+    await settled();
+    expect(first.engine.vars("workflow/$attached")!.read("answer")).toBe("KEPT");
+    const events = first.events();
+    await stop();
+    // A host reads a call's answer from its record store; here it is what `upper` answered.
+    const loaded = loadedTree(events, { "w/step": { result: "KEPT" } });
+    const again = h.start(files(backed), "b");
+    const controller = new AbortController();
+    const resumed = again.engine.loadRun(loaded, { inputs: { topic: "kept" }, heap: heapImageOf(events), abortSignal: controller.signal } as never);
+    await settled();
+    expect(again.engine.vars("workflow/$attached")!.read("answer")).toBe("KEPT");
+    expect(again.ofType("var.written").filter((e) => e.key.startsWith("answer#"))).toEqual([]);
+    expect(h.calls).toEqual(["kept"]);
+    controller.abort();
+    await resumed.catch(() => undefined);
+  });
+
   it("called: is the workflow, with its signature — the board is a person's, and not run", async () => {
     const h = host();
     const { engine, bundle } = h.start(files(backed), "b", false);
     expect(Object.keys(bundle.states).filter((id) => id.startsWith("b"))).toEqual(["b"]);
+    expect(bundle.states["b"]!.children!["workflow"]!.attach).toBeUndefined();
     const result = await engine.run({ inputs: { topic: "called" } });
     expect(result.outputs).toEqual({ answer: "CALLED" });
   });

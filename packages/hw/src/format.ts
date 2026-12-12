@@ -1052,11 +1052,12 @@ export interface ChildDecl {
    */
   needs?: string[];
   /**
-   * Outputs ASSIGNED to variables when this child succeeds (SPEC §5.5, a canvas edge from a workflow
-   * node to a variable): each a write of the variable the name resolves to from the parent, with the
-   * child's address as `by`. A `path` writes a field inside the variable's object (a variable inside
-   * a canvas group): the object is copied with that field set, and the copy assigned. Written by the
-   * canvas reader.
+   * Outputs ASSIGNED to variables (SPEC §5.5, a canvas edge from a workflow node to a variable): each
+   * a write of the variable the name resolves to from the parent, with the child's address as `by` —
+   * made as soon as the output RESOLVES, again whenever its value changes while the child runs (SPEC
+   * §4.3), and at the child's success unless that value was already assigned. A `path` writes a field
+   * inside the variable's object (a variable inside a canvas group): the object is copied with that
+   * field set, and the copy assigned. Written by the canvas reader.
    */
   assigns?: ChildAssign[];
   /**
@@ -1071,16 +1072,19 @@ export interface ChildDecl {
    * an async child of its own, under the key {@link ATTACHED_CHILD}, entered when the child is entered
    * and before its operation, enclosed by its scope, and wired from its scope by `inputs`. It moves no
    * cursor; the child ends when it and the rest of the child's work have (an opened canvas is there
-   * while a person has it). The child loads as a variant that carries the mount. Written by the canvas
-   * reader.
+   * while a person has it). The child loads as a variant that carries the mount. `assigns` hands the
+   * CHILD's outputs to the attached state as they resolve (SPEC §4.3): each a write, by the child's
+   * address, of a variable the attached state's scope reaches — a `const` one included, which nothing
+   * else writes. Written by the canvas reader: a backed canvas's nodes named like its workflow's
+   * outputs.
    */
-  attach?: { state: string; inputs?: Record<string, BindingDecl> };
+  attach?: { state: string; inputs?: Record<string, BindingDecl>; assigns?: ChildAssign[] };
 }
 
 /** The key a state {@link ChildDecl.attach}ed to a child is mounted under in it. No authored key starts with `$`. */
 export const ATTACHED_CHILD = "$attached";
 
-/** One output a child's success assigns to a variable — see {@link ChildDecl.assigns}. */
+/** One output assigned to a variable as it resolves — see {@link ChildDecl.assigns} and `ChildDecl.attach`. */
 export interface ChildAssign {
   output: string;
   var: string;
@@ -1323,6 +1327,8 @@ export interface LoadedState
    * instance starts, async, moving no cursor. Only a variant carries any.
    */
   attached?: string[];
+  /** This state's outputs handed to its attached child as they resolve — `ChildDecl.attach.assigns`. */
+  attachedAssigns?: ChildAssign[];
   /**
    * Every variable VISIBLE here — this state's own and those of the states enclosing it in the same
    * workflow (§4.8) — by name, mapped to the (variant) id of the state that declares it, the nearest
@@ -1557,7 +1563,7 @@ export interface LoadedChild {
   transitions?: LoadedTransition[];
   /** Siblings that must have succeeded before a rule may enter this mount — `ChildDecl.needs`. */
   needs?: string[];
-  /** Outputs assigned to variables when this child succeeds — `ChildDecl.assigns`. */
+  /** Outputs assigned to variables as they resolve, and when this child succeeds — `ChildDecl.assigns`. */
   assigns?: ChildAssign[];
   /** The mount is enclosed by the parent's scope whatever the ids say — `ChildDecl.encloses`. */
   encloses?: true;
@@ -1565,7 +1571,7 @@ export interface LoadedChild {
    * The state attached to this child — `ChildDecl.attach`, its reference resolved and its wiring
    * lowered. The loader mounts it on the variant of the child this mount reaches.
    */
-  attach?: { state: string; inputs?: Record<string, Ref<InlineFamily>> };
+  attach?: { state: string; inputs?: Record<string, Ref<InlineFamily>>; assigns?: ChildAssign[] };
 }
 
 /** A loaded workflow: the root state ID plus every reachable state, keyed by state ID. */

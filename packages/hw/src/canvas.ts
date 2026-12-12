@@ -4,10 +4,10 @@
  * A `.canvas` file — JSON Canvas 1.0, the open format Obsidian uses — loads as a state whose id is its
  * path without the suffix. What hw reads are a few more keys on the file, on nodes and on edges, each
  * named for what it is (`name`, `role`, `schema`, `slot`, `inputs`, `workflow`, `fromPort`,
- * `toPort`), so a reader that knows nothing of hw draws the same canvas. A file written with the older
- * wrapper — `hw`, or before it `inklings` — is read by lifting what the wrapper holds to the level it
- * sits on ({@link liftCanvas}). This module reads a canvas document into the state documents it IS,
- * which `loadBundle` then loads like any other; nothing downstream knows a canvas was involved.
+ * `toPort`), so a reader that knows nothing of hw draws the same canvas. Only these flat keys are read;
+ * any other key is unknown and binds nothing. This module reads a canvas document into the state
+ * documents it IS, which `loadBundle` then loads like any other; nothing downstream knows a canvas
+ * was involved.
  *
  *  - A node of any type with a `name` is a VARIABLE: a text node's text (parsed as JSON when its
  *    `schema` is not a string's), a file node's reference, a link node's URL, a group's object of the
@@ -16,12 +16,12 @@
  *    the state `<canvas id>/<node id>`, enclosed by the canvas — it reads and assigns its variables.
  *  - A file node naming a workflow is a child MOUNT from elsewhere, starting a scope chain of its own.
  *  - An edge binds when it joins a variable and a workflow node, or two workflow nodes: into an input,
- *    from a sibling's output, or an output ASSIGNED to a variable when its node succeeds.
+ *    from a sibling's output, or an output ASSIGNED to a variable as soon as it has a value (SPEC §4.3).
  *  - `role` gives a wired canvas its signature; `workflow` makes the canvas the UI of that workflow,
- *    its named nodes bound to the workflow's own names.
+ *    its named nodes bound to the workflow's own names — an output's shown as soon as it resolves.
  *  - Read for a CALL, the canvas runs the nodes its outputs need, in order; read as OPENED by a person,
  *    nothing runs by itself and each node is entered by a rule listening for
- *    `on_user_event('canvas.run', { node: '<id>' })`.
+ *    `on_user_event('canvas.run', { node: '<id>' })`, until `canvas.close` ends it.
  *
  * Layout — positions, sizes, colours, the view — is not hw's. The loader reads none of it, and what
  * the file holds as values (a variable's default, the document itself) is kept out of the snapshot hash.
@@ -41,6 +41,9 @@ export const CANVAS_VAR = "canvas";
 
 /** The user event a person's "Run" on a canvas node is (SPEC §5.5): `{ node: '<id>' }`. */
 export const CANVAS_RUN_EVENT = "canvas.run";
+
+/** The user event a person's closing an opened canvas is (SPEC §5.5): the canvas state ends, successfully. */
+export const CANVAS_CLOSE_EVENT = "canvas.close";
 
 /** The host function a canvas's run rules listen through. It must be registered as a LISTENING deferred function. */
 export const ON_USER_EVENT = "on_user_event";
@@ -104,11 +107,6 @@ export interface CanvasNodeKeys {
   inputs?: Record<string, BindingDecl>;
 }
 
-/** What an older canvas kept under `hw` (or `inklings`) on a node — read by lifting it (see {@link liftCanvas}). */
-export interface CanvasNodeHw extends CanvasNodeKeys {
-  [key: string]: unknown;
-}
-
 interface CanvasNodeBase extends CanvasNodeKeys {
   id: string;
   x: number;
@@ -116,8 +114,6 @@ interface CanvasNodeBase extends CanvasNodeKeys {
   width: number;
   height: number;
   color?: string;
-  /** The older wrapper, lifted when read. */
-  hw?: CanvasNodeHw;
   [key: string]: unknown;
 }
 
@@ -142,13 +138,6 @@ export interface CanvasGroupNode extends CanvasNodeBase {
 }
 export type CanvasNode = CanvasTextNode | CanvasFileNode | CanvasLinkNode | CanvasGroupNode;
 
-/** What an older canvas kept under `hw` on an edge: `from` is now `fromPort`, `to` is `toPort`. */
-export interface CanvasEdgeHw {
-  from?: string;
-  to?: string;
-  [key: string]: unknown;
-}
-
 export interface CanvasEdge {
   id: string;
   fromNode: string;
@@ -163,8 +152,6 @@ export interface CanvasEdge {
   fromPort?: string;
   /** The input at the edge's workflow end it enters — optional likewise. */
   toPort?: string;
-  /** The older wrapper, lifted when read. */
-  hw?: CanvasEdgeHw;
   [key: string]: unknown;
 }
 
@@ -184,8 +171,6 @@ export interface JsonCanvas {
   label?: string;
   description?: string;
   viewport?: CanvasViewport;
-  /** The older wrapper, lifted when read. */
-  hw?: Record<string, unknown>;
   [key: string]: unknown;
 }
 
@@ -213,9 +198,6 @@ const WORKFLOW_FILE = /\.(canvas|state\.json|json|ya?ml|tsx|ts|js)$/i;
 
 /** A key a workflow node is mounted under — its id, which has to read back out of `.children.<key>`. */
 const CHILD_KEY = /^[A-Za-z0-9_-]+$/;
-
-/** The wrappers an older canvas kept hw's keys in, oldest first: lifted in this order, a newer one winning. */
-const LEGACY_WRAPPERS = ["inklings", "hw"] as const;
 
 /** What compiles an inline `hw-ts` node: its states, by id — `<canvas id>/<node id>` and what is under it. */
 export type InlineScriptCompiler = (request: { stateId: string; source: string; file: string }) => Record<string, StateDef>;
@@ -262,55 +244,6 @@ export function workflowFileId(file: string): string | undefined {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-/** One level's own keys over what its older wrappers held: `inklings`, then `hw`, then the flat keys win. */
-function lifted<T extends Record<string, unknown>>(level: T): T {
-  let out: Record<string, unknown> = {};
-  for (const wrapper of LEGACY_WRAPPERS) if (isObject(level[wrapper])) out = { ...out, ...(level[wrapper] as Record<string, unknown>) };
-  const own = { ...level } as Record<string, unknown>;
-  for (const wrapper of LEGACY_WRAPPERS) delete own[wrapper];
-  return { ...out, ...own } as T;
-}
-
-/**
- * A canvas document with its older wrappers lifted (SPEC §5.5): what a file, node or edge kept under
- * `hw` — or before it `inklings` — sits on the level itself, a flat key winning over a lifted one. An
- * edge's `from`/`to` become `fromPort`/`toPort`; the file's `x`/`y`/`zoom` become `viewport`. Nothing
- * else changes: unknown keys stay, for the board that wrote them.
- */
-export function liftCanvas(document: JsonCanvas): JsonCanvas {
-  const file = lifted(document as Record<string, unknown>) as JsonCanvas & { x?: unknown; y?: unknown; zoom?: unknown };
-  if (file.viewport === undefined && (typeof file.x === "number" || typeof file.y === "number" || typeof file.zoom === "number")) {
-    file.viewport = {
-      ...(typeof file.x === "number" ? { x: file.x } : {}),
-      ...(typeof file.y === "number" ? { y: file.y } : {}),
-      ...(typeof file.zoom === "number" ? { zoom: file.zoom } : {}),
-    };
-  }
-  if (file.viewport !== undefined) {
-    delete file.x;
-    delete file.y;
-    delete file.zoom;
-  }
-  if (Array.isArray(document.nodes)) file.nodes = document.nodes.map((node) => (isObject(node) ? lifted(node) : node));
-  if (Array.isArray(document.edges)) {
-    file.edges = document.edges.map((edge) => {
-      if (!isObject(edge)) return edge;
-      const legacy: Record<string, unknown> = {};
-      for (const wrapper of LEGACY_WRAPPERS) {
-        const held = (edge as Record<string, unknown>)[wrapper];
-        if (!isObject(held)) continue;
-        if (held["from"] !== undefined) legacy["fromPort"] = held["from"];
-        if (held["to"] !== undefined) legacy["toPort"] = held["to"];
-      }
-      const out = lifted(edge) as CanvasEdge & { from?: unknown; to?: unknown };
-      if (out.from !== undefined && legacy["fromPort"] !== undefined) delete out.from;
-      if (out.to !== undefined && legacy["toPort"] !== undefined) delete out.to;
-      return { ...legacy, ...out } as CanvasEdge;
-    });
-  }
-  return file;
 }
 
 /** The type a variable node has without a `schema` (SPEC §5.5). */
@@ -447,7 +380,7 @@ export interface CanvasVariableNode {
  */
 export function canvasVariableNodes(document: unknown): CanvasVariableNode[] {
   if (!isObject(document)) return [];
-  const { vars } = readVariables(liftCanvas(document as JsonCanvas));
+  const { vars } = readVariables(document as JsonCanvas);
   return vars.map((v) => ({ node: v.node.id, path: pathOf(v) }));
 }
 
@@ -569,7 +502,7 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
   if (!isObject(document)) fail("a canvas file must hold a JSON object");
   if (document["nodes"] !== undefined && !Array.isArray(document["nodes"])) fail("'nodes' must be an array");
   if (document["edges"] !== undefined && !Array.isArray(document["edges"])) fail("'edges' must be an array");
-  const doc = liftCanvas(document as JsonCanvas);
+  const doc = document as JsonCanvas;
   const mode = options.mode ?? "called";
   const nodes = doc.nodes ?? [];
   const edges = doc.edges ?? [];
@@ -622,6 +555,8 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
   const shown: Record<string, CanvasVariableDecl> = {};
   /** Inputs of a backing workflow the board reads, wired from the workflow's scope. */
   const boardInputs: Record<string, ParameterDecl> = {};
+  /** Outputs of a backing workflow the board shows, handed to its variables as they resolve. */
+  const boardOutputs: ChildAssign[] = [];
   /** The type each top-level variable has in the run — the workflow's, for one bound to it. */
   const typeOf = new Map<string, JsonSchema | undefined>();
   for (const v of top) {
@@ -646,8 +581,11 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
         boardInputs[v.name] = { schema, optional: true };
         vars[v.name] = { schema, default: `.inputs.${v.name}`, const: true };
       } else {
-        // An output is drawn when the workflow ends; until then the node shows its default.
+        // An output is handed to the node as soon as it resolves, and again whenever it changes
+        // (SPEC §4.3) — the attach's `assigns`; until then the node shows its default. Nothing else
+        // writes it.
         vars[v.name] = { schema, ...(v.value !== undefined ? { default: v.value as JsonValue, fileValue: true as const } : {}), const: true };
+        boardOutputs.push({ output: v.name, var: v.name });
       }
       shown[v.name] = { owner: "workflow", readOnly: true, schema };
       continue;
@@ -817,6 +755,9 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
       // `.event`-free and literal: the node's id is all a person's "Run" names.
       transitions.push({ name: `run ${id}`, when: `${ON_USER_EVENT}('${CANVAS_RUN_EVENT}', { node: '${id.replace(/'/g, "\\'")}' })`, to: id });
     }
+    // Open until a person closes it — or the run is stopped. Without this a canvas with no workflow
+    // node listened for nothing and ended at once, and a backing workflow with it.
+    transitions.push({ name: "close", when: `${ON_USER_EVENT}('${CANVAS_CLOSE_EVENT}')`, to: "terminate.success" });
   } else {
     // Called: the nodes the outputs need, producers first.
     const needed = new Set<string>();
@@ -890,7 +831,9 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
       [CANVAS_WORKFLOW_CHILD]: {
         state: workflowRef!,
         ...(Object.keys(wiring).length > 0 ? { inputs: wiring } : {}),
-        ...(mode === "opened" ? { attach: { state: boardId, ...(Object.keys(attachInputs).length > 0 ? { inputs: attachInputs } : {}) } } : {}),
+        ...(mode === "opened"
+          ? { attach: { state: boardId, ...(Object.keys(attachInputs).length > 0 ? { inputs: attachInputs } : {}), ...(boardOutputs.length > 0 ? { assigns: boardOutputs } : {}) } }
+          : {}),
       },
     },
     sequence: [CANVAS_WORKFLOW_CHILD],
