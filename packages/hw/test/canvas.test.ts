@@ -720,9 +720,6 @@ describe("a called canvas", () => {
     expect(() => canvasStates(cyclic, "c")).toThrow(/cycle: (a → b → a|b → a → b)/);
     // Opened, nothing runs by itself, and there is no order to find.
     expect(canvasStates(cyclic, "c", { mode: "opened" }).c!.sequence).toEqual([]);
-    const grouped = (role: "input" | "variable"): JsonCanvas => ({ nodes: [{ id: "g", type: "group", role: "output", ...at }, { id: "m", type: "text", role, text: "", x: 10, y: 10, width: 10, height: 10 }] });
-    expect(() => canvasStates(grouped("input"), "c")).toThrow(/node 'm' sits inside the group 'g'.*put "input" on the group/);
-    expect(canvasStates(grouped("variable"), "c").c!.outputs).toEqual({ g: { schema: { type: "object", properties: { m: { type: "string" } } }, binding: ".vars.g" } });
   });
 });
 
@@ -935,6 +932,174 @@ describe("a canvas that is the UI of a workflow", () => {
     expect(bundle.states["b"]!.children!["workflow"]!.attach).toBeUndefined();
     const result = await engine.run({ inputs: { topic: "called" } });
     expect(result.outputs).toEqual({ answer: "CALLED" });
+  });
+});
+
+// --- members of a group with a role of their own -----------------------------------------------------------
+
+describe("a member of a group variable with a role of its own", () => {
+  /** A group's rectangle, and a member's inside it. */
+  const box = (x: number) => ({ x, y: 0, width: 1000, height: 400 });
+  const inside = (x: number, i: number) => ({ x: x + 10 + i * 200, y: 10, width: 100, height: 50 });
+
+  /** form (variable) holds topic (input) and tone (variable); topic → shout → result.loud (output) and answer (output). */
+  const WIRED: JsonCanvas = {
+    nodes: [
+      { id: "form", type: "group", role: "variable", ...box(0) },
+      { id: "topic", type: "text", role: "input", text: "the default", ...inside(0, 0) },
+      { id: "tone", type: "text", role: "variable", text: "calm", ...inside(0, 1) },
+      { id: "shout", type: "text", text: fence("hw", SHOUT), x: 0, y: 1000, width: 100, height: 50 },
+      { id: "result", type: "group", role: "variable", ...box(2000) },
+      { id: "loud", type: "text", role: "output", text: "", ...inside(2000, 0) },
+      { id: "kept", type: "text", role: "variable", text: "untouched", ...inside(2000, 1) },
+    ],
+    edges: [
+      { id: "e1", fromNode: "topic", toNode: "shout" },
+      { id: "e2", fromNode: "shout", toNode: "loud" },
+    ],
+  };
+
+  it("wired: an input member is in the signature and fills its field of the group at entry", async () => {
+    const def = canvasStates(WIRED, "w").w!;
+    expect(def.inputs).toEqual({ topic: { schema: { type: "string" }, default: "the default", fileValue: true } });
+    expect(def.vars!["form"]).toEqual({
+      schema: { type: "object", properties: { topic: { type: "string" }, tone: { type: "string" } } },
+      default: { topic: "the default", tone: "calm" },
+      fileValue: true,
+      boundFields: [{ path: ["topic"], binding: ".inputs.topic" }],
+    });
+    expect(def.children!["shout"]!.inputs).toEqual({ text: ".vars.form.topic" });
+    const h = host();
+    const { engine } = h.start({ "w.canvas": WIRED }, "w");
+    const stop = begin(engine, { topic: "given" });
+    await settled();
+    expect(engine.vars("/")!.read("form")).toEqual({ topic: "given", tone: "calm" });
+    await stop();
+  });
+
+  it("wired: an output member is in the signature, filled as soon as it has a value, its field of the group following", async () => {
+    const def = canvasStates(WIRED, "w").w!;
+    expect(def.outputs).toEqual({ loud: { schema: { type: "string" }, binding: ".vars.result.loud" } });
+    expect(def.children!["shout"]!.assigns).toEqual([{ output: "result", var: "result", path: ["loud"] }]);
+    // Called, the canvas runs what its member output needs.
+    expect(def.sequence).toEqual(["shout"]);
+    const called = host();
+    const result = await called.start({ "w.canvas": WIRED }, "w", false).engine.run({ inputs: { topic: "called" } });
+    expect(result.outputs).toEqual({ loud: "CALLED" });
+    // Opened, the field follows the node's output while the node still runs.
+    const ECHO = {
+      inputs: { text: { schema: { type: "string" } } },
+      outputs: { result: { schema: { type: "string" }, binding: ".inputs.text" } },
+      sequence: [],
+      transitions: [{ when: "on_user_event('done')", to: "terminate.success" }],
+    };
+    const live: JsonCanvas = { ...WIRED, nodes: WIRED.nodes!.map((n) => (n.id === "shout" ? { ...n, text: fence("hw", ECHO) } : n)) };
+    const h = host();
+    const { engine } = h.start({ "w.canvas": live }, "w");
+    const stop = begin(engine, { topic: "early" });
+    await settled();
+    h.run("shout");
+    await settled();
+    expect(h.users.listening("done:")).toBe(true);
+    expect(engine.vars("/")!.read("result")).toEqual({ loud: "early", kept: "untouched" });
+    await stop();
+  });
+
+  it("refuses an output inside an input group, and an input inside an output group — two writers — naming the node", () => {
+    const mixed = (group: "input" | "output", member: "input" | "output"): JsonCanvas => ({
+      nodes: [
+        { id: "g", type: "group", role: group, ...box(0) },
+        { id: "mid", type: "group", role: "variable", x: 5, y: 5, width: 900, height: 300 },
+        { id: "m", type: "text", role: member, text: "", ...inside(0, 0) },
+      ],
+    });
+    expect(() => canvasStates(mixed("input", "output"), "c")).toThrow(/node 'm' has role "output" inside the group 'g', whose role is "input".*two writers/);
+    expect(() => canvasStates(mixed("output", "input"), "c")).toThrow(/node 'm' has role "input" inside the group 'g', whose role is "output".*two writers/);
+    // The same role is redundant, and allowed: both are in the signature, and the field is the group's.
+    const inputs = canvasStates(mixed("input", "input"), "c").c!;
+    expect(Object.keys(inputs.inputs!).sort()).toEqual(["g", "m"]);
+    expect(inputs.vars!["g"]).toMatchObject({ default: ".inputs.g" });
+    expect(inputs.vars!["g"]).not.toHaveProperty("boundFields");
+    const outputs = canvasStates(mixed("output", "output"), "c").c!;
+    expect(outputs.outputs).toMatchObject({ g: { binding: ".vars.g" }, m: { binding: ".vars.g.mid.m" } });
+  });
+
+  it("refuses two nodes giving one input or output its name, across groups and members, naming both", () => {
+    const clash: JsonCanvas = {
+      nodes: [
+        { id: "top", type: "text", role: "input", name: "topic", text: "", x: 0, y: 2000, width: 10, height: 10 },
+        { id: "g", type: "group", role: "variable", ...box(0) },
+        { id: "m", type: "text", role: "input", name: "topic", text: "", ...inside(0, 0) },
+      ],
+    };
+    expect(() => canvasStates(clash, "c")).toThrow(/nodes 'top' and 'm' are both the input 'topic'/);
+    const outputs: JsonCanvas = {
+      nodes: [
+        { id: "a", type: "group", role: "variable", ...box(0) },
+        { id: "a1", type: "text", role: "output", name: "done", text: "", ...inside(0, 0) },
+        { id: "b", type: "group", role: "variable", ...box(2000) },
+        { id: "b1", type: "text", role: "output", name: "done", text: "", ...inside(2000, 0) },
+      ],
+    };
+    expect(() => canvasStates(outputs, "c")).toThrow(/nodes 'a1' and 'b1' are both the output 'done'/);
+    // An input and an output may share a name, as any state's may.
+    expect(() => canvasStates({ nodes: [outputs.nodes![0]!, { ...outputs.nodes![1]!, role: "input" }, outputs.nodes![2]!, outputs.nodes![3]!] }, "c")).not.toThrow();
+  });
+
+  describe("on a backed canvas", () => {
+    /** A workflow with an input, a root variable, and an output it computes from the input. */
+    const W: StateDef = {
+      inputs: { topic: { schema: { type: "string" }, default: "w's default" } },
+      vars: { draft: { schema: { type: "object" }, default: {} } },
+      outputs: { answer: { schema: { type: "string" }, binding: ".children.step.output.result" } },
+      children: { step: { state: "./step", inputs: { text: ".inputs.topic" } } },
+    } as unknown as StateDef;
+    const panel = (members: Array<{ id: string; role: "input" | "output" | "variable"; name?: string; text?: string }>, groupName = "panel"): JsonCanvas => ({
+      workflow: "w.json",
+      nodes: [{ id: "g", type: "group", role: "variable", name: groupName, ...box(0) }, ...members.map((m, i) => ({ type: "text" as const, text: "", ...m, ...inside(0, i) }))],
+    });
+    const PANEL = panel([
+      { id: "topic", role: "input" },
+      { id: "answer", role: "output", text: "not yet" },
+      { id: "note", role: "variable", text: "mine" },
+    ]);
+    const stateOf = (ref: string) => (ref === "w" ? W : undefined);
+
+    it("binds a member input and output to the workflow's of their names, read-only fields of a group of the canvas's own", () => {
+      const states = canvasStates(PANEL, "b", { mode: "opened", stateOf });
+      expect(states["b"]!.children!["workflow"]!.attach).toEqual({
+        state: "b/$canvas",
+        inputs: { topic: ".inputs.topic" },
+        assigns: [{ output: "answer", var: "panel", path: ["answer"] }],
+      });
+      const board = states["b/$canvas"]!;
+      expect(board.inputs).toEqual({ topic: { schema: { type: "string" }, optional: true } });
+      expect(board.vars!["panel"]).toMatchObject({ boundFields: [{ path: ["topic"], binding: ".inputs.topic" }] });
+      expect((board.operation as { args: { variables: Record<string, unknown> } }).args.variables["panel"]).toMatchObject({ owner: "canvas", readOnlyFields: [["topic"], ["answer"]] });
+    });
+
+    it("opened: fills the fields as the workflow has them, and refuses a person's change to them", async () => {
+      const h = host();
+      const { engine } = h.start({ "w.json": W, "w/step.json": SHOUT, "b.canvas": PANEL }, "b");
+      const stop = begin(engine, { topic: "given" });
+      await settled();
+      const vars = engine.vars("workflow/$attached")!;
+      expect(vars.read("panel")).toEqual({ topic: "given", answer: "GIVEN", note: "mine" });
+      expect(await h.hub.assignVariable("d1", "panel", { topic: "changed", answer: "GIVEN", note: "mine" })).toEqual({ error: expect.stringMatching(/'panel.topic' is the workflow's input or output/) });
+      expect(await h.hub.assignVariable("d1", "panel", { topic: "given", answer: "GIVEN", note: "edited" })).toMatchObject({ key: "panel#workflow/$attached" });
+      expect(vars.read("panel")).toEqual({ topic: "given", answer: "GIVEN", note: "edited" });
+      await stop();
+    });
+
+    it("refuses a member the workflow does not have of its kind, an input into the workflow's own variable, and an edge into such a field", () => {
+      expect(() => canvasStates(panel([{ id: "answer", role: "input" }]), "b", { stateOf })).toThrow(/node 'answer' has role "input", and the workflow 'w.json' has no input 'answer'/);
+      expect(() => canvasStates(panel([{ id: "topic", role: "output" }]), "b", { stateOf })).toThrow(/no output 'topic'/);
+      expect(() => canvasStates(panel([{ id: "topic", role: "input" }], "draft"), "b", { stateOf })).toThrow(/node 'topic' has role "input" inside the group 'g', which is the workflow's variable 'draft'/);
+      // An output into the workflow's own variable is handed to its field, as to any.
+      expect(canvasStates(panel([{ id: "answer", role: "output" }], "draft"), "b", { mode: "opened", stateOf })["b"]!.children!["workflow"]!.attach!.assigns).toEqual([{ output: "answer", var: "draft", path: ["answer"] }]);
+      const writes: JsonCanvas = { ...PANEL, nodes: [...PANEL.nodes!, { id: "shout", type: "text", text: fence("hw", SHOUT), x: 0, y: 2000, width: 10, height: 10 }], edges: [{ id: "into", fromNode: "shout", toNode: "topic" }] };
+      expect(() => canvasStates(writes, "b", { stateOf })).toThrow(/edge 'into': 'panel.topic' is the workflow's input, which nothing on the canvas assigns/);
+    });
   });
 });
 

@@ -100,6 +100,8 @@ export interface CanvasVariableView {
   owner: "workflow" | "canvas";
   schema?: unknown;
   readOnly?: boolean;
+  /** Fields of a group variable a person may not assign, each a path inside its value: a member that is the backing workflow's input or output. */
+  readOnlyFields?: string[][];
 }
 
 /**

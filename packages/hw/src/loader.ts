@@ -1583,17 +1583,55 @@ function lowerVars(decls: StateDef["vars"], id: string, lower: LowerOptions): Re
     if (decl.const !== undefined && typeof decl.const !== "boolean") throw new WorkflowLoadError(`${where}.const: must be true or false`, id);
     // A value the FILE holds (SPEC §5.5) is the literal it is, untouched: lowering it as an authored
     // default would read a canvas's bindings, or a string that starts with a dot, as computed.
+    const bound = decl.boundFields;
+    if (bound !== undefined) {
+      if (decl.fileValue !== true) throw new WorkflowLoadError(`${where}.boundFields: only a file-held default (fileValue) has fields bound over it`, id);
+      if (!Array.isArray(bound) || !bound.every((f) => f !== null && typeof f === "object" && Array.isArray(f.path) && f.path.length > 0 && f.path.every((s) => typeof s === "string") && f.binding !== undefined)) {
+        throw new WorkflowLoadError(`${where}.boundFields: must be a list of { path, binding }, each path a non-empty list of field names`, id);
+      }
+    }
     const init =
-      decl.default === undefined ? undefined : decl.fileValue === true ? { json: decl.default as JsonValue } : lowerVarDefault(decl.default, `${where}.default`, id, lower);
+      decl.default === undefined && bound === undefined
+        ? undefined
+        : bound !== undefined && bound.length > 0
+          ? lowerLiteral(fieldsBoundOver((decl.default ?? {}) as JsonValue, bound), `${where}.default`, id, lower)
+          : decl.fileValue === true
+            ? { json: decl.default as JsonValue }
+            : lowerVarDefault(decl.default!, `${where}.default`, id, lower);
     out[name] = {
       ...(decl.schema !== undefined ? { schema: decl.schema } : {}),
       ...(init !== undefined ? { init } : {}),
       ...(typeof decl.description === "string" ? { description: decl.description } : {}),
       ...(decl.const === true ? { const: true as const } : {}),
       ...(decl.fileValue === true ? { fileValue: true as const } : {}),
+      ...(bound !== undefined && bound.length > 0 ? { boundFields: bound } : {}),
     };
   }
   return out;
+}
+
+/**
+ * A file-held value with some fields computed (`VarDecl.boundFields`), as a literal `lowerLiteral`
+ * reads: each bound path a `{ "$binding" }`, and every other part of the file's value kept literal —
+ * wrapped as `{ "$literal" }` where it holds a key a literal would otherwise compute (`$binding`, a
+ * name use), since what the file holds is never read as a binding.
+ */
+function fieldsBoundOver(value: JsonValue, fields: ReadonlyArray<{ path: string[]; binding: BindingDecl }>): JsonValue {
+  const build = (at: JsonValue | undefined, prefix: readonly string[]): JsonValue | undefined => {
+    const under = fields.filter((f) => prefix.every((step, i) => f.path[i] === step));
+    if (under.length === 0) return at === undefined || !hasComputedPart(at) ? at : ({ $binding: { $literal: at } } as unknown as JsonValue);
+    const exact = under.find((f) => f.path.length === prefix.length);
+    if (exact !== undefined) return { $binding: exact.binding } as unknown as JsonValue;
+    const base = at !== null && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, JsonValue>) : {};
+    const keys = new Set([...Object.keys(base), ...under.map((f) => f.path[prefix.length]!)]);
+    const out: Record<string, JsonValue> = {};
+    for (const key of keys) {
+      const built = build(base[key], [...prefix, key]);
+      if (built !== undefined) out[key] = built;
+    }
+    return out;
+  };
+  return build(value, []) ?? {};
 }
 
 /** A mount's `needs` (SPEC §5.5): sibling keys, each one this state declares. */
@@ -2504,6 +2542,7 @@ function stripDerivedId(def: StateDef | LoadedState): JsonValue {
     for (const [name, v] of Object.entries(vars)) {
       if (v.fileValue !== true) kept[name] = v;
       else {
+        // The file's value is not hashed; the fields bound over it (`boundFields`) are, as authored.
         const { init: _init, default: _default, ...shape } = v;
         kept[name] = shape;
       }

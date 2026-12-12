@@ -1449,6 +1449,22 @@ default; `"output"` makes it an output, the variable's value at the end; `"varia
 internal, in neither. Called by another workflow, or placed as a node on another canvas, the canvas
 takes its inputs and returns its outputs as any state does.
 
+**A member's own role.** A variable inside a group variable is a field of the group's object, and
+its role means there what it means on any node. An `input` member is itself an input: in a wired
+canvas, one of the canvas's inputs, its node's value the default, filling its field when the canvas
+starts; in a backed canvas, bound to the workflow's input of its name, its field read-only. An
+`output` member is itself an output: in a wired canvas, the field's value at the end; in a backed
+canvas, the workflow's output of its name, handed to its field as soon as it has a value (§4.3), its
+field read-only. A `variable` member is a field and nothing more. The group's own role still governs
+the group as a whole, so some pairs cannot work and are load errors naming the node: an `output`
+member inside a group — at any depth — whose role is `input`, or an `input` member inside an `output`
+group, would be two writers of one value; and in a backed canvas, an `input` member inside a group
+that is the workflow's root variable has nowhere to write, since the workflow fills that variable. A
+member with its group's own role is redundant, and allowed: both are in the signature, and the
+member's value is its field of the group's — filled by the group's input, carried by the group's
+output. An input is named once, and an output once: two nodes, top-level or member, giving one input
+(or one output) its name is a load error naming both.
+
 **The backing workflow.** With `"workflow": "<path>"`, the canvas state is that workflow with the
 canvas mounted in its root scope:
 
@@ -1518,11 +1534,23 @@ more than it:
 - **Groups.** A variable sits in the smallest group WITH A ROLE whose rectangle holds its own (a
   group, in a strictly larger one), and is then a field of the group's value, not a variable of its
   own. A group's type is an object of its members' types unless it carries a `schema`. A group with
-  no role is layout only. A member's role is `variable`; `input` or `output` on a member is refused:
-  put it on the group. An edge from a member binds
+  no role is layout only. An edge from a member binds
   `.vars.<group>.<member>`; one into a member assigns that field (`ChildAssign.path`, new: the object
   is copied with the field set, and the copy assigned). `canvasVariableNodes(document)` lists each
   variable node with its path, for a board drawing values over nodes.
+- **Members with a role of their own.** Wired, an `input` member is `inputs.<name>` (its default the
+  node's, `fileValue`), and its group's variable carries `boundFields` (new, `VarDecl.boundFields`,
+  for any file-held default: `[{ path, binding }]`, fields computed at entry over the file's value —
+  here `.inputs.<name>` at the member's path; the file's value stays out of the snapshot hash, the
+  bindings are hashed); an `output` member is `outputs.<name>` bound to `.vars.<group>.<path>`, and a
+  called canvas runs what writes the group. Backed, an `input` member is a board input wired from the
+  workflow's, as a top-level one is, filling its field through the same `boundFields`; an `output`
+  member is an `attach.assigns` entry with its `path` — into the workflow's root variable, too, when
+  the group is that. Either field is named in its group's `variables` entry as `readOnlyFields` (new,
+  `CanvasVariableDecl.readOnlyFields`, paths inside the group's value), which the hub hands the
+  drawing and refuses a change to. An edge from a workflow node into such a field — or into a group or
+  member that holds it — is a load error. Inside a group with the member's own role, a backed member
+  is only checked against the workflow (it must have that input or output, of a type that fits).
 - **Ports.** A port is inferred from the node's document: an inline `hw`/`hw-yaml` node's
   `inputs`/`outputs`, a script node's compiled root, a file node's state when it is loaded beside the
   canvas. Between two workflow nodes either side may be inferred from the port named on, or inferred
@@ -1584,7 +1612,8 @@ more than it:
 **Superseded (2026-12-12).** A variable is marked by its role, not its name. Gone: a node of any type
 made a variable by `name` alone (and a named file node a reference, a named fenced text node a load
 error); a backed canvas refusing `role`, and binding a node to whichever of its workflow's root
-variables, inputs or outputs had its name, in that order.
+variables, inputs or outputs had its name, in that order. Built first the same day and gone since:
+`input` and `output` refused on a member of a group variable ("put it on the group").
 
 **Superseded (2026-12-11).** Gone with the earlier design: text-node variables as views into `canvas`
 (`VarDecl.view`, `canvasVarStore`, `VfsWriter`, `VarStore.keeps`), output values written as JSON
@@ -3384,10 +3413,10 @@ registers it under this name. Layout it computes — a group's `layout` — it w
 differs from the text above, or says more than it:
 
 - **The operation.** A canvas's board draws itself with
-  `render_canvas({ canvas: { "$var": "canvas" }, variables: { <name>: { owner, readOnly?, schema? } } })`:
+  `render_canvas({ canvas: { "$var": "canvas" }, variables: { <name>: { owner, readOnly?, schema?, readOnlyFields? } } })`:
   `variables` is a literal naming each variable its nodes show, who owns it (`"workflow"` for a node
   its role binds to the backing workflow, else `"canvas"`), whether a person may assign it (a backing workflow's input
-  or output may not), and its type. hw exports `RENDER_CANVAS`, `RENDER_CANVAS_SIGNATURE` (`canvas`,
+  or output may not, nor a group's field that is one: `readOnlyFields`), and its type. hw exports `RENDER_CANVAS`, `RENDER_CANVAS_SIGNATURE` (`canvas`,
   an object; `variables`, an optional object; returns `null`), `RenderCanvasArgs`,
   `CanvasVariableDecl`, `CANVAS_VAR`, `CANVAS_RUN_EVENT` (`"canvas.run"`, its options `{ node }`) and
   `CANVAS_CLOSE_EVENT` (`"canvas.close"`, no options; hw-ui exports it too).
@@ -3396,16 +3425,17 @@ differs from the text above, or says more than it:
 - **The host's half is `InteractionHub`.** Registered with `hub.draw(registry, "render_canvas", …)`,
   the drawing is bound to `canvas` as §8.3 says, and the hub reads each name in `variables` from the
   drawing's scope and hands the drawing `props.variables`: per name, `{ value, owner, schema?,
-  readOnly? }`, the value the run holds now. A `var.changed` of one draws it again.
+  readOnly?, readOnlyFields? }`, the value the run holds now. A `var.changed` of one draws it again.
   `hub.assignVariable(drawingId, name, value)` writes one, `by: "ui"`, and answers the new version or
-  why not: a name the canvas does not show, a read-only one, a value its schema refuses, or a drawing
+  why not: a name the canvas does not show, a read-only one, a value that changes one of its
+  `readOnlyFields`, a value its schema refuses, or a drawing
   whose instance has ended. A name bound to the backing workflow's variable is written where the
   workflow declared it.
 - **What a drawing carries for placement.** Every `HubDrawing` now carries `address` (the instance
   that drew it) and, for a `.tsx` element, `present` (its `renderUI` config, from `ui.drawn`).
   `slot` is a config key like any other: `renderUI(el, { slot })`, a script call's config and a
   state's `present` all pass it through untouched, and it appears on `ui.drawn`'s `present`.
-- **hw-ui** exports the props contract: `CanvasVariableView` (`{ value, owner, schema?, readOnly? }`),
+- **hw-ui** exports the props contract: `CanvasVariableView` (`{ value, owner, schema?, readOnly?, readOnlyFields? }`),
   `CanvasDrawing` (`{ id, nodeId?, slot?, title? }`), `CanvasAssignResult`, and `RenderCanvasProps`:
   `canvas`, `variables`, `assignVariable(name, value)` (answering nothing, or `{ error }`; may be
   async), `drawings`, plus the host props (`assign`, `readOnly`, …). `canvasDrawingOf(canvasAddress,

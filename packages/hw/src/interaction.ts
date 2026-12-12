@@ -298,6 +298,11 @@ export class InteractionHub {
       this.retireDrawing(entry.drawing);
       return { error: `the canvas is read-only: the instance that declared '${name}' has ended` };
     }
+    // A group's field the backing workflow fills (a member input or output, SPEC §5.5) stays as it is.
+    for (const path of binding.readOnlyFields ?? []) {
+      const at = (v: unknown): unknown => path.reduce<unknown>((o, step) => (o !== null && typeof o === "object" ? (o as Record<string, unknown>)[step] : undefined), v);
+      if (stableJson(at(value)) !== stableJson(at(vars.read(binding.name)))) return { error: `'${[name, ...path].join(".")}' is the workflow's input or output, which a person does not assign` };
+    }
     const written = await vars.write(binding.name, value, "ui");
     if (!("error" in written)) this.refresh(entry, binding.key);
     return written;
@@ -700,6 +705,8 @@ export interface CanvasVariableViewProp {
   owner: CanvasVariableDecl["owner"];
   schema?: JsonValue;
   readOnly?: true;
+  /** Fields of a group a person may not assign — see `CanvasVariableDecl.readOnlyFields`. */
+  readOnlyFields?: string[][];
 }
 
 function viewOf(decl: CanvasVariableDecl, value: unknown): CanvasVariableViewProp {
@@ -708,7 +715,16 @@ function viewOf(decl: CanvasVariableDecl, value: unknown): CanvasVariableViewPro
     owner: decl.owner,
     ...(decl.schema !== undefined ? { schema: decl.schema as JsonValue } : {}),
     ...(decl.readOnly === true ? { readOnly: true as const } : {}),
+    ...(decl.readOnlyFields !== undefined && decl.readOnlyFields.length > 0 ? { readOnlyFields: decl.readOnlyFields } : {}),
   };
+}
+
+/** JSON with its object keys in order — two values compare equal however their keys were written. */
+function stableJson(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const sort = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(sort) : v !== null && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort((v as Record<string, unknown>)[k])])) : v;
+  return JSON.stringify(sort(value));
 }
 
 function variableViews(canvasVars: Record<string, HubVarBinding & CanvasVariableDecl>, vars: InstanceVars): Record<string, CanvasVariableViewProp> {

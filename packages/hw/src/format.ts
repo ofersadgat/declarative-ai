@@ -513,6 +513,13 @@ export interface VarDecl {
    * the file holds is not a new version.
    */
   fileValue?: true;
+  /**
+   * Fields of a file-held `default` that are COMPUTED instead (with {@link fileValue} only): each
+   * `path` inside the default takes its `binding`'s value at entry, as a default does, and the rest
+   * of the default is the file's literal. A canvas group with an input among its members is one
+   * (SPEC §5.5): the member's field reads the input. The bindings are definition, and hashed.
+   */
+  boundFields?: Array<{ path: string[]; binding: BindingDecl }>;
 }
 
 /** A variable as loaded: its initial value lowered to a binding. */
@@ -524,6 +531,8 @@ export interface LoadedVar {
   const?: true;
   /** `init` is the file's content, not definition: not hashed — see {@link VarDecl.fileValue}. */
   fileValue?: true;
+  /** The fields `init` computes over the file's value, as authored — hashed, unlike `init`. See {@link VarDecl.boundFields}. */
+  boundFields?: Array<{ path: string[]; binding: BindingDecl }>;
 }
 
 // --- Authored operations (§7.1) ----------------------------------------------

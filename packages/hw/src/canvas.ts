@@ -12,7 +12,8 @@
  *  - A node of any type with a `role` — `input`, `output` or `variable` — is a VARIABLE, named by its
  *    `name`, else its id: a text node's text (parsed as JSON when its `schema` is not a string's), a
  *    file node's reference, a link node's URL, a group's object of the variables inside it. The file
- *    holds each one's default; a run holds its value. A node without a role is never a variable.
+ *    holds each one's default; a run holds its value. A node without a role is never a variable. A
+ *    member of a group with `input` or `output` is also that input or output, its value the field.
  *  - A text node with no role that is one fenced `hw` / `hw-yaml` / `hw-ts` / `hw-tsx` block is an
  *    INLINE workflow, the state `<canvas id>/<node id>`, enclosed by the canvas — it reads and assigns
  *    its variables.
@@ -73,6 +74,11 @@ export interface CanvasVariableDecl {
   owner: CanvasVariableOwner;
   readOnly?: true;
   schema?: JsonSchema;
+  /**
+   * Fields of a group variable a person may not assign, each a path inside its value: a member that
+   * is a backing workflow's input or output (SPEC §5.5). The rest of the group is the person's.
+   */
+  readOnlyFields?: string[][];
 }
 
 /**
@@ -414,6 +420,11 @@ export function canvasVariableNodes(document: unknown): CanvasVariableNode[] {
   return vars.map((v) => ({ node: v.node.id, path: pathOf(v) }));
 }
 
+/** The top-level variable a variable node's value is part of: itself, or the outermost group it sits in. */
+function topOf(v: CanvasVar): CanvasVar {
+  return v.group === undefined ? v : topOf(v.group);
+}
+
 function pathOf(v: CanvasVar): string[] {
   const out: string[] = [];
   for (let at: CanvasVar | undefined = v; at !== undefined; at = at.group) out.unshift(at.name);
@@ -651,11 +662,84 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
       if (role === "output") outputs[v.name] = { schema: v.schema, binding: `.vars.${v.name}` };
     }
   }
+  // --- members of a group variable with a role of their own (SPEC §5.5) ---
+  // A member with `input` or `output` is itself an input or output, as any node with that role is, and
+  // its value is also its field of the group's object. Its group's own role still governs the group: an
+  // output inside an input group, or an input inside an output group, would be two writers of one value.
+  /** Which node gave each input and each output its name: a name is given once. */
+  const signatureNodes = { input: new Map<string, string>(), output: new Map<string, string>() };
+  const claim = (kind: "input" | "output", name: string, node: string): void => {
+    const other = signatureNodes[kind].get(name);
+    if (other !== undefined) fail(`nodes '${other}' and '${node}' are both the ${kind} '${name}' — an ${kind} is named once, across groups and their members`);
+    signatureNodes[kind].set(name, node);
+  };
+  for (const v of top) if (v.node.role === "input" || v.node.role === "output") claim(v.node.role, v.name, v.node.id);
+  /** The top-level variable each output of the canvas reads — for the order a called canvas runs in. */
+  const outputVar = new Map<string, string>(Object.keys(outputs).map((name) => [name, name]));
+  /** Fields of top-level variables an input fills at entry. */
+  const boundFields = new Map<string, Array<{ path: string[]; binding: BindingDecl }>>();
+  const bindField = (topName: string, path: string[], binding: BindingDecl): void => {
+    const list = boundFields.get(topName) ?? [];
+    list.push({ path, binding });
+    boundFields.set(topName, list);
+  };
+  const readOnlyField = (topName: string, path: string[]): void => {
+    const decl = shown[topName];
+    if (decl !== undefined && decl.readOnly !== true) (decl.readOnlyFields ??= []).push(path);
+  };
+  /** Members whose field a backing workflow fills: nothing on the canvas assigns them. */
+  const workflowFields = new Map<CanvasVar, "input" | "output">();
   for (const v of allVars) {
-    if (v.group !== undefined && v.node.role !== "variable") {
-      fail(`node '${v.node.id}' sits inside the group '${v.group.node.id}', so it is a field of '${v.group.name}' — its role is "variable": put "${String(v.node.role)}" on the group`);
+    const role = v.node.role as CanvasRole;
+    if (v.group === undefined || role === "variable") continue;
+    const opposite = role === "input" ? "output" : "input";
+    let covered = false;
+    for (let g: CanvasVar | undefined = v.group; g !== undefined; g = g.group) {
+      if (g.node.role === opposite) {
+        fail(`node '${v.node.id}' has role "${role}" inside the group '${g.node.id}', whose role is "${opposite}": the ${opposite === "input" ? "group's input" : "group's output"} fills the field, and so would the node's ${role} — two writers of one value. Give the node role "variable", or change the group's`);
+      }
+      if (g.node.role === role) covered = true;
+    }
+    claim(role, v.name, v.node.id);
+    const topVar = topOf(v);
+    const path = pathOf(v);
+    if (workflow !== undefined) {
+      const decl = role === "input" ? workflowInputs[v.name] : workflowOutputs[v.name];
+      if (decl === undefined) {
+        fail(`node '${v.node.id}' has role "${role}", and the workflow '${backedBy!}' has no ${role} '${v.name}'${namesOf(role === "input" ? workflowInputs : workflowOutputs, `its ${role}s`)}`);
+      }
+      const why = misfit(v.schema, decl.schema);
+      if (why !== undefined) {
+        fail(`node '${v.node.id}' is bound to the workflow's ${role} '${v.name}', whose type is ${describeSchema(decl.schema)}, and the node's (${describeSchema(v.schema)}) does not fit it: ${why}`);
+      }
+      workflowFields.set(v, role);
+      // Inside a group that is the workflow's input or output, the group's value fills the field already.
+      if (covered) continue;
+      if (role === "input") {
+        if (boundAs.get(topVar.name) === "var") {
+          fail(`node '${v.node.id}' has role "input" inside the group '${topVar.node.id}', which is the workflow's variable '${topVar.name}': the workflow fills that variable, and its input cannot be written into it — make the group the canvas's own (a name the workflow's root does not declare), or give the node role "variable"`);
+        }
+        // Read where the workflow's scope has it, into the field, at entry.
+        boardInputs[v.name] = { schema: decl.schema ?? v.schema, optional: true };
+        bindField(topVar.name, path.slice(1), `.inputs.${v.name}`);
+      } else {
+        // Handed to the field as soon as it resolves, and again whenever it changes (SPEC §4.3).
+        boardOutputs.push({ output: v.name, var: path[0]!, path: path.slice(1) });
+      }
+      readOnlyField(topVar.name, path.slice(1));
+      continue;
+    }
+    // A wired canvas: the member is in the signature, as any input or output is.
+    if (role === "input") {
+      inputs[v.name] = { schema: v.schema, ...(v.value !== undefined ? { default: v.value as JsonValue, fileValue: true as const } : {}) };
+      // Inside an input group, the group's input fills the field: the member's is redundant.
+      if (!covered) bindField(topVar.name, path.slice(1), `.inputs.${v.name}`);
+    } else {
+      outputs[v.name] = { schema: v.schema, binding: `.vars.${path.join(".")}` };
+      outputVar.set(v.name, topVar.name);
     }
   }
+  for (const [name, fields] of boundFields) vars[name] = { ...vars[name]!, fileValue: true, boundFields: fields };
 
   // --- workflow nodes: children ---
   const out: Record<string, StateDef> = {};
@@ -712,7 +796,6 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
   /** The one port on a side, or the one named like `like` — `undefined` when neither decides. */
   const pick = (names: string[], like: string | undefined): string | undefined => (names.length === 1 ? names[0] : like !== undefined && names.includes(like) ? like : undefined);
   const typeOfVar = (v: CanvasVar): JsonSchema | undefined => (v.group === undefined ? typeOf.get(v.name) : v.schema);
-  const topOf = (v: CanvasVar): CanvasVar => (v.group === undefined ? v : topOf(v.group));
   for (const [i, raw] of edges.entries()) {
     if (!isObject(raw)) fail(`edges[${i}] must be an object`);
     const edge = raw as CanvasEdge;
@@ -779,6 +862,11 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
       const shownAs = shown[topOf(toVar).name];
       if (shownAs?.readOnly === true) fail(`edge '${name}': '${topOf(toVar).name}' is the workflow's ${boundAs.get(topOf(toVar).name) ?? "output"}, which nothing on the canvas assigns`);
       const path = pathOf(toVar);
+      for (const [member, kind] of workflowFields) {
+        const field = pathOf(member);
+        const overlaps = field.length <= path.length ? field.every((s, j) => path[j] === s) : path.every((s, j) => field[j] === s);
+        if (overlaps) fail(`edge '${name}': '${field.join(".")}' is the workflow's ${kind}, which nothing on the canvas assigns`);
+      }
       const assign: ChildAssign = { output: output.port, var: path[0]!, ...(path.length > 1 ? { path: path.slice(1) } : {}) };
       (children[from.id]!.assigns ??= []).push(assign);
       addTo(writersOf, path[0]!, from.id);
@@ -819,7 +907,7 @@ export function canvasStates(document: unknown, canvasId: string, options: Canva
       needed.add(id);
       for (const producer of readsFrom.get(id) ?? []) visit(producer);
     };
-    for (const name of Object.keys(outputs)) for (const writer of writersOf.get(name) ?? []) visit(writer);
+    for (const name of Object.keys(outputs)) for (const writer of writersOf.get(outputVar.get(name) ?? name) ?? []) visit(writer);
     sequence = topological([...needed].sort((a, b) => workflowNodes.indexOf(a) - workflowNodes.indexOf(b)), readsFrom);
     for (const child of Object.values(children)) delete child.needs;
   }
