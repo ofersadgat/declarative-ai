@@ -2,39 +2,41 @@
  * A JSON Canvas file as a state (SPEC §5.5), and the `render_canvas` contract (SPEC §8.4).
  *
  * A `.canvas` file — JSON Canvas 1.0, the open format Obsidian uses — loads as a state whose id is its
- * path without the suffix. Everything hw reads sits under an `hw` key — on the file, a node, an edge —
- * so a reader that knows nothing of hw draws the same canvas. This module reads a canvas document
- * into the state documents it IS (the canvas, and each inline workflow node), which `loadBundle` then
- * loads like any other; nothing downstream knows a canvas was involved.
+ * path without the suffix. What hw reads are a few more keys on the file, on nodes and on edges, each
+ * named for what it is (`name`, `role`, `schema`, `slot`, `inputs`, `workflow`, `fromPort`,
+ * `toPort`), so a reader that knows nothing of hw draws the same canvas. A file written with the older
+ * wrapper — `hw`, or before it `inklings` — is read by lifting what the wrapper holds to the level it
+ * sits on ({@link liftCanvas}). This module reads a canvas document into the state documents it IS,
+ * which `loadBundle` then loads like any other; nothing downstream knows a canvas was involved.
  *
- *  - The canvas state declares `canvas`, the file's whole document — a variable whose STORAGE is the
- *    file ({@link canvasVarStore}), so a host that opens a canvas keeps it there and the journal keeps
- *    its versions only.
- *  - Each text node is a VARIABLE (named `hw.name`, or its id when that is a variable name) that IS
- *    the node's `text` inside `canvas`: a VIEW (`vars.ts`), so reading it reads that field and
- *    assigning it writes there, and nothing is stored twice.
- *  - A text node that is one fenced `hw` / `hw-yaml` / `hw-ts` block is an INLINE workflow, the state
- *    `<canvas id>/<node id>`, enclosed by the canvas — it reads and assigns the canvas's variables.
+ *  - A node of any type with a `name` is a VARIABLE: a text node's text (parsed as JSON when its
+ *    `schema` is not a string's), a file node's reference, a link node's URL, a group's object of the
+ *    variables inside it. The file holds each one's default; a run holds its value.
+ *  - A text node that is one fenced `hw` / `hw-yaml` / `hw-ts` / `hw-tsx` block is an INLINE workflow,
+ *    the state `<canvas id>/<node id>`, enclosed by the canvas — it reads and assigns its variables.
  *  - A file node naming a workflow is a child MOUNT from elsewhere, starting a scope chain of its own.
- *  - An edge with an `hw` key is a binding: into an input, from a sibling's output, or an output
- *    ASSIGNED to a text node's variable when its node succeeds.
- *  - Nothing runs by itself (`sequence: []`): each workflow node is entered by a rule listening for
- *    `on_user_event('canvas.run', { node: '<id>' })`. A node whose wired producer has never finished
- *    is refused, naming it.
+ *  - An edge binds when it joins a variable and a workflow node, or two workflow nodes: into an input,
+ *    from a sibling's output, or an output ASSIGNED to a variable when its node succeeds.
+ *  - `role` gives a wired canvas its signature; `workflow` makes the canvas the UI of that workflow,
+ *    its named nodes bound to the workflow's own names.
+ *  - Read for a CALL, the canvas runs the nodes its outputs need, in order; read as OPENED by a person,
+ *    nothing runs by itself and each node is entered by a rule listening for
+ *    `on_user_event('canvas.run', { node: '<id>' })`.
  *
- * Layout — positions, sizes, colours, groups — is not hw's. The loader reads none of it, and the
- * document (text included) is the `canvas` variable's VALUE, which the snapshot hash leaves out.
+ * Layout — positions, sizes, colours, the view — is not hw's. The loader reads none of it, and what
+ * the file holds as values (a variable's default, the document itself) is kept out of the snapshot hash.
  */
 import { parse as parseYaml } from "yaml";
 import type { JsonSchema, JsonValue } from "@declarative-ai/exec";
+import { isSubschema, type Schema } from "@declarative-ai/validate";
 import type { BindingDecl, ChildAssign, ChildDecl, NamedParameterDecl, ParameterDecl, StateDef, TransitionDecl, VarDecl } from "./format.js";
 import type { CompileScriptOptions } from "./scriptCompile.js";
-import { VAR_NAME, type VarStore } from "./vars.js";
+import { VAR_NAME } from "./vars.js";
 
-/** The UI function a canvas is drawn by (SPEC §8.4): `render_canvas({ canvas: { $var } })`. */
+/** The UI function a canvas is drawn by (SPEC §8.4): `render_canvas({ canvas: { $var }, variables })`. */
 export const RENDER_CANVAS = "render_canvas";
 
-/** The variable a canvas state holds its whole document in (SPEC §8.4). */
+/** The variable a canvas state holds its whole document — its definition — in (SPEC §8.4). */
 export const CANVAS_VAR = "canvas";
 
 /** The user event a person's "Run" on a canvas node is (SPEC §5.5): `{ node: '<id>' }`. */
@@ -46,37 +48,75 @@ export const ON_USER_EVENT = "on_user_event";
 /** The suffix a canvas file has. */
 export const CANVAS_EXTENSION = ".canvas";
 
+/** The child key a backed canvas mounts its workflow under (SPEC §5.5). */
+export const CANVAS_WORKFLOW_CHILD = "workflow";
+
+/** The last segment of a backed canvas's board state, `<canvas id>/$canvas` — no node id starts with `$`. */
+export const CANVAS_BOARD_SEGMENT = "$canvas";
+
+/** Who owns a variable a canvas shows: the backing workflow (SPEC §5.5), or the canvas itself. */
+export type CanvasVariableOwner = "workflow" | "canvas";
+
 /**
- * `render_canvas`'s argument contract: `canvas` is a JSON Canvas document, and it is passed as a
- * VARIABLE (`{ "$var": "<name>" }`, SPEC §8.3) — so the drawing is handed the value, redrawn on every
- * change, and given `assign` to write the whole document back.
+ * What `render_canvas` is told of one variable its canvas shows, by name (its `variables` argument):
+ * who owns it, whether a person may assign it, and its type. Values are not here — the host reads them
+ * from the run and hands them to the drawing (SPEC §8.4).
+ */
+export interface CanvasVariableDecl {
+  owner: CanvasVariableOwner;
+  readOnly?: true;
+  schema?: JsonSchema;
+}
+
+/**
+ * `render_canvas`'s argument contract: `canvas` is a JSON Canvas document, passed as a VARIABLE
+ * (`{ "$var": "<name>" }`, SPEC §8.3) — so the drawing is handed the value, redrawn on every change,
+ * and given `assign` to write the whole document back. `variables` names the variables its nodes show
+ * ({@link CanvasVariableDecl}), which the host draws over the document with their current values.
  */
 export const RENDER_CANVAS_SIGNATURE = {
-  input: { canvas: { kind: "json", index: 0, schema: { type: "object" } } },
+  input: {
+    canvas: { kind: "json", index: 0, schema: { type: "object" } },
+    variables: { kind: "json", index: 1, optional: true, schema: { type: "object" } },
+  },
   output: { name: "output", kind: "json", schema: { type: "null" } },
 } as const;
 
 /** The arguments a `render_canvas` operation is written with. */
 export interface RenderCanvasArgs {
   canvas: { $var: string };
+  variables?: Record<string, CanvasVariableDecl>;
 }
 
-// --- JSON Canvas 1.0 ---------------------------------------------------------------------------------
+// --- JSON Canvas 1.0, with hw's keys ------------------------------------------------------------------
 
-/** What hw reads off a node: a variable's name, an inline or file workflow's unwired inputs. Layout (`layout`) is not hw's. */
-export interface CanvasNodeHw {
+/** The keys hw reads on a node, flat. Layout (`layout`, `flex`) and drawing (`render`, `cards`) are not hw's. */
+export interface CanvasNodeKeys {
+  /** The node is a variable of this name (an identifier). */
   name?: string;
+  /** `input` or `output`: the variable is one of a wired canvas's inputs or outputs. */
+  role?: "input" | "output";
+  /** The variable's JSON Schema; without one its type is its node type's. */
+  schema?: JsonSchema;
+  /** Drawings whose config names this slot are drawn in this node (SPEC §8.4). */
+  slot?: string;
+  /** A workflow node's values for inputs no edge wires, as bindings. */
   inputs?: Record<string, BindingDecl>;
+}
+
+/** What an older canvas kept under `hw` (or `inklings`) on a node — read by lifting it (see {@link liftCanvas}). */
+export interface CanvasNodeHw extends CanvasNodeKeys {
   [key: string]: unknown;
 }
 
-interface CanvasNodeBase {
+interface CanvasNodeBase extends CanvasNodeKeys {
   id: string;
   x: number;
   y: number;
   width: number;
   height: number;
   color?: string;
+  /** The older wrapper, lifted when read. */
   hw?: CanvasNodeHw;
   [key: string]: unknown;
 }
@@ -102,7 +142,7 @@ export interface CanvasGroupNode extends CanvasNodeBase {
 }
 export type CanvasNode = CanvasTextNode | CanvasFileNode | CanvasLinkNode | CanvasGroupNode;
 
-/** An edge's binding (SPEC §5.5): `to` an input of the node it points at, `from` an output of the node it leaves. */
+/** What an older canvas kept under `hw` on an edge: `from` is now `fromPort`, `to` is `toPort`. */
 export interface CanvasEdgeHw {
   from?: string;
   to?: string;
@@ -119,25 +159,33 @@ export interface CanvasEdge {
   toEnd?: "none" | "arrow";
   color?: string;
   label?: string;
+  /** The output at the edge's workflow end it leaves — optional where the node has one, or one named like the variable. */
+  fromPort?: string;
+  /** The input at the edge's workflow end it enters — optional likewise. */
+  toPort?: string;
+  /** The older wrapper, lifted when read. */
   hw?: CanvasEdgeHw;
   [key: string]: unknown;
 }
 
-/** What a canvas FILE's own `hw` may carry — a state file's top level, less what the canvas says itself. */
-export interface CanvasHw {
-  label?: string;
-  description?: string;
-  inputs?: Record<string, ParameterDecl>;
-  outputs?: Record<string, NamedParameterDecl>;
-  vars?: Record<string, VarDecl>;
-  [key: string]: unknown;
+/** The view a canvas was last left at — the board's, never hw's. */
+export interface CanvasViewport {
+  x?: number;
+  y?: number;
+  zoom?: number;
 }
 
 /** A JSON Canvas document. */
 export interface JsonCanvas {
   nodes?: CanvasNode[];
   edges?: CanvasEdge[];
-  hw?: CanvasHw;
+  /** The workflow this canvas is the UI of (SPEC §5.5), by its path, as a file node names one. */
+  workflow?: string;
+  label?: string;
+  description?: string;
+  viewport?: CanvasViewport;
+  /** The older wrapper, lifted when read. */
+  hw?: Record<string, unknown>;
   [key: string]: unknown;
 }
 
@@ -161,19 +209,38 @@ export const INLINE_WORKFLOW_LANGS = { hw: "json", "hw-yaml": "yaml", "hw-ts": "
 export type InlineWorkflowLang = keyof typeof INLINE_WORKFLOW_LANGS;
 
 /** The suffixes a file node may name a workflow by: a state file, a script, another canvas. */
-const WORKFLOW_FILE = /\.(canvas|state\.json|json|ya?ml|ts|js)$/i;
+const WORKFLOW_FILE = /\.(canvas|state\.json|json|ya?ml|tsx|ts|js)$/i;
 
 /** A key a workflow node is mounted under — its id, which has to read back out of `.children.<key>`. */
 const CHILD_KEY = /^[A-Za-z0-9_-]+$/;
 
+/** The wrappers an older canvas kept hw's keys in, oldest first: lifted in this order, a newer one winning. */
+const LEGACY_WRAPPERS = ["inklings", "hw"] as const;
+
 /** What compiles an inline `hw-ts` node: its states, by id — `<canvas id>/<node id>` and what is under it. */
 export type InlineScriptCompiler = (request: { stateId: string; source: string; file: string }) => Record<string, StateDef>;
+
+/** Which of the two states one canvas file is read as (SPEC §5.5). */
+export type CanvasMode = "called" | "opened";
 
 export interface CanvasReadOptions {
   /** Compiles an `hw-ts` node. Absent ⇒ a canvas holding one is refused, saying what is missing. */
   compileScript?: InlineScriptCompiler;
   /** The canvas file's path — what an inline script's file is placed under. Default `<canvas id>.canvas`. */
   file?: string;
+  /**
+   * `called` (the default) — mounted by a workflow, or a node on another canvas: it runs the workflow
+   * nodes its outputs need, in dependency order, and draws nothing. `opened` — by a person: it draws
+   * itself with `render_canvas`, runs nothing by itself, and runs a node on its `canvas.run` event.
+   */
+  mode?: CanvasMode;
+  /**
+   * The state document a file node, or the canvas's `workflow`, names — by the reference the canvas
+   * wrote (its path without the suffix) — read for its inputs, outputs and variables: which port an
+   * edge means, and whether its types fit. The loader supplies it. Absent, or answering `undefined`,
+   * a port must be written on the edge, and the canvas cannot be backed.
+   */
+  stateOf?: (ref: string) => StateDef | undefined;
 }
 
 /** The one fenced block a text node's whole text is, when its info string names an inline workflow. */
@@ -187,179 +254,673 @@ export function inlineWorkflowOf(text: string): { lang: InlineWorkflowLang; sour
   return { lang: lang as InlineWorkflowLang, source: match[3]! };
 }
 
-/** The state id a file node names, when it names a workflow — its path without the suffix. */
+/** The state reference a file node names, when it names a workflow — its path without the suffix. */
 export function workflowFileId(file: string): string | undefined {
   const normalized = file.replace(/\\/g, "/");
   return WORKFLOW_FILE.test(normalized) ? normalized.replace(WORKFLOW_FILE, "") : undefined;
-}
-
-/** How a node takes part: a variable, a workflow (inline or from a file), or drawing only. */
-type NodeRole = { kind: "var"; name: string } | { kind: "inline"; lang: InlineWorkflowLang; source: string } | { kind: "file"; state: string } | { kind: "drawn" };
-
-function roleOf(node: CanvasNode): NodeRole {
-  if (node.type === "text") {
-    const inline = typeof node.text === "string" ? inlineWorkflowOf(node.text) : undefined;
-    if (inline !== undefined) return { kind: "inline", ...inline };
-    const name = typeof node.hw?.name === "string" ? node.hw.name : VAR_NAME.test(node.id) ? node.id : undefined;
-    return name === undefined ? { kind: "drawn" } : { kind: "var", name };
-  }
-  if (node.type === "file" && typeof node.file === "string") {
-    const state = workflowFileId(node.file);
-    if (state !== undefined) return { kind: "file", state };
-  }
-  return { kind: "drawn" };
-}
-
-function fail(message: string): never {
-  throw new CanvasError(message);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** One level's own keys over what its older wrappers held: `inklings`, then `hw`, then the flat keys win. */
+function lifted<T extends Record<string, unknown>>(level: T): T {
+  let out: Record<string, unknown> = {};
+  for (const wrapper of LEGACY_WRAPPERS) if (isObject(level[wrapper])) out = { ...out, ...(level[wrapper] as Record<string, unknown>) };
+  const own = { ...level } as Record<string, unknown>;
+  for (const wrapper of LEGACY_WRAPPERS) delete own[wrapper];
+  return { ...out, ...own } as T;
+}
+
 /**
- * The state documents a canvas IS (SPEC §5.5): the canvas itself under `canvasId`, and each inline
- * workflow node under `<canvasId>/<node id>` (with whatever a script node compiled to beneath it).
+ * A canvas document with its older wrappers lifted (SPEC §5.5): what a file, node or edge kept under
+ * `hw` — or before it `inklings` — sits on the level itself, a flat key winning over a lifted one. An
+ * edge's `from`/`to` become `fromPort`/`toPort`; the file's `x`/`y`/`zoom` become `viewport`. Nothing
+ * else changes: unknown keys stay, for the board that wrote them.
+ */
+export function liftCanvas(document: JsonCanvas): JsonCanvas {
+  const file = lifted(document as Record<string, unknown>) as JsonCanvas & { x?: unknown; y?: unknown; zoom?: unknown };
+  if (file.viewport === undefined && (typeof file.x === "number" || typeof file.y === "number" || typeof file.zoom === "number")) {
+    file.viewport = {
+      ...(typeof file.x === "number" ? { x: file.x } : {}),
+      ...(typeof file.y === "number" ? { y: file.y } : {}),
+      ...(typeof file.zoom === "number" ? { zoom: file.zoom } : {}),
+    };
+  }
+  if (file.viewport !== undefined) {
+    delete file.x;
+    delete file.y;
+    delete file.zoom;
+  }
+  if (Array.isArray(document.nodes)) file.nodes = document.nodes.map((node) => (isObject(node) ? lifted(node) : node));
+  if (Array.isArray(document.edges)) {
+    file.edges = document.edges.map((edge) => {
+      if (!isObject(edge)) return edge;
+      const legacy: Record<string, unknown> = {};
+      for (const wrapper of LEGACY_WRAPPERS) {
+        const held = (edge as Record<string, unknown>)[wrapper];
+        if (!isObject(held)) continue;
+        if (held["from"] !== undefined) legacy["fromPort"] = held["from"];
+        if (held["to"] !== undefined) legacy["toPort"] = held["to"];
+      }
+      const out = lifted(edge) as CanvasEdge & { from?: unknown; to?: unknown };
+      if (out.from !== undefined && legacy["fromPort"] !== undefined) delete out.from;
+      if (out.to !== undefined && legacy["toPort"] !== undefined) delete out.to;
+      return { ...legacy, ...out } as CanvasEdge;
+    });
+  }
+  return file;
+}
+
+/** The type a variable node has without a `schema` (SPEC §5.5). */
+const STRING: JsonSchema = { type: "string" };
+
+/** A file node's variable: a reference to the file, its content read when used. */
+export interface CanvasFileRef {
+  path: string;
+  subpath?: string;
+  mediaType: string;
+}
+
+/** The type of a file node's variable (SPEC §5.5). */
+export const CANVAS_FILE_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: { path: { type: "string" }, subpath: { type: "string" }, mediaType: { type: "string" } },
+  required: ["path", "mediaType"],
+};
+
+const MEDIA_TYPES: Record<string, string> = {
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+  json: "application/json",
+  canvas: "application/json",
+  csv: "text/csv",
+  html: "text/html",
+  htm: "text/html",
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  mkv: "video/x-matroska",
+  ogv: "video/ogg",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  ts: "text/x-typescript",
+  tsx: "text/x-typescript",
+  js: "text/javascript",
+  yaml: "application/yaml",
+  yml: "application/yaml",
+};
+
+/** The media type a file is read as, by its extension. */
+export function mediaTypeOf(path: string): string {
+  const ext = /\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase();
+  return (ext !== undefined ? MEDIA_TYPES[ext] : undefined) ?? "application/octet-stream";
+}
+
+/** Whether a schema says its value is a string — a text node's text is then the value as it is. */
+function isStringSchema(schema: JsonSchema): boolean {
+  if (schema.type === "string") return true;
+  if (schema.type !== undefined) return false;
+  const values = Array.isArray(schema.enum) ? schema.enum : "const" in schema ? [schema.const] : undefined;
+  return values !== undefined && values.length > 0 && values.every((v) => typeof v === "string");
+}
+
+/** How a node takes part: a variable, a workflow (inline or from a file), or drawing only. */
+type NodePart =
+  | { kind: "var"; name: string; type: "text" | "file" | "link" | "group" }
+  | { kind: "inline"; lang: InlineWorkflowLang; source: string }
+  | { kind: "file"; ref: string }
+  | { kind: "drawn" };
+
+function fail(message: string): never {
+  throw new CanvasError(message);
+}
+
+function partOf(node: CanvasNode): NodePart {
+  const name = node.name;
+  if (name !== undefined && (typeof name !== "string" || !VAR_NAME.test(name))) {
+    fail(`node '${node.id}': its name '${String(name)}' is not a variable name — a name is an identifier (letters, digits, '_')`);
+  }
+  if (node.type === "text") {
+    const inline = typeof node.text === "string" ? inlineWorkflowOf(node.text) : undefined;
+    if (inline !== undefined) {
+      if (name !== undefined) fail(`node '${node.id}' is an inline workflow and has a name: a workflow node is never a variable — take the name off, or the fence`);
+      return { kind: "inline", ...inline };
+    }
+    return name === undefined ? { kind: "drawn" } : { kind: "var", name, type: "text" };
+  }
+  if (node.type === "file" && typeof node.file === "string") {
+    // A named file node is a value — a reference to the file — even when the file is a workflow.
+    if (name !== undefined) return { kind: "var", name, type: "file" };
+    const ref = workflowFileId(node.file);
+    return ref !== undefined ? { kind: "file", ref } : { kind: "drawn" };
+  }
+  if ((node.type === "link" || node.type === "group") && name !== undefined) return { kind: "var", name, type: node.type };
+  // Anything else — no name, or a node type JSON Canvas 1.0 does not have — is drawn only.
+  return { kind: "drawn" };
+}
+
+/** A node's rectangle, when it has one. */
+function rectOf(node: CanvasNode): { x: number; y: number; w: number; h: number } | undefined {
+  const { x, y, width, height } = node;
+  return [x, y, width, height].every((v) => typeof v === "number" && Number.isFinite(v)) ? { x, y, w: width, h: height } : undefined;
+}
+
+/** One variable node, as the canvas holds it. */
+interface CanvasVar {
+  node: CanvasNode;
+  name: string;
+  type: "text" | "file" | "link" | "group";
+  /** The named group it sits inside — the smallest — if any: then it is a field of that group's value. */
+  group?: CanvasVar;
+  members: CanvasVar[];
+  schema: JsonSchema;
+  /** Whether the schema was written on the node rather than taken from its type. */
+  declared: boolean;
+  value: unknown;
+}
+
+/** Where each variable node's value is (SPEC §5.5): the top-level variable's name, then the field names inside groups. */
+export interface CanvasVariableNode {
+  node: string;
+  path: string[];
+}
+
+/**
+ * The variable nodes of a canvas and where each one's value is: `path[0]` is the variable a run holds
+ * (and `render_canvas` is handed by name); a node inside a named group is a field of the group's value,
+ * `path[1]` and so on. What a board needs to draw a value over its node.
+ */
+export function canvasVariableNodes(document: unknown): CanvasVariableNode[] {
+  if (!isObject(document)) return [];
+  const { vars } = readVariables(liftCanvas(document as JsonCanvas));
+  return vars.map((v) => ({ node: v.node.id, path: pathOf(v) }));
+}
+
+function pathOf(v: CanvasVar): string[] {
+  const out: string[] = [];
+  for (let at: CanvasVar | undefined = v; at !== undefined; at = at.group) out.unshift(at.name);
+  return out;
+}
+
+/** Every variable node, each placed in its smallest enclosing named group, and their values and types. */
+function readVariables(doc: JsonCanvas): { vars: CanvasVar[]; top: CanvasVar[] } {
+  const vars: CanvasVar[] = [];
+  for (const node of doc.nodes ?? []) {
+    if (!isObject(node)) continue;
+    const part = partOf(node);
+    if (part.kind !== "var") continue;
+    if (node.schema !== undefined && !isObject(node.schema)) fail(`node '${node.id}': its schema must be a JSON Schema object`);
+    vars.push({ node, name: part.name, type: part.type, members: [], schema: {}, declared: node.schema !== undefined, value: undefined });
+  }
+  // Membership is the rectangle (JSON Canvas 1.0): a variable sits in the smallest named group whose
+  // rectangle holds its own — a group, in one strictly larger, so nested groups nest.
+  const groups = vars.filter((v) => v.type === "group" && rectOf(v.node) !== undefined);
+  for (const v of vars) {
+    const r = rectOf(v.node);
+    if (r === undefined) continue;
+    let best: { g: CanvasVar; area: number } | undefined;
+    for (const g of groups) {
+      if (g === v) continue;
+      const gr = rectOf(g.node)!;
+      const area = gr.w * gr.h;
+      const holds = r.x >= gr.x && r.y >= gr.y && r.x + r.w <= gr.x + gr.w && r.y + r.h <= gr.y + gr.h;
+      if (!holds || (v.type === "group" && area <= r.w * r.h)) continue;
+      if (best === undefined || area < best.area) best = { g, area };
+    }
+    if (best !== undefined) {
+      v.group = best.g;
+      best.g.members.push(v);
+    }
+  }
+  const top = vars.filter((v) => v.group === undefined);
+  const unique = (list: CanvasVar[], where: string): void => {
+    const seen = new Map<string, string>();
+    for (const v of list) {
+      const other = seen.get(v.name);
+      if (other !== undefined) fail(`nodes '${other}' and '${v.node.id}' are both named '${v.name}'${where}`);
+      seen.set(v.name, v.node.id);
+    }
+  };
+  unique(top, "");
+  for (const g of groups) unique(g.members, ` inside the group '${g.node.id}'`);
+  const settle = (v: CanvasVar): void => {
+    for (const m of v.members) settle(m);
+    if (v.type === "group") {
+      const properties: Record<string, JsonValue> = {};
+      const value: Record<string, unknown> = {};
+      for (const m of v.members) {
+        properties[m.name] = m.schema as JsonValue;
+        if (m.value !== undefined) value[m.name] = m.value;
+      }
+      v.schema = v.declared ? (v.node.schema as JsonSchema) : { type: "object", properties };
+      v.value = value;
+      return;
+    }
+    if (v.type === "file") {
+      const node = v.node as CanvasFileNode;
+      v.schema = v.declared ? (node.schema as JsonSchema) : CANVAS_FILE_SCHEMA;
+      v.value = { path: node.file, ...(typeof node.subpath === "string" ? { subpath: node.subpath } : {}), mediaType: mediaTypeOf(node.file) };
+      return;
+    }
+    if (v.type === "link") {
+      v.schema = v.declared ? (v.node.schema as JsonSchema) : STRING;
+      v.value = typeof (v.node as CanvasLinkNode).url === "string" ? (v.node as CanvasLinkNode).url : undefined;
+      return;
+    }
+    v.schema = v.declared ? (v.node.schema as JsonSchema) : STRING;
+    const text = typeof (v.node as CanvasTextNode).text === "string" ? (v.node as CanvasTextNode).text : "";
+    if (isStringSchema(v.schema)) v.value = text;
+    else if (text.trim() === "") v.value = undefined;
+    else {
+      try {
+        v.value = JSON.parse(text) as unknown;
+      } catch (e) {
+        fail(`node '${v.node.id}': its schema is not a string's, so its text is read as JSON, and it does not parse: ${(e as Error).message}`);
+      }
+    }
+  };
+  for (const v of top) settle(v);
+  return { vars, top };
+}
+
+/** A workflow node's ports, when its document is known. */
+interface Ports {
+  inputs: Record<string, ParameterDecl>;
+  outputs: Record<string, NamedParameterDecl>;
+}
+
+function portsOf(doc: StateDef | undefined): Ports | undefined {
+  if (doc === undefined) return undefined;
+  return { inputs: isObject(doc.inputs) ? doc.inputs : {}, outputs: isObject(doc.outputs) ? doc.outputs : {} };
+}
+
+/** Whether a value of type `sub` may go where `sup` is wanted — `undefined` when it may, else why not. */
+function misfit(sub: JsonSchema | undefined, sup: JsonSchema | undefined): string | undefined {
+  if (sub === undefined || sup === undefined) return undefined;
+  const check = isSubschema(sub as Schema, sup as Schema);
+  return check.ok ? undefined : (check.reason ?? "the types differ");
+}
+
+function describeSchema(schema: JsonSchema | undefined): string {
+  return schema === undefined ? "any" : JSON.stringify(schema);
+}
+
+/**
+ * The state documents a canvas IS (SPEC §5.5): the canvas itself under `canvasId`, each inline
+ * workflow node under `<canvasId>/<node id>` (with whatever a script node compiled to beneath it),
+ * and — for a canvas that names a `workflow` and is opened — its board under `<canvasId>/$canvas`.
  */
 export function canvasStates(document: unknown, canvasId: string, options: CanvasReadOptions = {}): Record<string, StateDef> {
   if (!isObject(document)) fail("a canvas file must hold a JSON object");
-  const doc = document as JsonCanvas;
+  if (document["nodes"] !== undefined && !Array.isArray(document["nodes"])) fail("'nodes' must be an array");
+  if (document["edges"] !== undefined && !Array.isArray(document["edges"])) fail("'edges' must be an array");
+  const doc = liftCanvas(document as JsonCanvas);
+  const mode = options.mode ?? "called";
   const nodes = doc.nodes ?? [];
   const edges = doc.edges ?? [];
-  if (!Array.isArray(nodes)) fail("'nodes' must be an array");
-  if (!Array.isArray(edges)) fail("'edges' must be an array");
-  const hw: CanvasHw = isObject(doc.hw) ? doc.hw : {};
-  if (doc.hw !== undefined && !isObject(doc.hw)) fail("the file's 'hw' must be an object");
 
-  const out: Record<string, StateDef> = {};
-  const roles = new Map<string, NodeRole>();
+  const parts = new Map<string, NodePart>();
   const byId = new Map<string, CanvasNode>();
   for (const [i, node] of nodes.entries()) {
     if (!isObject(node) || typeof node.id !== "string" || typeof node.type !== "string") fail(`nodes[${i}] must be an object with an 'id' and a 'type'`);
     if (byId.has(node.id)) fail(`two nodes have the id '${node.id}'`);
-    if (node.hw !== undefined && !isObject(node.hw)) fail(`node '${node.id}': 'hw' must be an object`);
     byId.set(node.id, node);
-    roles.set(node.id, roleOf(node));
+    parts.set(node.id, partOf(node));
   }
+  const { vars: allVars, top } = readVariables(doc);
+  const varOfNode = new Map(allVars.map((v) => [v.node.id, v]));
 
-  // --- variables: the document, each text node's part of it, and the file's own `vars` ---
+  // --- the backing workflow (SPEC §5.5) ---
+  const backedBy = doc.workflow;
+  if (backedBy !== undefined && (typeof backedBy !== "string" || backedBy.trim() === "")) fail("'workflow' must be the path of the workflow this canvas is the UI of");
+  const workflowRef = backedBy === undefined ? undefined : (workflowFileId(backedBy) ?? backedBy.replace(/\\/g, "/"));
+  const workflow = workflowRef === undefined ? undefined : options.stateOf?.(workflowRef);
+  if (workflowRef !== undefined && workflow === undefined) {
+    fail(`'workflow': '${backedBy!}' is not a workflow this canvas can read — it must be loaded beside the canvas`);
+  }
+  const boardId = workflowRef !== undefined ? `${canvasId}/${CANVAS_BOARD_SEGMENT}` : canvasId;
+
+  // What a backing workflow names: its root's variables, then its inputs, then its outputs.
+  const workflowVars = isObject(workflow?.vars) ? (workflow!.vars as Record<string, VarDecl>) : {};
+  const workflowInputs = isObject(workflow?.inputs) ? (workflow!.inputs as Record<string, ParameterDecl>) : {};
+  const workflowOutputs = isObject(workflow?.outputs) ? (workflow!.outputs as Record<string, NamedParameterDecl>) : {};
+  type Binding = { owner: "workflow"; as: "var" | "input" | "output"; schema: JsonSchema | undefined } | { owner: "canvas" };
+  const bindingOf = (v: CanvasVar): Binding => {
+    if (workflow === undefined) return { owner: "canvas" };
+    if (workflowVars[v.name] !== undefined) return { owner: "workflow", as: "var", schema: workflowVars[v.name]!.schema };
+    if (workflowInputs[v.name] !== undefined) return { owner: "workflow", as: "input", schema: workflowInputs[v.name]!.schema };
+    if (workflowOutputs[v.name] !== undefined) return { owner: "workflow", as: "output", schema: workflowOutputs[v.name]!.schema };
+    return { owner: "canvas" };
+  };
+
+  // --- variables: the document, and each top-level variable node ---
   const vars: Record<string, VarDecl> = {
     [CANVAS_VAR]: {
       schema: { type: "object" } as JsonSchema,
       default: document as JsonValue,
       fileValue: true,
-      description: "This canvas's whole JSON Canvas document — kept in its file.",
+      description: "This canvas's JSON Canvas document — its definition. The app that opened the file saves it.",
     },
   };
-  const declare = (name: string, decl: VarDecl, what: string): void => {
-    if (!VAR_NAME.test(name)) fail(`${what}: '${name}' is not a variable name — a name is an identifier (letters, digits, '_')`);
-    if (vars[name] !== undefined) fail(`${what}: the canvas already has a variable '${name}'${name === CANVAS_VAR ? " — it holds the canvas's own document" : ""}`);
-    vars[name] = decl;
-  };
-  for (const node of nodes) {
-    const role = roles.get(node.id)!;
-    if (role.kind !== "var") continue;
-    declare(role.name, { schema: { type: "string" } as JsonSchema, view: { of: CANVAS_VAR, path: ["nodes", { id: node.id }, "text"] } }, `text node '${node.id}'`);
+  const inputs: Record<string, ParameterDecl> = {};
+  const outputs: Record<string, NamedParameterDecl> = {};
+  const shown: Record<string, CanvasVariableDecl> = {};
+  /** Inputs of a backing workflow the board reads, wired from the workflow's scope. */
+  const boardInputs: Record<string, ParameterDecl> = {};
+  /** The type each top-level variable has in the run — the workflow's, for one bound to it. */
+  const typeOf = new Map<string, JsonSchema | undefined>();
+  for (const v of top) {
+    if (v.name === CANVAS_VAR) fail(`node '${v.node.id}': '${CANVAS_VAR}' is the canvas's own document — name the variable something else`);
+    const role = v.node.role;
+    if (role !== undefined && role !== "input" && role !== "output") fail(`node '${v.node.id}': role must be "input" or "output"`);
+    if (role !== undefined && workflow !== undefined) fail(`node '${v.node.id}': a canvas that names a workflow is called as that workflow is — role is its, not the canvas's`);
+    const bound = bindingOf(v);
+    if (bound.owner === "workflow") {
+      const why = misfit(v.schema, bound.schema);
+      if (why !== undefined) {
+        fail(`node '${v.node.id}' is bound to the workflow's ${bound.as} '${v.name}', whose type is ${describeSchema(bound.schema)}, and the node's (${describeSchema(v.schema)}) does not fit it: ${why}`);
+      }
+      typeOf.set(v.name, bound.schema);
+      if (bound.as === "var") {
+        shown[v.name] = { owner: "workflow", ...(bound.schema !== undefined ? { schema: bound.schema } : {}) };
+        continue;
+      }
+      const schema = bound.schema ?? v.schema;
+      if (bound.as === "input") {
+        // An input is read where the workflow's scope has it, and is never assigned.
+        boardInputs[v.name] = { schema, optional: true };
+        vars[v.name] = { schema, default: `.inputs.${v.name}`, const: true };
+      } else {
+        // An output is drawn when the workflow ends; until then the node shows its default.
+        vars[v.name] = { schema, ...(v.value !== undefined ? { default: v.value as JsonValue, fileValue: true as const } : {}), const: true };
+      }
+      shown[v.name] = { owner: "workflow", readOnly: true, schema };
+      continue;
+    }
+    typeOf.set(v.name, v.schema);
+    shown[v.name] = { owner: "canvas", schema: v.schema };
+    if (role === "input") {
+      inputs[v.name] = { schema: v.schema, ...(v.value !== undefined ? { default: v.value as JsonValue, fileValue: true as const } : {}) };
+      vars[v.name] = { schema: v.schema, default: `.inputs.${v.name}` };
+    } else {
+      vars[v.name] = { schema: v.schema, ...(v.value !== undefined ? { default: v.value as JsonValue, fileValue: true as const } : {}) };
+      if (role === "output") outputs[v.name] = { schema: v.schema, binding: `.vars.${v.name}` };
+    }
   }
-  if (hw.vars !== undefined && !isObject(hw.vars)) fail("hw.vars must be an object of variable declarations");
-  for (const [name, decl] of Object.entries(hw.vars ?? {})) {
-    if (isObject(decl) && ((decl as VarDecl).view !== undefined || (decl as VarDecl).fileValue !== undefined)) fail(`hw.vars.${name}: 'view' and 'fileValue' are the canvas's own to write`);
-    declare(name, decl, `hw.vars.${name}`);
+  for (const v of allVars) {
+    if (v.group !== undefined && v.node.role !== undefined) fail(`node '${v.node.id}' sits inside the group '${v.group.node.id}', so it is a field of '${v.group.name}': put role on the group`);
   }
 
-  // --- workflow nodes: children, each entered by a person's "Run" ---
-  const children: Record<string, ChildDecl & { inputs?: Record<string, BindingDecl> }> = {};
-  const transitions: TransitionDecl[] = [];
+  // --- workflow nodes: children ---
+  const out: Record<string, StateDef> = {};
+  const children: Record<string, ChildDecl> = {};
+  const ports = new Map<string, Ports | undefined>();
+  const workflowNodes: string[] = [];
   for (const node of nodes) {
-    const role = roles.get(node.id)!;
-    if (role.kind !== "inline" && role.kind !== "file") continue;
+    const part = parts.get(node.id)!;
+    if (part.kind !== "inline" && part.kind !== "file") continue;
     if (!CHILD_KEY.test(node.id)) fail(`workflow node '${node.id}': its id is what it is mounted under, and must be letters, digits, '_' or '-'`);
+    if (workflowRef !== undefined && node.id === CANVAS_WORKFLOW_CHILD) fail(`workflow node '${node.id}': '${CANVAS_WORKFLOW_CHILD}' is where a backed canvas mounts its workflow — give the node another id`);
+    workflowNodes.push(node.id);
     const stateId = `${canvasId}/${node.id}`;
-    if (role.kind === "inline") {
-      for (const [id, def] of Object.entries(inlineStates(role.lang, role.source, stateId, node.id, canvasId, options))) {
+    if (part.kind === "inline") {
+      const states = inlineStates(part.lang, part.source, stateId, node.id, canvasId, options);
+      for (const [id, def] of Object.entries(states)) {
         if (out[id] !== undefined) fail(`node '${node.id}' defines the state '${id}' twice`);
         out[id] = def;
       }
+      ports.set(node.id, portsOf(states[stateId]));
+    } else {
+      ports.set(node.id, portsOf(options.stateOf?.(part.ref)));
     }
     children[node.id] = {
-      // An inline node is the canvas's own (`./<id>` under the canvas); a file node is a state from
-      // elsewhere, named by its path from the workflow root as JSON Canvas paths are written.
-      state: role.kind === "inline" ? `./${node.id}` : role.state,
-      // Several nodes may run at once, and the canvas keeps listening while they do.
-      async: true,
+      // An inline node is the canvas's own; a file node is a state from elsewhere, named by its path
+      // from the workflow root as JSON Canvas paths are written.
+      state: part.kind === "inline" ? stateId : part.ref,
+      // An inline node is part of the canvas's definition, whatever its id is under (a backed canvas's
+      // board is not its parent by id).
+      ...(part.kind === "inline" ? { encloses: true as const } : {}),
+      // Opened, several nodes may run at once, and the canvas keeps listening while they do.
+      ...(mode === "opened" ? { async: true } : {}),
     };
-    // `.event`-free and literal: the node's id is all a person's "Run" names.
-    transitions.push({ name: `run ${node.id}`, when: `${ON_USER_EVENT}('${CANVAS_RUN_EVENT}', { node: '${node.id.replace(/'/g, "\\'")}' })`, to: node.id });
   }
 
-  // --- edges with `hw`: bindings ---
+  // --- edges: bindings ---
+  const isWorkflow = (part: NodePart | undefined): boolean => part?.kind === "inline" || part?.kind === "file";
   const wiredBy = new Map<string, string>();
+  /** Which workflow nodes each one reads from — an edge between them, or a variable one assigns and the other reads. */
+  const readsFrom = new Map<string, Set<string>>(workflowNodes.map((id) => [id, new Set<string>()]));
+  const writersOf = new Map<string, Set<string>>();
+  const readersOf = new Map<string, Set<string>>();
+  const addTo = (map: Map<string, Set<string>>, key: string, value: string): void => {
+    let set = map.get(key);
+    if (set === undefined) map.set(key, (set = new Set()));
+    set.add(value);
+  };
   const wire = (child: string, input: string, binding: BindingDecl, edge: string): void => {
     const at = `${child}.${input}`;
     if (wiredBy.has(at)) fail(`edge '${edge}': input '${input}' of node '${child}' is already wired by edge '${wiredBy.get(at)!}'`);
     wiredBy.set(at, edge);
     (children[child]!.inputs ??= {})[input] = binding;
   };
-  for (const [i, edge] of edges.entries()) {
-    if (!isObject(edge)) fail(`edges[${i}] must be an object`);
-    if (edge.hw === undefined) continue; // drawn only
+  /** The one port on a side, or the one named like `like` — `undefined` when neither decides. */
+  const pick = (names: string[], like: string | undefined): string | undefined => (names.length === 1 ? names[0] : like !== undefined && names.includes(like) ? like : undefined);
+  const typeOfVar = (v: CanvasVar): JsonSchema | undefined => (v.group === undefined ? typeOf.get(v.name) : v.schema);
+  const topOf = (v: CanvasVar): CanvasVar => (v.group === undefined ? v : topOf(v.group));
+  for (const [i, raw] of edges.entries()) {
+    if (!isObject(raw)) fail(`edges[${i}] must be an object`);
+    const edge = raw as CanvasEdge;
     const name = typeof edge.id === "string" ? edge.id : `#${i}`;
-    if (!isObject(edge.hw)) fail(`edge '${name}': 'hw' must be an object`);
     const from = byId.get(edge.fromNode);
     const to = byId.get(edge.toNode);
-    if (from === undefined || to === undefined) fail(`edge '${name}' joins a node the canvas does not have ('${String(from === undefined ? edge.fromNode : edge.toNode)}')`);
-    const fromRole = roles.get(from!.id)!;
-    const toRole = roles.get(to!.id)!;
-    const output = edge.hw.from;
-    const input = edge.hw.to;
-    if (output !== undefined && typeof output !== "string") fail(`edge '${name}': hw.from must name an output`);
-    if (input !== undefined && typeof input !== "string") fail(`edge '${name}': hw.to must name an input`);
-    const isWorkflow = (role: NodeRole): boolean => role.kind === "inline" || role.kind === "file";
-    if (fromRole.kind === "var" && isWorkflow(toRole)) {
-      if (input === undefined || output !== undefined) fail(`edge '${name}': from a text node into a workflow, an edge says hw.to — the input the variable is bound to — and no hw.from`);
-      wire(to!.id, input!, `.vars.${fromRole.name}`, name);
-    } else if (isWorkflow(fromRole) && isWorkflow(toRole)) {
-      if (input === undefined || output === undefined) fail(`edge '${name}': between two workflows, an edge says hw.from (an output) and hw.to (an input)`);
-      wire(to!.id, input!, `.children.${from!.id}.output.${output!}`, name);
-      const needs = (children[to!.id]!.needs ??= []);
-      if (!needs.includes(from!.id)) needs.push(from!.id);
-    } else if (isWorkflow(fromRole) && toRole.kind === "var") {
-      if (output === undefined || input !== undefined) fail(`edge '${name}': from a workflow into a text node, an edge says hw.from — the output assigned to the variable — and no hw.to`);
-      const assign: ChildAssign = { output: output!, var: toRole.name, text: true };
-      (children[from!.id]!.assigns ??= []).push(assign);
-    } else {
-      fail(`edge '${name}' has an 'hw' key but does not join a text node and a workflow, or two workflows — only those bind (a text node needs hw.name or an id that is a variable name)`);
+    // An edge to a node the canvas does not have binds nothing: it is drawn, or not, by the board.
+    if (from === undefined || to === undefined) continue;
+    const fromPart = parts.get(from.id);
+    const toPart = parts.get(to.id);
+    const fromVar = varOfNode.get(from.id);
+    const toVar = varOfNode.get(to.id);
+    let fromPort = edge.fromPort;
+    let toPort = edge.toPort;
+    if (fromPort !== undefined && typeof fromPort !== "string") fail(`edge '${name}': fromPort must name an output`);
+    if (toPort !== undefined && typeof toPort !== "string") fail(`edge '${name}': toPort must name an input`);
+    const undecided = (side: "input" | "output", node: string, like: string | undefined, known: boolean): never =>
+      fail(
+        known
+          ? `edge '${name}': node '${node}' has more than one ${side} and none is named ${like !== undefined ? `'${like}'` : "like the other end"} — say which with ${side === "input" ? "toPort" : "fromPort"}`
+          : `edge '${name}': which ${side} of node '${node}' it ${side === "input" ? "enters" : "leaves"} cannot be read off the node — say it with ${side === "input" ? "toPort" : "fromPort"}`,
+      );
+    const inputOf = (node: string, like: string | undefined): { port: string; schema?: JsonSchema } => {
+      const p = ports.get(node);
+      const port = toPort ?? (p === undefined ? undefined : pick(Object.keys(p.inputs), like));
+      if (port === undefined) undecided("input", node, like, p !== undefined);
+      if (p !== undefined && p.inputs[port!] === undefined) fail(`edge '${name}': node '${node}' has no input '${port!}'`);
+      return { port: port!, ...(p?.inputs[port!]?.schema !== undefined ? { schema: p.inputs[port!]!.schema! } : {}) };
+    };
+    const outputOf = (node: string, like: string | undefined): { port: string; schema?: JsonSchema } => {
+      const p = ports.get(node);
+      const port = fromPort ?? (p === undefined ? undefined : pick(Object.keys(p.outputs), like));
+      if (port === undefined) undecided("output", node, like, p !== undefined);
+      if (p !== undefined && p.outputs[port!] === undefined) fail(`edge '${name}': node '${node}' has no output '${port!}'`);
+      return { port: port!, ...(p?.outputs[port!]?.schema !== undefined ? { schema: p.outputs[port!]!.schema! } : {}) };
+    };
+    const typed = (sub: JsonSchema | undefined, sup: JsonSchema | undefined, what: string): void => {
+      const why = misfit(sub, sup);
+      if (why !== undefined) fail(`edge '${name}': ${what} — ${describeSchema(sub)} does not fit ${describeSchema(sup)}: ${why}`);
+    };
+    if (fromVar !== undefined && isWorkflow(toPart)) {
+      const input = inputOf(to.id, fromVar.name);
+      typed(typeOfVar(fromVar), input.schema, `the variable '${pathOf(fromVar).join(".")}' does not fit input '${input.port}' of node '${to.id}'`);
+      wire(to.id, input.port, `.vars.${pathOf(fromVar).join(".")}`, name);
+      addTo(readersOf, topOf(fromVar).name, to.id);
+    } else if (isWorkflow(fromPart) && isWorkflow(toPart)) {
+      // Each side may be read off the other: an output named like the input, an input like the output.
+      const fromPorts = ports.get(from.id);
+      const toPorts = ports.get(to.id);
+      fromPort ??= fromPorts === undefined ? undefined : pick(Object.keys(fromPorts.outputs), toPort);
+      toPort ??= toPorts === undefined ? undefined : pick(Object.keys(toPorts.inputs), fromPort);
+      fromPort ??= fromPorts === undefined ? undefined : pick(Object.keys(fromPorts.outputs), toPort);
+      const output = outputOf(from.id, toPort);
+      const input = inputOf(to.id, output.port);
+      typed(output.schema, input.schema, `output '${output.port}' of node '${from.id}' does not fit input '${input.port}' of node '${to.id}'`);
+      wire(to.id, input.port, `.children.${from.id}.output.${output.port}`, name);
+      const needs = (children[to.id]!.needs ??= []);
+      if (!needs.includes(from.id)) needs.push(from.id);
+      readsFrom.get(to.id)!.add(from.id);
+    } else if (isWorkflow(fromPart) && toVar !== undefined) {
+      const output = outputOf(from.id, toVar.name);
+      const target = typeOfVar(toVar);
+      typed(output.schema ?? undefined, target, `output '${output.port}' of node '${from.id}' does not fit the variable '${pathOf(toVar).join(".")}'`);
+      const shownAs = shown[topOf(toVar).name];
+      if (shownAs?.readOnly === true) fail(`edge '${name}': '${topOf(toVar).name}' is the workflow's ${workflowInputs[topOf(toVar).name] !== undefined ? "input" : "output"}, which nothing on the canvas assigns`);
+      const path = pathOf(toVar);
+      const assign: ChildAssign = { output: output.port, var: path[0]!, ...(path.length > 1 ? { path: path.slice(1) } : {}) };
+      (children[from.id]!.assigns ??= []).push(assign);
+      addTo(writersOf, path[0]!, from.id);
     }
+    // Every other edge — a note's, between two variables, to a node of no kind hw reads — is drawn only.
+  }
+  for (const [variable, readers] of readersOf) {
+    for (const reader of readers) for (const writer of writersOf.get(variable) ?? []) if (writer !== reader) readsFrom.get(reader)!.add(writer);
   }
 
   // --- unwired inputs bound on the node ---
   for (const node of nodes) {
     const child = children[node.id];
-    if (child === undefined || node.hw?.inputs === undefined) continue;
-    if (!isObject(node.hw.inputs)) fail(`node '${node.id}': hw.inputs must be an object of bindings, by input`);
-    for (const [input, binding] of Object.entries(node.hw.inputs)) {
-      if (wiredBy.has(`${node.id}.${input}`)) fail(`node '${node.id}': hw.inputs.${input} binds an input edge '${wiredBy.get(`${node.id}.${input}`)!}' already wires`);
+    if (child === undefined || node.inputs === undefined) continue;
+    if (!isObject(node.inputs)) fail(`node '${node.id}': inputs must be an object of bindings, by input`);
+    for (const [input, binding] of Object.entries(node.inputs)) {
+      if (wiredBy.has(`${node.id}.${input}`)) fail(`node '${node.id}': inputs.${input} binds an input edge '${wiredBy.get(`${node.id}.${input}`)!}' already wires`);
       (child.inputs ??= {})[input] = binding as BindingDecl;
     }
   }
 
-  const state: StateDef = {
-    ...(typeof hw.label === "string" ? { label: hw.label } : {}),
-    ...(typeof hw.description === "string" ? { description: hw.description } : {}),
-    ...(hw.inputs !== undefined ? { inputs: hw.inputs } : {}),
-    ...(hw.outputs !== undefined ? { outputs: hw.outputs } : {}),
+  // --- how it runs: called, or opened ---
+  let sequence: string[] = [];
+  const transitions: TransitionDecl[] = [];
+  if (mode === "opened") {
+    for (const id of workflowNodes) {
+      // `.event`-free and literal: the node's id is all a person's "Run" names.
+      transitions.push({ name: `run ${id}`, when: `${ON_USER_EVENT}('${CANVAS_RUN_EVENT}', { node: '${id.replace(/'/g, "\\'")}' })`, to: id });
+    }
+  } else {
+    // Called: the nodes the outputs need, producers first.
+    const needed = new Set<string>();
+    const visit = (id: string): void => {
+      if (needed.has(id)) return;
+      needed.add(id);
+      for (const producer of readsFrom.get(id) ?? []) visit(producer);
+    };
+    for (const name of Object.keys(outputs)) for (const writer of writersOf.get(name) ?? []) visit(writer);
+    sequence = topological([...needed].sort((a, b) => workflowNodes.indexOf(a) - workflowNodes.indexOf(b)), readsFrom);
+    for (const child of Object.values(children)) delete child.needs;
+  }
+
+  const label = typeof doc.label === "string" ? { label: doc.label } : {};
+  const description = typeof doc.description === "string" ? { description: doc.description } : {};
+  const drawing: StateDef["operation"] = {
+    kind: "function",
+    function: RENDER_CANVAS,
+    args: { canvas: { $var: CANVAS_VAR }, variables: shown } as unknown as Record<string, JsonValue>,
+  };
+  const board: StateDef = {
+    ...(workflow === undefined ? { ...label, ...description } : {}),
+    ...(workflow === undefined && Object.keys(inputs).length > 0 ? { inputs } : {}),
+    ...(workflow !== undefined && Object.keys(boardInputs).length > 0 ? { inputs: boardInputs } : {}),
+    ...(workflow === undefined && Object.keys(outputs).length > 0 ? { outputs } : {}),
     vars,
-    operation: { kind: "function", function: RENDER_CANVAS, args: { canvas: { $var: CANVAS_VAR } } as unknown as Record<string, JsonValue> },
+    ...(mode === "opened" ? { operation: drawing } : {}),
     children,
-    sequence: [],
+    sequence,
     transitions,
   };
-  for (const key of Object.keys(hw)) {
-    if (!["label", "description", "inputs", "outputs", "vars"].includes(key)) fail(`hw.${key}: a canvas's 'hw' may carry label, description, inputs, outputs and vars — the rest the canvas says itself`);
+  if (workflow === undefined) {
+    out[canvasId] = board;
+    return out;
   }
-  out[canvasId] = state;
+
+  // A BACKED canvas: the workflow, mounted with its signature passed through, and — opened — the board
+  // attached to it, so the canvas's scope is enclosed by the workflow root's.
+  const passInputs: Record<string, ParameterDecl> = {};
+  const wiring: Record<string, BindingDecl> = {};
+  for (const [name, decl] of Object.entries(workflowInputs) as Array<[string, ParameterDecl]>) {
+    if (decl === null || typeof decl !== "object") continue;
+    const optional = decl.optional === true || decl.default !== undefined || decl.binding !== undefined;
+    passInputs[name] = {
+      ...(decl.kind !== undefined ? { kind: decl.kind } : {}),
+      ...(decl.schema !== undefined ? { schema: decl.schema } : {}),
+      ...(decl.index !== undefined ? { index: decl.index } : {}),
+      ...(decl.description !== undefined ? { description: decl.description } : {}),
+      ...(optional ? { optional: true } : {}),
+    };
+    wiring[name] = `.inputs.${name}`;
+  }
+  const passOutputs: Record<string, NamedParameterDecl> = {};
+  for (const [name, decl] of Object.entries(workflowOutputs) as Array<[string, NamedParameterDecl]>) {
+    if (decl === null || typeof decl !== "object") continue;
+    passOutputs[name] = {
+      ...(decl.kind !== undefined ? { kind: decl.kind } : {}),
+      ...(decl.schema !== undefined ? { schema: decl.schema } : {}),
+      ...(decl.optional === true ? { optional: true } : {}),
+      binding: `.children.${CANVAS_WORKFLOW_CHILD}.output.${name}`,
+    };
+  }
+  const attachInputs: Record<string, BindingDecl> = {};
+  for (const name of Object.keys(boardInputs)) attachInputs[name] = `.inputs.${name}`;
+  out[canvasId] = {
+    ...label,
+    ...description,
+    ...(Object.keys(passInputs).length > 0 ? { inputs: passInputs } : {}),
+    ...(Object.keys(passOutputs).length > 0 ? { outputs: passOutputs } : {}),
+    children: {
+      [CANVAS_WORKFLOW_CHILD]: {
+        state: workflowRef!,
+        ...(Object.keys(wiring).length > 0 ? { inputs: wiring } : {}),
+        ...(mode === "opened" ? { attach: { state: boardId, ...(Object.keys(attachInputs).length > 0 ? { inputs: attachInputs } : {}) } } : {}),
+      },
+    },
+    sequence: [CANVAS_WORKFLOW_CHILD],
+  };
+  if (mode === "opened") out[boardId] = board;
+  else {
+    // Called, a backed canvas is its workflow: its own nodes are a person's, and not mounted.
+    for (const id of workflowNodes) delete out[`${canvasId}/${id}`];
+    for (const id of Object.keys(out)) if (id !== canvasId && workflowNodes.some((n) => id.startsWith(`${canvasId}/${n}/`))) delete out[id];
+  }
   return out;
+}
+
+/** Workflow nodes in an order where each comes after those it reads from — a cycle is a load error, naming it. */
+function topological(ids: string[], readsFrom: ReadonlyMap<string, ReadonlySet<string>>): string[] {
+  const order: string[] = [];
+  const state = new Map<string, "visiting" | "done">();
+  const visit = (id: string, path: string[]): void => {
+    if (state.get(id) === "done") return;
+    if (state.get(id) === "visiting") {
+      const cycle = [...path.slice(path.indexOf(id)), id];
+      fail(`a called canvas runs the nodes its outputs need in order, and these read from each other in a cycle: ${cycle.join(" → ")}`);
+    }
+    state.set(id, "visiting");
+    for (const producer of readsFrom.get(id) ?? []) if (ids.includes(producer)) visit(producer, [...path, id]);
+    state.set(id, "done");
+    order.push(id);
+  };
+  for (const id of ids) visit(id, []);
+  return order;
 }
 
 /** The state documents one inline workflow node compiles to. */
@@ -407,42 +968,4 @@ export async function canvasScriptCompiler(base: Omit<CompileScriptOptions, "fil
   const { loadSignatureContext } = await import("./signature.js");
   const context = await loadSignatureContext();
   return ({ stateId, source, file }) => compileScriptWith(context, { defaultMode: "calls", ...base, file, stateId, source }).documents;
-}
-
-// --- the file as the canvas variable's storage -----------------------------------------------------
-
-/** The read half of a `Vfs` with a write beside it — what keeping a variable in a file needs. */
-export interface VfsWriter {
-  read(path: string): string | undefined;
-  write(path: string, text: string): void;
-}
-
-/**
- * The `VarStore` that keeps a canvas state's `canvas` variable IN ITS FILE (SPEC §5.5, §4.8): a host
- * that opens a canvas runs it with `vars: { store: canvasVarStore(fs, path) }`, every change of the
- * document — a text node's variable assigned, a node moved through `render_canvas` — is written back
- * to the file, and the journal records its versions only. The canvas's other root variables (the
- * file's `hw.vars`) stay in the journal.
- *
- * Written with tabs, as Obsidian writes a canvas, so a file round-trips through either.
- */
-export function canvasVarStore(fs: VfsWriter, path: string): VarStore {
-  return {
-    keeps: (name) => name === CANVAS_VAR,
-    read: (name) => {
-      if (name !== CANVAS_VAR) return undefined;
-      const text = fs.read(path);
-      if (text === undefined) return undefined;
-      try {
-        const value = JSON.parse(text) as unknown;
-        return isObject(value) ? value : undefined;
-      } catch {
-        return undefined;
-      }
-    },
-    write: (name, value) => {
-      if (name !== CANVAS_VAR) return;
-      fs.write(path, `${JSON.stringify(value, null, "\t")}\n`);
-    },
-  };
 }

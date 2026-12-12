@@ -1001,9 +1001,11 @@ stored that the tree does not already say.
 
 **Hosts.** A host reads and writes a live instance's variables through the engine
 (`run.vars(address)`), and every write it makes is a `var.written`. That is how a UI function edits a
-variable (§8.3) and how a canvas's text nodes were kept as built on 2026-12-11 (§5.5; its revision keeps values in the run). Where a variable's value is STORED is a
-port, `VarStore`, with the journal as the default; a host may keep a root scope's variables somewhere
-of its own — a canvas file — and the journal then records versions only, so a value is never kept twice.
+variable (§8.3) and how a person edits a canvas's variables (§5.5, §8.4). Where a variable's value is
+STORED is a port, `VarStore`, with the journal as the default; a host may keep a root scope's variables
+somewhere of its own, and the journal then records versions only, so a value is never kept twice. (Until
+2026-12-12 a canvas kept its `canvas` variable in its file this way, through `canvasVarStore` and
+`VarStore.keeps`; both are gone, and no run writes a canvas file.)
 
 **As built (2026-12-11).** Where the implementation differs from, or says more than, the text above:
 
@@ -1038,9 +1040,8 @@ of its own — a canvas file — and the journal then records versions only, so 
   variable holding the same object included — without a walk to find them. That index may hold stale
   entries between snapshots (a reference since dropped leaves one behind, which can only tell a
   variable of a change it no longer holds); the full walks that `heap.snapshot` and restoring make
-  start it over. A view (§5.5) is read again only when the variable under it was assigned or reaches a
-  changed object. The outputs of a record — the objects journaled, the keys written, `var.changed`,
-  the views — are what the walk produced. Touching one object of a thousand serializes one record
+  start it over. The outputs of a record — the objects journaled, the keys written, `var.changed` —
+  are what the walk produced. (The VIEWS a canvas's text nodes were until 2026-12-12 are gone.) Touching one object of a thousand serializes one record
   (`VarSpace.stats` counts them).
 - **The fallback, for code nobody compiled.** A segment is trusted to have touched what it wrote only
   when its module says so: compiled modules export `$tracksWrites = true`. Hand-written JavaScript
@@ -1056,8 +1057,8 @@ of its own — a canvas file — and the journal then records versions only, so 
   that mutates an object it read through `run.vars` without assigning it is not seen.
 - **Verification.** `EngineConfig.vars.verifyTracking: true` — or `HW_VERIFY_TRACKING=1` in the
   environment, when the option is not given — makes every record also walk the whole heap as before
-  and compare. A record that differs from what was journaled, an object reachable from a variable that
-  the reach index lacks, or a view that reads differently is a MISS: recorded (read and cleared with
+  and compare. A record that differs from what was journaled, or an object reachable from a variable that
+  the reach index lacks, is a MISS: recorded (read and cleared with
   `takeWriteTrackingMisses()`) and thrown as `WriteTrackingError`, so the segment whose record it was
   fails. It costs what tracking saves, and is for tests: the suites for scripts, variables, canvases,
   `.tsx` scripts and tracking itself run with it on and assert no misses.
@@ -1334,9 +1335,9 @@ produces the wrong shape, or produces a lambda is a load error naming the expres
 
 ### 5.5 A JSON Canvas file as a state
 
-> **Status: REVISED DESIGN (2026-12-12), not built.** What is built is the design of 2026-12-11, described
-> under **As built (2026-12-11)** at the end of this section; **What the revision changes** lists
-> every difference. The text below is the revision.
+> **Status: BUILT (2026-12-12).** The revised design below is built, with the deviations listed under
+> **As built (2026-12-12)** at the end of this section; **Superseded (2026-12-11)** lists what the
+> earlier design built that is gone.
 
 A `.canvas` file — [JSON Canvas 1.0](https://jsoncanvas.org/spec/1.0/), the open format Obsidian
 uses — loads as a state, so a whole graph can live in one file that other tools also open. Its id is
@@ -1448,75 +1449,93 @@ no snapshot hash; neither does a variable's default, which is a value, not defin
 rectangle matters to hw only where it holds variables, since that is a group variable's shape. The
 snapshot hashes the graph: which nodes run, which variables exist and their types, which edges bind.
 
-**What the revision changes** from what is built (2026-12-11, below):
+**As built (2026-12-12).** The text above is built. Where the implementation differs from it, or says
+more than it:
 
-- **Keys.** The `hw` wrapper goes; the keys are flat: `hw.name` → `name`, a workflow node's
-  `hw.inputs` → `inputs`, an edge's `hw.from`/`hw.to` → `fromPort`/`toPort` (now optional), the file's
-  `hw.inputs`/`hw.outputs`/`hw.vars` → `role` on variable nodes, the file's `hw.x`/`hw.y`/`hw.zoom` →
-  `viewport`. New: `workflow`, `role`, `schema`. Older wrappers are read and lifted.
-- **Which nodes are variables.** Only nodes with `name`, of any type; a text node whose id happens to
-  be an identifier is no longer one.
-- **Where values live.** A text node's variable is no longer a view into a `canvas` variable kept in
-  the file (`canvasVarStore`): variables start from the file and live in the run, and no run writes
-  the file.
-- **Outputs into text.** An output that is not a string is a type error, not written as JSON text.
-- **Called canvases run.** A called canvas's `sequence` is the nodes its outputs need; today it is
-  `[]` and a called canvas does nothing.
-- **Backed canvases**, file and group variables, and typed edges are new.
-- **Edges that only remember a Markdown link** (`hw.href`, `hw.offset`) go: a card opened from a link
-  is a file node whose `file` and `subpath` are the link's target, joined by a plain edge.
+- **What a canvas is read into.** `canvasStates(document, id, options)` turns the file into ordinary
+  state documents, which `loadBundle` then loads like any other; a `.canvas` key in `loadBundle`'s
+  files, or a `.canvas` file under `loadBundleFromDir`, goes through it. `loadBundle` reads every other
+  file first, then each canvas, so a file node's workflow and a canvas's `workflow` are read for their
+  ports and types (`options.stateOf`). A canvas another canvas names is read first; two that name each
+  other read each other's ports off their edges.
+- **Called or opened.** `LoadBundleOptions.openCanvas: true` reads the ROOT canvas as opened; without
+  it, and always for a canvas that is mounted (by a state, or as a file node on another canvas), a
+  canvas is read as called. `canvasStates` takes the same choice as `mode: "called" | "opened"`,
+  `"called"` by default.
+- **Lifting.** `liftCanvas(document)` lifts `inklings`, then `hw`, onto each level, a flat key winning;
+  an edge's `from`/`to` become `fromPort`/`toPort`, and the file's `x`/`y`/`zoom` become `viewport`. The
+  older file-level `inputs`, `outputs` and `vars` are lifted as keys but not read: a wired canvas's
+  signature comes only from `role`. `href` and `offset` are ignored. Unknown keys and node types are
+  kept in the document and bind nothing.
+- **Variables.** Each top-level variable is a `vars` entry whose `default` is its node's value, marked
+  `fileValue` so it stays out of the snapshot hash. A text node with a `schema` that is not a string's
+  is parsed as JSON; empty text gives no default, and text that does not parse is a load error. A file
+  node's media type is read off its extension (`mediaTypeOf`), its type is `CANVAS_FILE_SCHEMA`. A
+  named file node is a variable even when its file is a workflow. A name must be an identifier, and
+  `canvas` is the document's; an inline workflow node with a name is a load error.
+- **Groups.** A variable sits in the smallest NAMED group whose rectangle holds its own (a group, in a
+  strictly larger one), and is then a field of the group's value, not a variable of its own. A group's
+  type is an object of its members' types unless it carries a `schema`. An unnamed group is layout
+  only. `role` on a member is refused: put it on the group. An edge from a member binds
+  `.vars.<group>.<member>`; one into a member assigns that field (`ChildAssign.path`, new: the object
+  is copied with the field set, and the copy assigned). `canvasVariableNodes(document)` lists each
+  variable node with its path, for a board drawing values over nodes.
+- **Ports.** A port is inferred from the node's document: an inline `hw`/`hw-yaml` node's
+  `inputs`/`outputs`, a script node's compiled root, a file node's state when it is loaded beside the
+  canvas. Between two workflow nodes either side may be inferred from the port named on, or inferred
+  for, the other. A node whose document cannot be read (a file node's state not in the bundle) must
+  have its ports written, and an edge that leaves one out is a load error saying so. An edge into an
+  input already wired, or wired again by the node's `inputs`, is a load error.
+- **Typing.** An edge's types are checked as the canvas is read, wherever both ends declare one: a
+  variable into an input, an output into an input, an output into a variable. An output's type that
+  is not declared (an inline node computing it) is not checked there. `validateBundle` also checks
+  every `assigns` (new, for any state): the child's output type must fit the variable's, or the
+  field's. `ChildAssign.text`, which wrote a non-string as JSON text, is gone.
+- **Called.** The `sequence` is the workflow nodes that write an output variable, and those they read
+  from — an edge between them, or a variable one assigns and the other reads — in dependency order;
+  a node nothing an output needs is not run, and a canvas with no output runs nothing. A cycle is a
+  load error naming it. A called canvas has no operation (it draws nothing), and its children are not
+  async; the `needs` an opened canvas uses are dropped, since the order already holds them.
+- **Opened.** As in the design: `render_canvas` as the operation (§8.4), `sequence: []`, each node
+  mounted `async: true` with the rule `on_user_event('canvas.run', { node: '<id>' })`, and a wired
+  producer becoming the mount's `needs`. `on_user_event` must be registered as a LISTENING deferred
+  function (`deferred: true, listens: true`): that is what keeps the canvas waiting for the next "Run",
+  since `render_canvas` answers at once. Several nodes may run at once. A node one of whose `needs`
+  has no successful record is refused: `instance.blocked` names the producer and the canvas goes on
+  listening.
+- **Inline nodes are enclosed by the canvas** through a new mount flag, `ChildDecl.encloses: true`: a
+  mount that is part of its parent's definition whatever the ids say. The canvas writes it on every
+  inline node, which is what lets a backed canvas's nodes (under `<id>/$canvas`) see its scope.
+- **The backing workflow — the engine shape.** A backed canvas `<id>` is a state that mounts the
+  workflow as `children.workflow`, with the workflow's inputs as its own (optional where the
+  workflow's have a default or binding) wired straight through, its outputs bound to
+  `.children.workflow.output.<name>`, and `sequence: ["workflow"]`. Opened, that mount carries
+  `attach: { state: "<id>/$canvas", inputs }` (new, `ChildDecl.attach`). The loader then loads a variant
+  of the workflow with one more child, `$attached` (`ATTACHED_CHILD`), mounted `async` and
+  `encloses`, listed in `LoadedState.attached`; the engine enters an attached child as the instance
+  starts, before its operation, without moving the cursor, and the instance ends when it and the rest
+  of its work have. The board `<id>/$canvas` holds `canvas`, the canvas's own variables, its inline
+  nodes and its run rules, and draws itself; its scope's prototype is the workflow root's. A node
+  named like a root variable of the workflow declares nothing and reads and writes the workflow's. One
+  named like an input is a read-only variable of the board (`const`, default `.inputs.<name>`, wired
+  from the workflow's inputs). One named like an output is a read-only board variable holding the
+  node's default and is not updated: the workflow's outputs are the canvas state's, computed when the
+  workflow ends, and an opened workflow ends only when its board does — when the run is stopped,
+  since the board keeps listening. An edge assigning a workflow input or output is a load error.
+  Called, a backed canvas is the wrapper alone: its own nodes are a person's, and are not loaded.
+- **A node that fails ends the canvas.** It is an unhandled child failure (§3.3) like any other.
+- **`hw-ts` and `hw-tsx` compile as scripts**, as built on 2026-12-11 and still true: through the script
+  compiler (`canvasScriptCompiler`), which `loadBundleFromDir` builds itself when a canvas has one and
+  `loadBundle` takes as `compileScript`; without one, either is a load error. An `hw-tsx` node compiles
+  as the `.tsx` script it is (SCRIPTS.md §19), from `<canvas dir>/<canvas id>/<node id>.tsx`; its text
+  is code, so it is in the snapshot hash.
+- **The snapshot hash** leaves out `canvas`'s default, every variable node's default and every input
+  default a node holds (`fileValue` on a var, on an input, and on its `SlotMeta`).
 
-**As built (2026-12-11).** What the design of 2026-12-11 built, which the revision above changes as listed; where that implementation differed from, or said more than, its design:
-
-- **What a canvas is read into.** `canvasStates(document, id)` turns the file into ordinary state
-  documents — the canvas, and each inline node — which `loadBundle` then loads like any other; a
-  `.canvas` key in `loadBundle`'s files, or a `.canvas` file under `loadBundleFromDir`, goes through
-  it. Workflow nodes become `children.<node id>`; edges into a workflow become its `inputs`
-  (`.vars.<name>`, or `.children.<from>.output.<output>`); an edge into a text node becomes the
-  mount's `assigns` (`[{ output, var, text: true }]`); a wired producer becomes the mount's `needs`.
-  `needs` and `assigns` are new, general `ChildDecl` fields any state may use.
-- **How a text node's variable is its text.** A text node's variable is a VIEW: a declaration
-  (`VarDecl.view = { of: "canvas", path: ["nodes", { id }, "text"] }`) that stores nothing. Reading it
-  reads that place in `canvas`; assigning it writes there, so `canvas` changes too (both announce
-  `var.changed`), and a change to `canvas` that rewrites the text moves the view's version on. Its
-  `var.declared` carries no `initial`, and nothing of it is journaled but versions. A view whose node
-  has been removed from the document reads `undefined` and refuses an assignment.
-- **The `canvas` variable is the file.** `canvasVarStore(fs, path)` is a `VarStore` (§4.8) that keeps
-  `canvas` alone in the file (`VarStore.keeps`, new: a store may keep some root variables and leave
-  the rest to the journal), writing it as tab-indented JSON as Obsidian does; `fs` is any
-  `{ read, write }` over paths, such as a `Vfs` with a write. A run given it starts from the file's
-  current document. Without it, `canvas` is an ordinary variable whose default is the document as
-  loaded.
-- **Which text nodes are variables.** One with `hw.name`, or whose id is a variable name. Obsidian's
-  hex ids that begin with a digit are not, so such a node without `hw.name` is drawn only and an edge
-  binding it is a load error that says so. A workflow node's id must be letters, digits, `_` or `-`.
-- **`hw-ts` and `hw-tsx` compile as scripts.** Both go through the script compiler
-  (`canvasScriptCompiler`), which `loadBundleFromDir` builds itself when a canvas has one, and which
-  `loadBundle` takes as `compileScript`; without one, either is a load error saying a compiler is
-  needed. An `hw-tsx` node compiles as the `.tsx` script it is (SCRIPTS.md §19), from
-  `<canvas dir>/<canvas id>/<node id>.tsx`: its components are frozen with it (`generated.ui` on the
-  node's document), `renderUI(<…/>)` draws from it, and its handlers are machines of the node. The
-  node's run rule mounts it `async: true` like any workflow node, so a node that draws and waits
-  (`untilClosed()`) keeps running beside the canvas until the person closes its drawing. A script
-  node's text is code, so unlike a text variable's it is in the snapshot hash. (Built 2026-12-11.)
-- **The run rules are listening rules, not standing ones.** Each workflow node gets an ordinary rule
-  `{ name: "run <id>", when: "on_user_event('canvas.run', { node: '<id>' })", to: "<id>" }`, and is
-  mounted `async: true`. A standing rule never keeps a finished state alive, and the canvas's own
-  operation (`render_canvas`) finishes at once, so the host must register `on_user_event` as a
-  LISTENING deferred function (`deferred: true, listens: true`): that is what keeps the canvas waiting
-  for the next "Run", with every node's rule armed. Several nodes may run at once.
-- **A refused run.** Entering a node one of whose `needs` has no successful record in any pass is
-  refused: an `instance.blocked` event names the producer, the answer that fired the rule is spent,
-  and the canvas goes on listening.
-- **A node's output assigned to a text node** is written when the node succeeds, before the canvas's
-  next round, with the node's address as `by`; a value that is not a string is written as its
-  JSON text. A write the variable refuses fails the node.
-- **A node that fails ends the canvas.** It is an unhandled child failure (§3.3) like any other; a
-  canvas does not yet keep running past one.
-- **The file's `hw`** may carry `label`, `description`, `inputs`, `outputs` and `vars`; any other
-  key is a load error, as is a `vars` entry named like a text node's variable or `canvas`.
-- **The snapshot store** keeps the canvas's states, which carry neither layout nor text; the document
-  a run started from is the `canvas` variable's value, in the file or the journal.
+**Superseded (2026-12-11).** What the design of 2026-12-11 built and this one removed: text-node
+variables as VIEWS into `canvas` (`VarDecl.view`), `canvasVarStore` and `VfsWriter`, `VarStore.keeps`,
+the `hw` wrapper as the only spelling, text nodes that were variables by an identifier id, output
+values written as JSON text, a called canvas that ran nothing, and the file-level `hw` keys.
 
 ## 6. Transition Expressions
 
@@ -3257,9 +3276,8 @@ by passing a variable as a prop and assigning it in a handler (SCRIPTS.md §19).
 
 ### 8.4 `render_canvas`
 
-> **Status: REVISED DESIGN (2026-12-12), not built.** What is built is the contract of 2026-12-11,
-> described under **As built (2026-12-11)** at the end of this section; **What the revision changes**
-> lists the differences. The text below is the revision.
+> **Status: BUILT (2026-12-12).** The contract below is built, as listed under **As built
+> (2026-12-12)** at the end of this section; drawing it is the app's.
 
 `render_canvas` is a UI function that draws a JSON Canvas document (§5.5), and the variables its
 nodes show:
@@ -3304,28 +3322,45 @@ the implementation belongs to the app's canvas package (mist-weaver-framework `c
 registers it under this name. Layout it computes — a group's `layout` — it writes back into the nodes'
 `x`, `y`, `width` and `height`, through `assign`, so any JSON Canvas reader draws the same picture.
 
-**What the revision changes** from what is built (2026-12-11, below):
+**As built (2026-12-12).** The contract is built; drawing it is the app's. Where the implementation
+differs from the text above, or says more than it:
 
-- **`canvas` is the definition, not the store of values.** Today `canvas` is kept in the file by
-  `canvasVarStore` and each text node's variable is a view into it, so typing into a variable rewrites
-  the file. In the revision variables have their own values, drawn over the document, and only edits
-  to the document are saved.
-- **Values are handed to the board** beside the document, by name, with `assign`; today the board reads
-  text from the document.
-- **Drawings are placed**: in their node, in a transient node, or in a slot. Today a workflow node's UI
-  is not drawn inside its node, and the host places drawings as it places any child's.
+- **The operation.** A canvas's board draws itself with
+  `render_canvas({ canvas: { "$var": "canvas" }, variables: { <name>: { owner, readOnly?, schema? } } })`:
+  `variables` is a literal naming each variable its nodes show, who owns it (`"workflow"` for a name the
+  backing workflow has, else `"canvas"`), whether a person may assign it (a backing workflow's input
+  or output may not), and its type. hw exports `RENDER_CANVAS`, `RENDER_CANVAS_SIGNATURE` (`canvas`,
+  an object; `variables`, an optional object; returns `null`), `RenderCanvasArgs`,
+  `CanvasVariableDecl`, `CANVAS_VAR` and `CANVAS_RUN_EVENT` (`"canvas.run"`, its options `{ node }`).
+- **The host's half is `InteractionHub`.** Registered with `hub.draw(registry, "render_canvas", …)`,
+  the drawing is bound to `canvas` as §8.3 says, and the hub reads each name in `variables` from the
+  drawing's scope and hands the drawing `props.variables`: per name, `{ value, owner, schema?,
+  readOnly? }`, the value the run holds now. A `var.changed` of one draws it again.
+  `hub.assignVariable(drawingId, name, value)` writes one, `by: "ui"`, and answers the new version or
+  why not: a name the canvas does not show, a read-only one, a value its schema refuses, or a drawing
+  whose instance has ended. A name bound to the backing workflow's variable is written where the
+  workflow declared it.
+- **What a drawing carries for placement.** Every `HubDrawing` now carries `address` (the instance
+  that drew it) and, for a `.tsx` element, `present` (its `renderUI` config, from `ui.drawn`).
+  `slot` is a config key like any other: `renderUI(el, { slot })`, a script call's config and a
+  state's `present` all pass it through untouched, and it appears on `ui.drawn`'s `present`.
+- **hw-ui** exports the props contract: `CanvasVariableView` (`{ value, owner, schema?, readOnly? }`),
+  `CanvasDrawing` (`{ id, nodeId?, slot?, title? }`), `CanvasAssignResult`, and `RenderCanvasProps`:
+  `canvas`, `variables`, `assignVariable(name, value)` (answering nothing, or `{ error }`; may be
+  async), `drawings`, plus the host props (`assign`, `readOnly`, …). `canvasDrawingOf(canvasAddress,
+  drawingAddress, config)` answers `{ nodeId?, slot? }`: the node is the first step below the canvas
+  instance on the way to the drawing's instance (hw addresses: `/` for the root, else child keys
+  joined by `/`, `key:n` for a re-entry, `key[i]` for a fan-out element), and the slot is
+  `config.slot` when it is a string. A drawing the canvas instance made, or one not under it (a
+  backing workflow's), has no node. The host builds `drawings` from the hub's drawings with it; hw
+  does not.
+- **Placing drawings** — in a node, a transient node or a slot — is the board's, as the text says; hw
+  adds nothing for it to the engine.
 
-**As built (2026-12-11).** The contract of 2026-12-11, as built; the revision above changes it as listed.
-
-- **The contract.** hw exports `RENDER_CANVAS` (`"render_canvas"`), `RENDER_CANVAS_SIGNATURE`
-  (`canvas`, an object; returns `null`), `RenderCanvasArgs`, `CANVAS_VAR` and `CANVAS_RUN_EVENT`
-  (`"canvas.run"`, its options `{ node }`). hw-ui exports `RENDER_CANVAS`, `CANVAS_RUN_EVENT`,
-  `RenderCanvasProps` (`canvas` plus the host props), `UiAssign`, `UiAssignResult`, `UiHostProps`,
-  `UI_HOST_PROPS` and `UiDrawingUpdate`. The app registers `render_canvas` as a drawn UI function
-  (`InteractionHub.draw`), so it is bound to `canvas` as §8.3 says.
-- **A canvas state's operation** is exactly `render_canvas({ canvas: { "$var": "canvas" } })`.
-- **A workflow node's own UI drawn inside its node** is not built: its UI functions are drawn as any
-  child's are, and the host places them.
+**Superseded (2026-12-11).** The contract of 2026-12-11 had `canvas` as the only prop beside the host's,
+the document as the store of the text nodes' values, and no placement data on a drawing. hw-ui's
+`RENDER_CANVAS`, `CANVAS_RUN_EVENT`, `UiAssign`, `UiAssignResult`, `UiHostProps`, `UI_HOST_PROPS` and
+`UiDrawingUpdate` are unchanged.
 
 ## 9. Parent State Example
 

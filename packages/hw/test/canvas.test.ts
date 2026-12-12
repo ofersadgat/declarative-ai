@@ -2,34 +2,41 @@
  * A JSON Canvas file as a state (SPEC §5.5), `{ "$var" }` arguments (SPEC §8.3), and the
  * `render_canvas` contract (SPEC §8.4).
  *
- * What is under test is what a canvas IS to a run: its text nodes are variables that are parts of its
- * one `canvas` variable (stored once, in the file); its workflow nodes are children a person runs one
- * at a time, wired by its edges; and the drawing of it — or of any UI function handed variables — is
- * bound to those variables while the instance declaring them lives.
+ * What is under test is what a canvas IS to a run. Its named nodes — of any type — are variables whose
+ * defaults the file holds and whose values the run holds; its workflow nodes are children, wired by
+ * its edges into inputs, between each other, and assigned back to variables; `role` gives it a
+ * signature, so it can be called and runs what its outputs need; `workflow` makes it the UI of a
+ * workflow, its names bound to the workflow's. Opened by a person, it runs nothing by itself and draws
+ * itself with `render_canvas`, handed its variables' values by name.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import "./verifyTracking.js";
 import { hostFunction, type ExecServices, type FunctionInputs, type InlineFamily, type ResolvedValue, type Signature } from "@declarative-ai/exec";
 import { SchemaValidator } from "@declarative-ai/validate";
 import {
+  CANVAS_FILE_SCHEMA,
   CANVAS_RUN_EVENT,
   CANVAS_VAR,
   canvasStates,
-  canvasVarStore,
+  canvasVariableNodes,
   inlineWorkflowOf,
+  liftCanvas,
+  mediaTypeOf,
   RENDER_CANVAS,
   RENDER_CANVAS_SIGNATURE,
   type JsonCanvas,
-  type VfsWriter,
 } from "../src/canvas.js";
 import { WorkflowEngine } from "../src/engine.js";
+import type { StateDef } from "../src/format.js";
 import { InteractionHub, type HubDrawing } from "../src/interaction.js";
+import type { LoadedInstance } from "../src/load.js";
 import { loadBundle, loadBundleFromDir, snapshotHash, WorkflowLoadError } from "../src/loader.js";
 import { InMemoryPersistence, type EngineEvent, type WorkflowMetrics } from "../src/ports.js";
-import type { VarStore } from "../src/vars.js";
+import { validateBundle } from "../src/validate.js";
+import { heapImageOf } from "../src/vars.js";
 import { newRegistry } from "./fakes.js";
 
 const ON_USER_EVENT_SIGNATURE = {
@@ -90,10 +97,12 @@ function host(options: { onDrawing?: (d: HubDrawing) => void } = {}) {
     ),
   );
   let engineRef: WorkflowEngine | undefined;
+  const source = { varsOf: (id: string) => engineRef?.varsOf(id), vars: (a: string) => engineRef?.vars(a) };
   const hub = new InteractionHub({ ...(options.onDrawing !== undefined ? { onDrawing: options.onDrawing } : {}), nextDrawingId: () => "d1" });
-  hub.draw(registry, RENDER_CANVAS, undefined, { varsOf: (id) => engineRef?.varsOf(id), vars: (a) => engineRef?.vars(a) });
-  const start = (files: Record<string, unknown>, root: string, store?: VarStore) => {
-    const bundle = loadBundle(files, root, { functions: registry.functions });
+  hub.draw(registry, RENDER_CANVAS, undefined, source);
+  const load = (files: Record<string, unknown>, root: string, open = false) => loadBundle(files, root, { functions: registry.functions, ...(open ? { openCanvas: true } : {}) });
+  const start = (files: Record<string, unknown>, root: string, open = true) => {
+    const bundle = load(files, root, open);
     const persistence = new InMemoryPersistence();
     const engine = new WorkflowEngine({
       bundle,
@@ -101,7 +110,6 @@ function host(options: { onDrawing?: (d: HubDrawing) => void } = {}) {
       validator: new SchemaValidator(),
       persistence,
       onEvent: (event) => hub.observe(event),
-      vars: store !== undefined ? { store } : {},
     });
     engineRef = engine;
     const events = (): EngineEvent[] => persistence.events.map(({ event }) => event);
@@ -109,11 +117,11 @@ function host(options: { onDrawing?: (d: HubDrawing) => void } = {}) {
       events().filter((e): e is Extract<EngineEvent, { type: T }> => e.type === type);
     return { engine, bundle, events, ofType };
   };
-  return { users, registry, hub, calls, start, run: (node: string) => users.send(`${CANVAS_RUN_EVENT}:${node}`) };
+  return { users, registry, hub, calls, load, start, run: (node: string) => users.send(`${CANVAS_RUN_EVENT}:${node}`) };
 }
 
 async function settled(): Promise<void> {
-  for (let i = 0; i < 15; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 const fence = (lang: string, body: unknown): string => "```" + lang + "\n" + (typeof body === "string" ? body : JSON.stringify(body, null, 2)) + "\n```";
@@ -127,27 +135,41 @@ const SHOUT = {
   operation: { kind: "function", function: "upper", args: { s: { $binding: ".inputs.text" } } },
 };
 
-/** idea → shout → out: a text node into an inline node, whose output is assigned to another text node. */
+/** idea → shout → out: a named text node into an inline node, whose output is assigned to another. */
 function board(extra: Partial<JsonCanvas> = {}): JsonCanvas {
   return {
     nodes: [
-      { id: "idea", type: "text", text: "a canvas", ...at },
+      { id: "idea", type: "text", name: "idea", text: "a canvas", ...at },
       { id: "shout", type: "text", text: fence("hw", SHOUT), ...at, x: 300 },
-      { id: "out", type: "text", text: "", ...at, x: 600 },
-      { id: "g", type: "group", label: "layout only", ...at },
+      { id: "out", type: "text", name: "out", text: "", ...at, x: 600 },
+      { id: "note", type: "text", text: "a note — drawn only", ...at, x: 900 },
+      { id: "g", type: "group", label: "layout only", x: -50, y: -50, width: 2000, height: 400 },
       ...(extra.nodes ?? []),
     ],
     edges: [
-      { id: "e1", fromNode: "idea", toNode: "shout", hw: { to: "text" } },
-      { id: "e2", fromNode: "shout", toNode: "out", hw: { from: "result" } },
+      { id: "e1", fromNode: "idea", toNode: "shout" },
+      { id: "e2", fromNode: "shout", toNode: "out" },
       { id: "drawn", fromNode: "idea", toNode: "out" },
+      { id: "to-note", fromNode: "note", toNode: "shout" },
       ...(extra.edges ?? []),
     ],
-    ...(extra.hw !== undefined ? { hw: extra.hw } : {}),
+    ...Object.fromEntries(Object.entries(extra).filter(([k]) => k !== "nodes" && k !== "edges")),
   };
 }
 
 const textOf = (doc: unknown, id: string): unknown => (doc as JsonCanvas).nodes!.find((n) => n.id === id)!["text"];
+
+/** Start a run that keeps listening; the function returned ends it. */
+function begin(engine: WorkflowEngine, inputs: Record<string, ResolvedValue> = {}): () => Promise<void> {
+  const controller = new AbortController();
+  const run = engine.run({ inputs, abortSignal: controller.signal });
+  return async () => {
+    controller.abort();
+    await run.catch(() => undefined);
+  };
+}
+
+// --- reading --------------------------------------------------------------------------------------------
 
 describe("reading a canvas", () => {
   it("finds an inline workflow only in a text node that is one hw block", () => {
@@ -157,26 +179,149 @@ describe("reading a canvas", () => {
     expect(inlineWorkflowOf(`${fence("hw", "{}")}\n${fence("hw", "{}")}`)).toBeUndefined();
   });
 
-  it("is a state that declares `canvas`, a view per text node, a child per workflow node, and draws itself", () => {
-    const states = canvasStates(board(), "board");
+  it("reads flat keys: a variable per named node, a child per workflow node, every other edge drawn only", () => {
+    const states = canvasStates(board(), "board", { mode: "opened" });
     expect(Object.keys(states).sort()).toEqual(["board", "board/shout"]);
     const def = states["board"]!;
     expect(def.vars![CANVAS_VAR]).toMatchObject({ fileValue: true });
-    expect(def.vars!["idea"]).toEqual({ schema: { type: "string" }, view: { of: "canvas", path: ["nodes", { id: "idea" }, "text"] } });
-    expect(def.vars!["out"]).toBeDefined();
-    expect(def.vars!["shout"]).toBeUndefined();
-    expect(def.operation).toEqual({ kind: "function", function: RENDER_CANVAS, args: { canvas: { $var: "canvas" } } });
+    expect(def.vars!["idea"]).toEqual({ schema: { type: "string" }, default: "a canvas", fileValue: true });
+    expect(def.vars!["out"]).toEqual({ schema: { type: "string" }, default: "", fileValue: true });
+    // A node with no name is not a variable, and a group with no name is layout.
+    expect(Object.keys(def.vars!).sort()).toEqual(["canvas", "idea", "out"]);
+    expect(def.operation).toEqual({
+      kind: "function",
+      function: RENDER_CANVAS,
+      args: { canvas: { $var: "canvas" }, variables: { idea: { owner: "canvas", schema: { type: "string" } }, out: { owner: "canvas", schema: { type: "string" } } } },
+    });
     expect(def.sequence).toEqual([]);
-    expect(def.children).toEqual({ shout: { state: "./shout", async: true, inputs: { text: ".vars.idea" }, assigns: [{ output: "result", var: "out", text: true }] } });
+    expect(def.children).toEqual({ shout: { state: "board/shout", encloses: true, async: true, inputs: { text: ".vars.idea" }, assigns: [{ output: "result", var: "out" }] } });
     expect(def.transitions).toEqual([{ name: "run shout", when: "on_user_event('canvas.run', { node: 'shout' })", to: "shout" }]);
     expect(states["board/shout"]).toEqual(SHOUT);
   });
 
-  it("reads the file's own hw: label, description, inputs, outputs and vars — and nothing else", () => {
-    const states = canvasStates(board({ hw: { label: "Board", vars: { count: { default: 0 } } } }), "board");
-    expect(states["board"]).toMatchObject({ label: "Board", vars: { count: { default: 0 } } });
-    expect(() => canvasStates(board({ hw: { sequence: ["x"] } as never }), "board")).toThrow(/hw\.sequence/);
-    expect(() => canvasStates(board({ hw: { vars: { idea: {} } } }), "board")).toThrow(/already has a variable 'idea'/);
+  it("lifts an older hw or inklings wrapper to its level, a flat key winning", () => {
+    const old: JsonCanvas = {
+      inklings: { label: "Oldest", description: "kept" },
+      hw: { label: "Old" },
+      nodes: [
+        { id: "idea", type: "text", text: "a canvas", ...at, hw: { name: "idea" } },
+        { id: "n", type: "text", text: "7", ...at, inklings: { name: "older", schema: { type: "string" } }, hw: { name: "count" }, schema: { type: "integer" } },
+        { id: "shout", type: "text", text: fence("hw", SHOUT), ...at },
+        { id: "out", type: "text", text: "", ...at, inklings: { name: "out" } },
+      ],
+      edges: [
+        { id: "e1", fromNode: "idea", toNode: "shout", hw: { to: "text" } },
+        { id: "e2", fromNode: "shout", toNode: "out", hw: { from: "result" }, fromPort: "result" },
+      ],
+    } as unknown as JsonCanvas;
+    const lifted = liftCanvas(old);
+    expect(lifted).toMatchObject({ label: "Old", description: "kept" });
+    expect(lifted).not.toHaveProperty("hw");
+    expect(lifted.nodes![1]).toMatchObject({ name: "count", schema: { type: "integer" } });
+    expect(lifted.edges![0]).toMatchObject({ toPort: "text" });
+    expect(lifted.edges![1]).toMatchObject({ fromPort: "result" });
+    const states = canvasStates(old, "b");
+    expect(states["b"]).toMatchObject({ label: "Old", description: "kept" });
+    expect(states["b"]!.vars!["count"]).toMatchObject({ schema: { type: "integer" }, default: 7 });
+    expect(states["b"]!.children!["shout"]).toMatchObject({ inputs: { text: ".vars.idea" }, assigns: [{ output: "result", var: "out" }] });
+  });
+
+  it("ignores keys and node types it does not know", () => {
+    const doc = board({ nodes: [{ id: "x", type: "sticker", name: "ignored", ...at } as never], edges: [{ id: "to-x", fromNode: "idea", toNode: "x" }] });
+    (doc as Record<string, unknown>)["zoomLevel"] = 3;
+    (doc.nodes![0] as Record<string, unknown>)["flex"] = { grow: 1 };
+    const states = canvasStates(doc, "b");
+    expect(Object.keys(states["b"]!.vars!).sort()).toEqual(["canvas", "idea", "out"]);
+  });
+
+  it("types each variable by its node: text, text parsed by its schema, file, link, group", () => {
+    const doc: JsonCanvas = {
+      nodes: [
+        { id: "t", type: "text", name: "words", text: "plain", ...at },
+        { id: "n", type: "text", name: "count", text: "42", schema: { type: "integer" }, ...at },
+        { id: "o", type: "text", name: "opts", text: '{ "a": [1, 2] }', schema: { type: "object" }, ...at },
+        { id: "e", type: "text", name: "unset", text: "  ", schema: { type: "number" }, ...at },
+        { id: "f", type: "file", name: "spec", file: "docs/spec.md", subpath: "#Goals", ...at },
+        { id: "w", type: "file", name: "flow", file: "flows/w.json", ...at },
+        { id: "l", type: "link", name: "home", url: "https://example.com", ...at },
+        // A group's value is the object of the variables inside it — nested groups nest.
+        { id: "g", type: "group", name: "form", x: 5000, y: 0, width: 1000, height: 1000 },
+        { id: "g1", type: "text", name: "title", text: "T", x: 5010, y: 10, width: 100, height: 50 },
+        { id: "gi", type: "group", name: "meta", x: 5100, y: 100, width: 500, height: 500 },
+        { id: "g2", type: "text", name: "pages", text: "3", schema: { type: "integer" }, x: 5110, y: 110, width: 50, height: 50 },
+      ],
+    };
+    const vars = canvasStates(doc, "b").b!.vars!;
+    expect(vars["words"]).toMatchObject({ schema: { type: "string" }, default: "plain" });
+    expect(vars["count"]).toMatchObject({ schema: { type: "integer" }, default: 42 });
+    expect(vars["opts"]).toMatchObject({ default: { a: [1, 2] } });
+    expect(vars["unset"]).toEqual({ schema: { type: "number" } });
+    expect(vars["spec"]).toMatchObject({ schema: CANVAS_FILE_SCHEMA, default: { path: "docs/spec.md", subpath: "#Goals", mediaType: "text/markdown" } });
+    // A named file node is a value even when the file is a workflow.
+    expect(vars["flow"]).toMatchObject({ default: { path: "flows/w.json", mediaType: "application/json" } });
+    expect(vars["home"]).toMatchObject({ schema: { type: "string" }, default: "https://example.com" });
+    expect(vars["form"]).toMatchObject({
+      schema: { type: "object", properties: { title: { type: "string" }, meta: { type: "object", properties: { pages: { type: "integer" } } } } },
+      default: { title: "T", meta: { pages: 3 } },
+    });
+    // Members are fields of the group, not variables of their own.
+    expect(vars).not.toHaveProperty("title");
+    expect(vars).not.toHaveProperty("pages");
+    expect(canvasVariableNodes(doc).find((v) => v.node === "g2")).toEqual({ node: "g2", path: ["form", "meta", "pages"] });
+    expect(mediaTypeOf("a/b.PNG")).toBe("image/png");
+    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", name: "n", text: "{", schema: { type: "object" }, ...at }] }, "b")).toThrow(/does not parse/);
+    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", name: "not a name", text: "", ...at }] }, "b")).toThrow(/not a variable name/);
+    expect(() => canvasStates({ nodes: [{ id: "n", type: "text", name: "x", text: fence("hw", SHOUT), ...at }] }, "b")).toThrow(/inline workflow and has a name/);
+  });
+
+  it("infers a port from the only one on that side, or the one named like the variable — and refuses an ambiguous edge, naming it", () => {
+    const TWO = {
+      inputs: { text: { schema: { type: "string" } }, idea: { schema: { type: "string" } } },
+      outputs: { result: { schema: { type: "string" } }, out: { schema: { type: "string" } } },
+      operation: { kind: "function", function: "upper", args: { s: { $binding: ".inputs.text" } } },
+    };
+    const named: JsonCanvas = {
+      nodes: [
+        { id: "idea", type: "text", name: "idea", text: "x", ...at },
+        { id: "w", type: "text", text: fence("hw", TWO), ...at, inputs: { text: "'t'" } },
+        { id: "out", type: "text", name: "out", text: "", ...at },
+      ],
+      edges: [
+        { id: "in", fromNode: "idea", toNode: "w" },
+        { id: "outward", fromNode: "w", toNode: "out" },
+      ],
+    };
+    expect(canvasStates(named, "b").b!.children!["w"]).toMatchObject({ inputs: { idea: ".vars.idea", text: "'t'" }, assigns: [{ output: "out", var: "out" }] });
+    const ambiguous: JsonCanvas = { ...named, nodes: [{ ...named.nodes![0]!, id: "topic", name: "topic" }, named.nodes![1]!, named.nodes![2]!], edges: [{ id: "unclear", fromNode: "topic", toNode: "w" }] };
+    expect(() => canvasStates(ambiguous, "b")).toThrow(/edge 'unclear'.*more than one input.*toPort/);
+    // A file node whose workflow is not loaded beside the canvas: its ports cannot be read, so must be written.
+    const blind: JsonCanvas = { nodes: [named.nodes![0]!, { id: "f", type: "file", file: "elsewhere.json", ...at }], edges: [{ id: "blind", fromNode: "idea", toNode: "f" }] };
+    expect(() => canvasStates(blind, "b")).toThrow(/edge 'blind'.*cannot be read off the node/);
+    expect(canvasStates({ ...blind, edges: [{ id: "blind", fromNode: "idea", toNode: "f", toPort: "text" }] }, "b").b!.children!["f"]).toMatchObject({ state: "elsewhere", inputs: { text: ".vars.idea" } });
+    expect(() => canvasStates(board({ edges: [{ id: "twice", fromNode: "out", toNode: "shout" }] }), "b")).toThrow(/already wired by edge 'e1'/);
+  });
+
+  it("refuses an edge whose ends' types do not fit, and a workflow output into a text variable without a schema", () => {
+    const NUMBERED = { ...SHOUT, inputs: { n: { schema: { type: "integer" } } }, outputs: { result: { schema: { type: "object" } } } };
+    const wrongIn: JsonCanvas = {
+      nodes: [
+        { id: "idea", type: "text", name: "idea", text: "x", ...at },
+        { id: "w", type: "text", text: fence("hw", NUMBERED), ...at },
+      ],
+      edges: [{ id: "typed", fromNode: "idea", toNode: "w" }],
+    };
+    expect(() => canvasStates(wrongIn, "b")).toThrow(/edge 'typed'.*'idea' does not fit input 'n'/);
+    const wrongOut: JsonCanvas = {
+      nodes: [
+        { id: "w", type: "text", text: fence("hw", { ...NUMBERED, inputs: {} }), ...at },
+        { id: "out", type: "text", name: "out", text: "", ...at },
+      ],
+      edges: [{ id: "stringify", fromNode: "w", toNode: "out" }],
+    };
+    expect(() => canvasStates(wrongOut, "b")).toThrow(/edge 'stringify'.*does not fit the variable 'out'/);
+    // Given a schema that takes it, the same edge binds.
+    const typed = { ...wrongOut, nodes: [wrongOut.nodes![0]!, { ...wrongOut.nodes![1]!, schema: { type: "object" } }] };
+    expect(canvasStates(typed, "b").b!.children!["w"]!.assigns).toEqual([{ output: "result", var: "out" }]);
   });
 
   it("refuses an hw-ts or hw-tsx node with no compiler", () => {
@@ -187,22 +332,18 @@ describe("reading a canvas", () => {
     expect(canvasStates(ts, "c", { compileScript: ({ stateId }) => ({ [stateId]: SHOUT as never }) })["c/t"]).toEqual(SHOUT);
   });
 
-  it("refuses an edge binding what it cannot, and an input wired twice", () => {
-    const twice = board({ edges: [{ id: "e3", fromNode: "out", toNode: "shout", hw: { to: "text" } }] });
-    expect(() => canvasStates(twice, "board")).toThrow(/already wired by edge 'e1'/);
-    const between = board({ edges: [{ id: "e3", fromNode: "idea", toNode: "out", hw: { to: "x" } }] });
-    expect(() => canvasStates(between, "board")).toThrow(/does not join/);
+  it("loads as a state whose id is its path without the suffix, read as called unless opened", () => {
+    const { load } = host();
+    const called = load({ "boards/plan.canvas": board() }, "boards/plan");
+    expect(Object.keys(called.states).sort()).toEqual(["boards/plan", "boards/plan/shout"]);
+    expect(called.states["boards/plan"]!.operation).toBeUndefined();
+    const opened = load({ "boards/plan.canvas": board() }, "boards/plan", true);
+    expect(opened.states["boards/plan"]!.operation).toBeDefined();
   });
 
-  it("loads as a state whose id is its path without the suffix", () => {
-    const { registry } = host();
-    const bundle = loadBundle({ "boards/plan.canvas": board() }, "boards/plan", { functions: registry.functions });
-    expect(Object.keys(bundle.states).sort()).toEqual(["boards/plan", "boards/plan/shout"]);
-  });
-
-  it("leaves layout and the text itself out of the snapshot hash", () => {
-    const { registry } = host();
-    const hashOf = (doc: JsonCanvas) => snapshotHash(loadBundle({ "b.canvas": doc }, "b", { functions: registry.functions }));
+  it("leaves layout and the file's values out of the snapshot hash", () => {
+    const { load } = host();
+    const hashOf = (doc: JsonCanvas) => snapshotHash(load({ "b.canvas": doc }, "b", true));
     const moved = board();
     moved.nodes = moved.nodes!.map((n) => ({ ...n, x: n.x + 40, color: "3", ...(n.id === "idea" ? { text: "rewritten" } : {}) }));
     expect(hashOf(moved)).toBe(hashOf(board()));
@@ -213,8 +354,10 @@ describe("reading a canvas", () => {
   });
 });
 
-describe("running a canvas", () => {
-  it("runs nothing by itself, and draws itself with render_canvas over its `canvas` variable", async () => {
+// --- running, opened --------------------------------------------------------------------------------------
+
+describe("an opened canvas", () => {
+  it("runs nothing by itself, and draws itself with render_canvas, handed its variables' values by name", async () => {
     const drawn: HubDrawing[] = [];
     const h = host({ onDrawing: (d) => drawn.push(structuredClone(d)) });
     const { engine } = h.start({ "b.canvas": board() }, "b");
@@ -222,34 +365,40 @@ describe("running a canvas", () => {
     await settled();
     expect(h.calls).toEqual([]);
     expect(h.users.listening(`${CANVAS_RUN_EVENT}:shout`)).toBe(true);
-    expect(drawn[0]).toMatchObject({ component: RENDER_CANVAS, live: true, vars: { canvas: { name: "canvas", address: "/" } } });
+    expect(drawn[0]).toMatchObject({ component: RENDER_CANVAS, live: true, address: "/", vars: { canvas: { name: "canvas", address: "/" } } });
     expect(textOf(drawn[0]!.props["canvas"], "idea")).toBe("a canvas");
+    expect(drawn[0]!.props["variables"]).toEqual({
+      idea: { value: "a canvas", owner: "canvas", schema: { type: "string" } },
+      out: { value: "", owner: "canvas", schema: { type: "string" } },
+    });
     await stop();
   });
 
-  it("makes each text node a variable that IS its text in the document", async () => {
-    const h = host();
-    const { engine } = h.start({ "b.canvas": board() }, "b");
+  it("holds its values in the run: a variable starts from its node's default, and writing it never touches the document", async () => {
+    const drawn: HubDrawing[] = [];
+    const h = host({ onDrawing: (d) => drawn.push(structuredClone(d)) });
+    const { engine, ofType } = h.start({ "b.canvas": board() }, "b");
     const stop = begin(engine);
     await settled();
     const vars = engine.vars("/")!;
     expect(vars.read("idea")).toBe("a canvas");
-    expect(await vars.write("idea", "edited", "ui")).toMatchObject({ key: "idea#/" });
-    expect(textOf(vars.read("canvas"), "idea")).toBe("edited");
-    // Assigning the part changed the whole: both moved on.
-    expect(vars.binding("canvas")!.version).toBeGreaterThan(0);
-    const ideaVersion = vars.binding("idea")!.version;
-    // ... and the other way: the document rewritten is the variable rewritten.
+    expect(await h.hub.assignVariable("d1", "idea", "edited")).toMatchObject({ key: "idea#/" });
+    expect(vars.read("idea")).toBe("edited");
+    expect(textOf(vars.read("canvas"), "idea")).toBe("a canvas");
+    expect(vars.binding("canvas")!.version).toBe(0);
+    expect(ofType("var.written").map((e) => [e.key, e.by])).toEqual([["idea#/", "ui"]]);
+    expect((drawn.at(-1)!.props["variables"] as Record<string, { value: unknown }>)["idea"]!.value).toBe("edited");
+    expect(await h.hub.assignVariable("d1", "idea", 5)).toEqual({ error: expect.stringMatching(/schema/) });
+    expect(await h.hub.assignVariable("d1", "ghost", 5)).toEqual({ error: expect.stringMatching(/not a variable this canvas shows/) });
+    // Editing the document is one assign of the whole `canvas`; it moves no variable.
     const doc = structuredClone(vars.read("canvas")) as JsonCanvas;
-    doc.nodes!.find((n) => n.id === "idea")!["text"] = "from the drawing";
-    await vars.write("canvas", doc, "ui");
-    expect(vars.read("idea")).toBe("from the drawing");
-    expect(vars.binding("idea")!.version).toBeGreaterThan(ideaVersion);
-    expect(await vars.write("idea", 5, "ui")).toEqual({ error: expect.stringMatching(/schema/) });
+    doc.nodes!.find((n) => n.id === "idea")!["text"] = "a new default";
+    await h.hub.assign("d1", "canvas", doc);
+    expect(vars.read("idea")).toBe("edited");
     await stop();
   });
 
-  it("runs a node when a person asks, its input bound by an edge, its output assigned to a text node", async () => {
+  it("runs a node when a person asks, its input bound by an edge, its output assigned to a variable", async () => {
     const h = host();
     const { engine, ofType } = h.start({ "b.canvas": board() }, "b");
     const stop = begin(engine);
@@ -258,9 +407,8 @@ describe("running a canvas", () => {
     await settled();
     expect(h.calls).toEqual(["a canvas"]);
     expect(engine.vars("/")!.read("out")).toBe("A CANVAS");
-    expect(textOf(engine.vars("/")!.read("canvas"), "out")).toBe("A CANVAS");
+    expect(textOf(engine.vars("/")!.read("canvas"), "out")).toBe("");
     expect(ofType("var.written").find((e) => e.key === "out#/")?.by).toBe("shout");
-    // Still listening: a node can be run again, reading the variable as it is now.
     await engine.vars("/")!.write("idea", "again", "ui");
     h.run("shout");
     await settled();
@@ -268,18 +416,43 @@ describe("running a canvas", () => {
     await stop();
   });
 
-  it("lets an inline node read the canvas's variables itself, and binds an input no edge wires through hw.inputs", async () => {
+  it("assigns a node's output to a variable inside a group — the group's field", async () => {
+    const doc: JsonCanvas = {
+      nodes: [
+        { id: "idea", type: "text", name: "idea", text: "in a group", ...at },
+        { id: "shout", type: "text", text: fence("hw", SHOUT), ...at },
+        { id: "g", type: "group", name: "result", x: 1000, y: 0, width: 600, height: 400 },
+        { id: "loud", type: "text", name: "loud", text: "", x: 1010, y: 10, width: 100, height: 50 },
+        { id: "kept", type: "text", name: "kept", text: "untouched", x: 1200, y: 10, width: 100, height: 50 },
+      ],
+      edges: [
+        { id: "e1", fromNode: "idea", toNode: "shout" },
+        { id: "e2", fromNode: "shout", toNode: "loud", fromPort: "result" },
+      ],
+    };
+    expect(canvasStates(doc, "b").b!.children!["shout"]!.assigns).toEqual([{ output: "result", var: "result", path: ["loud"] }]);
+    const h = host();
+    const { engine } = h.start({ "b.canvas": doc }, "b");
+    const stop = begin(engine);
+    await settled();
+    h.run("shout");
+    await settled();
+    expect(engine.vars("/")!.read("result")).toEqual({ loud: "IN A GROUP", kept: "untouched" });
+    await stop();
+  });
+
+  it("lets an inline node read the canvas's variables itself, and binds an input no edge wires through `inputs`", async () => {
     const reads = { ...SHOUT, inputs: {}, operation: { ...SHOUT.operation, args: { s: { $binding: ".vars.idea" } } } };
     const doc: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", text: "scoped", ...at },
+        { id: "idea", type: "text", name: "idea", text: "scoped", ...at },
         { id: "reader", type: "text", text: fence("hw", reads), ...at },
-        { id: "unwired", type: "text", text: fence("hw", SHOUT), ...at, hw: { inputs: { text: ".vars.idea" } } },
-        { id: "out", type: "text", text: "", ...at },
+        { id: "unwired", type: "text", text: fence("hw", SHOUT), ...at, inputs: { text: ".vars.idea" } },
+        { id: "out", type: "text", name: "out", text: "", ...at },
       ],
       edges: [
-        { id: "e1", fromNode: "reader", toNode: "out", hw: { from: "result" } },
-        { id: "e2", fromNode: "unwired", toNode: "out", hw: { from: "result" } },
+        { id: "e1", fromNode: "reader", toNode: "out" },
+        { id: "e2", fromNode: "unwired", toNode: "out" },
       ],
     };
     const h = host();
@@ -296,44 +469,42 @@ describe("running a canvas", () => {
     await stop();
   });
 
-  it("mounts a file node as a state from elsewhere — a new scope chain, reached only through its inputs", async () => {
-    const shoutFile = { ...SHOUT };
+  it("mounts a file node as a state from elsewhere — reading its ports for the edges, reached only through its inputs", async () => {
     const doc: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", text: "outside", ...at },
+        { id: "idea", type: "text", name: "idea", text: "outside", ...at },
         { id: "tool", type: "file", file: "tools/shout.json", ...at },
-        { id: "out", type: "text", text: "", ...at },
+        { id: "out", type: "text", name: "out", text: "", ...at },
       ],
       edges: [
-        { id: "e1", fromNode: "idea", toNode: "tool", hw: { to: "text" } },
-        { id: "e2", fromNode: "tool", toNode: "out", hw: { from: "result" } },
+        { id: "e1", fromNode: "idea", toNode: "tool" },
+        { id: "e2", fromNode: "tool", toNode: "out" },
       ],
     };
     const h = host();
-    const { engine } = h.start({ "b.canvas": doc, "tools/shout.json": shoutFile }, "b");
+    const { engine } = h.start({ "b.canvas": doc, "tools/shout.json": SHOUT }, "b");
     const stop = begin(engine);
     await settled();
     h.run("tool");
     await settled();
     expect(engine.vars("/")!.read("out")).toBe("OUTSIDE");
     await stop();
-    // The file's state does not see the canvas's variables: a read of one is a load error.
-    const reads = { ...SHOUT, inputs: {}, operation: { ...SHOUT.operation, args: { s: { $binding: ".vars.idea" } } } };
-    expect(() => loadBundle({ "b.canvas": doc, "tools/shout.json": reads }, "b", { functions: h.registry.functions })).toThrow(/idea/);
+    const reads = { ...SHOUT, operation: { ...SHOUT.operation, args: { s: { $binding: ".vars.idea" } } } };
+    expect(() => h.load({ "b.canvas": doc, "tools/shout.json": reads }, "b", true)).toThrow(/idea/);
   });
 
   it("refuses to run a node whose wired producer has never finished, naming it", async () => {
     const doc: JsonCanvas = {
       nodes: [
-        { id: "idea", type: "text", text: "two steps", ...at },
+        { id: "idea", type: "text", name: "idea", text: "two steps", ...at },
         { id: "first", type: "text", text: fence("hw", SHOUT), ...at },
         { id: "second", type: "text", text: fence("hw", SHOUT), ...at },
-        { id: "out", type: "text", text: "", ...at },
+        { id: "out", type: "text", name: "out", text: "", ...at },
       ],
       edges: [
-        { id: "e1", fromNode: "idea", toNode: "first", hw: { to: "text" } },
-        { id: "e2", fromNode: "first", toNode: "second", hw: { from: "result", to: "text" } },
-        { id: "e3", fromNode: "second", toNode: "out", hw: { from: "result" } },
+        { id: "e1", fromNode: "idea", toNode: "first" },
+        { id: "e2", fromNode: "first", toNode: "second" },
+        { id: "e3", fromNode: "second", toNode: "out" },
       ],
     };
     const h = host();
@@ -344,7 +515,6 @@ describe("running a canvas", () => {
     await settled();
     expect(h.calls).toEqual([]);
     expect(ofType("instance.blocked").map((e) => [e.childKey, e.reason])).toEqual([["second", expect.stringMatching(/'first'.*has never finished/)]]);
-    // Still listening, and once the producer has finished the node runs on its output.
     h.run("first");
     await settled();
     h.run("second");
@@ -353,80 +523,255 @@ describe("running a canvas", () => {
     expect(engine.vars("/")!.read("out")).toBe("TWO STEPS");
     await stop();
   });
+
+  it("journals its values, and a resumed run has them back — not the defaults", async () => {
+    const h = host();
+    const first = h.start({ "b.canvas": board() }, "b");
+    const stop = begin(first.engine);
+    await settled();
+    await first.engine.vars("/")!.write("idea", "kept by the run", "ui");
+    const events = first.events();
+    const rootId = (events[0] as { instanceId: string }).instanceId;
+    await stop();
+    expect(events.some((e) => e.type === "var.written" && e.key === "idea#/")).toBe(true);
+    const loaded: LoadedInstance = { id: rootId, stateId: "b", inputs: {}, live: true, cursor: 0, children: [], operation: { value: null } };
+    const again = h.start({ "b.canvas": board() }, "b");
+    const controller = new AbortController();
+    const resumed = again.engine.loadRun(loaded, { inputs: {}, heap: heapImageOf(events), abortSignal: controller.signal } as never);
+    await settled();
+    expect(again.engine.vars("/")!.read("idea")).toBe("kept by the run");
+    expect(again.ofType("var.declared")).toEqual([]);
+    controller.abort();
+    await resumed.catch(() => undefined);
+  });
 });
 
-describe("the canvas kept in its file", () => {
-  function memoryFs(files: Record<string, string>): VfsWriter & { files: Record<string, string> } {
-    return { files, read: (p) => files[p], write: (p, text) => void (files[p] = text) };
-  }
+// --- running, called --------------------------------------------------------------------------------------
 
-  it("is the `canvas` variable's storage: written on every change, read back on the next run, its versions alone journaled", async () => {
-    const fs = memoryFs({ "b.canvas": JSON.stringify(board()) });
-    const store = canvasVarStore(fs, "b.canvas");
-    expect(store.keeps!("canvas")).toBe(true);
-    expect(store.keeps!("idea")).toBe(false);
-    const h = host();
-    const { engine, ofType } = h.start({ "b.canvas": board() }, "b", store);
-    const stop = begin(engine);
-    await settled();
-    await engine.vars("/")!.write("idea", "kept in the file", "ui");
-    expect(fs.files["b.canvas"]).toContain('\t"nodes": [');
-    expect(textOf(JSON.parse(fs.files["b.canvas"]!), "idea")).toBe("kept in the file");
-    const declared = ofType("var.declared").find((e) => e.key === "canvas#/")!;
-    expect(declared).not.toHaveProperty("initial");
-    expect(ofType("var.declared").find((e) => e.key === "idea#/")).not.toHaveProperty("initial");
-    await stop();
+describe("a called canvas", () => {
+  /** topic → first → mid → second → answer, and a node no output needs. */
+  const PIPELINE: JsonCanvas = {
+    nodes: [
+      { id: "topic", type: "text", name: "topic", role: "input", text: "the default", ...at },
+      { id: "second", type: "text", text: fence("hw", SHOUT), ...at },
+      { id: "first", type: "text", text: fence("hw", SHOUT), ...at },
+      { id: "mid", type: "text", name: "mid", text: "", ...at },
+      { id: "idle", type: "text", text: fence("hw", SHOUT), ...at, inputs: { text: "'never'" } },
+      { id: "answer", type: "text", name: "answer", role: "output", text: "", ...at },
+    ],
+    edges: [
+      { id: "e1", fromNode: "topic", toNode: "first" },
+      { id: "e2", fromNode: "first", toNode: "mid" },
+      { id: "e3", fromNode: "mid", toNode: "second" },
+      { id: "e4", fromNode: "second", toNode: "answer" },
+    ],
+  };
 
-    // A new run of the same canvas starts from the file, not from the document it was loaded with.
-    const again = host();
-    const second = again.start({ "b.canvas": board() }, "b", store);
-    const stopSecond = begin(second.engine);
-    await settled();
-    expect(second.engine.vars("/")!.read("idea")).toBe("kept in the file");
-    await stopSecond();
+  it("has the signature its roles give it", () => {
+    const def = canvasStates(PIPELINE, "p").p!;
+    expect(def.inputs).toEqual({ topic: { schema: { type: "string" }, default: "the default", fileValue: true } });
+    expect(def.outputs).toEqual({ answer: { schema: { type: "string" }, binding: ".vars.answer" } });
+    expect(def.vars!["topic"]).toEqual({ schema: { type: "string" }, default: ".inputs.topic" });
+    expect(def.operation).toBeUndefined();
+    expect(def.sequence).toEqual(["first", "second"]);
+    expect(def.transitions).toEqual([]);
   });
 
-  it("loads a canvas from a folder", async () => {
+  it("runs the nodes its outputs need, in order, and returns its outputs", async () => {
+    const h = host();
+    const { engine } = h.start({ "p.canvas": PIPELINE }, "p", false);
+    const result = await engine.run({ inputs: { topic: "called" } });
+    expect(result.outcome).toBe("success");
+    expect(result.outputs).toEqual({ answer: "CALLED" });
+    expect(h.calls).toEqual(["called", "CALLED"]);
+  });
+
+  it("is a child another workflow mounts, called with its inputs", async () => {
+    const parent = { outputs: { got: { schema: { type: "string" }, binding: ".children.c.output.answer" } }, children: { c: { state: "p", inputs: { topic: "'from the parent'" } } } };
+    const h = host();
+    const { engine } = h.start({ "p.canvas": PIPELINE, "main.json": parent }, "main", false);
+    const result = await engine.run({ inputs: {} });
+    expect(result.outputs).toEqual({ got: "FROM THE PARENT" });
+  });
+
+  it("refuses nodes its outputs need that read from each other in a cycle", () => {
+    const cyclic: JsonCanvas = {
+      nodes: [
+        { id: "a", type: "text", text: fence("hw", SHOUT), ...at },
+        { id: "b", type: "text", text: fence("hw", SHOUT), ...at },
+        { id: "answer", type: "text", name: "answer", role: "output", text: "", ...at },
+      ],
+      edges: [
+        { id: "ab", fromNode: "a", toNode: "b" },
+        { id: "ba", fromNode: "b", toNode: "a" },
+        { id: "out", fromNode: "b", toNode: "answer" },
+      ],
+    };
+    expect(() => canvasStates(cyclic, "c")).toThrow(/cycle: (a → b → a|b → a → b)/);
+    // Opened, nothing runs by itself, and there is no order to find.
+    expect(canvasStates(cyclic, "c", { mode: "opened" }).c!.sequence).toEqual([]);
+    expect(() => canvasStates({ nodes: [{ id: "g", type: "group", name: "g", ...at }, { id: "m", type: "text", name: "m", role: "input", text: "", x: 10, y: 10, width: 10, height: 10 }] }, "c")).toThrow(/put role on the group/);
+  });
+});
+
+// --- backed by a workflow ---------------------------------------------------------------------------------
+
+describe("a canvas that is the UI of a workflow", () => {
+  /** A workflow with an input, a root variable, and an output it computes from them. */
+  const W: StateDef = {
+    inputs: { topic: { schema: { type: "string" }, default: "w's default" } },
+    vars: { draft: { schema: { type: "string" }, default: "w's draft" } },
+    outputs: { answer: { schema: { type: "string" }, binding: ".children.step.output.result" } },
+    children: { step: { state: "./step", inputs: { text: ".inputs.topic" } } },
+  } as unknown as StateDef;
+  const files = (doc: JsonCanvas): Record<string, unknown> => ({ "w.json": W, "w/step.json": SHOUT, "b.canvas": doc });
+  const READS_DRAFT = { ...SHOUT, inputs: {}, operation: { ...SHOUT.operation, args: { s: { $binding: ".vars.draft" } } } };
+  const backed: JsonCanvas = {
+    workflow: "w.json",
+    nodes: [
+      { id: "topic", type: "text", name: "topic", text: "shown", ...at },
+      { id: "draft", type: "text", name: "draft", text: "the node's own text", ...at },
+      { id: "answer", type: "text", name: "answer", text: "not yet", ...at },
+      { id: "mine", type: "text", name: "mine", text: "the canvas's", ...at },
+      { id: "reader", type: "text", text: fence("hw", READS_DRAFT), ...at },
+    ],
+    edges: [{ id: "e", fromNode: "reader", toNode: "mine" }],
+  };
+
+  it("mounts the workflow with its signature, the board attached in its root scope", () => {
+    const states = canvasStates(backed, "b", { mode: "opened", stateOf: (ref) => (ref === "w" ? W : undefined) });
+    expect(states["b"]).toEqual({
+      inputs: { topic: { schema: { type: "string" }, optional: true } },
+      outputs: { answer: { schema: { type: "string" }, binding: ".children.workflow.output.answer" } },
+      children: { workflow: { state: "w", inputs: { topic: ".inputs.topic" }, attach: { state: "b/$canvas", inputs: { topic: ".inputs.topic" } } } },
+      sequence: ["workflow"],
+    });
+    const board = states["b/$canvas"]!;
+    // Bound to the workflow's variable: not declared again. Its input and output: read-only. The rest: the canvas's own.
+    expect(Object.keys(board.vars!).sort()).toEqual(["answer", "canvas", "mine", "topic"]);
+    expect(board.vars!["topic"]).toEqual({ schema: { type: "string" }, default: ".inputs.topic", const: true });
+    const shown = (board.operation as { args: { variables: unknown } }).args.variables;
+    expect(shown).toEqual({
+      topic: { owner: "workflow", readOnly: true, schema: { type: "string" } },
+      draft: { owner: "workflow", schema: { type: "string" } },
+      answer: { owner: "workflow", readOnly: true, schema: { type: "string" } },
+      mine: { owner: "canvas", schema: { type: "string" } },
+    });
+    expect(() => canvasStates({ ...backed, nodes: [{ ...backed.nodes![0]!, role: "input" }] }, "b", { stateOf: () => W })).toThrow(/role is its, not the canvas's/);
+    expect(() => canvasStates(backed, "b")).toThrow(/'workflow': 'w.json' is not a workflow this canvas can read/);
+  });
+
+  it("refuses a node whose type does not fit the workflow name it binds to", () => {
+    const wrong = { ...backed, nodes: [{ ...backed.nodes![1]!, schema: { type: "integer" }, text: "1" }] };
+    expect(() => canvasStates(wrong, "b", { stateOf: () => W })).toThrow(/node 'draft' is bound to the workflow's var 'draft'/);
+  });
+
+  it("opened: its nodes read and write the workflow's root variables, and the workflow runs as it would", async () => {
+    const drawn: HubDrawing[] = [];
+    const h = host({ onDrawing: (d) => drawn.push(structuredClone(d)) });
+    const { engine } = h.start(files(backed), "b");
+    const stop = begin(engine, { topic: "given" });
+    await settled();
+    const canvas = drawn.find((d) => d.component === RENDER_CANVAS)!;
+    expect(canvas.address).toBe("workflow/$attached");
+    const views = canvas.props["variables"] as Record<string, { value: unknown; owner: string; readOnly?: boolean }>;
+    // The workflow's own default, not the node's: the node shows the workflow's variable.
+    expect(views["draft"]).toMatchObject({ value: "w's draft", owner: "workflow" });
+    expect(views["topic"]).toMatchObject({ value: "given", owner: "workflow", readOnly: true });
+    expect(views["mine"]).toMatchObject({ value: "the canvas's", owner: "canvas" });
+    // A write of `draft` from the canvas is a write of the workflow's variable.
+    expect(await h.hub.assignVariable("d1", "draft", "from the canvas")).toMatchObject({ key: "draft#workflow" });
+    expect(engine.vars("workflow")!.read("draft")).toBe("from the canvas");
+    expect(await h.hub.assignVariable("d1", "topic", "x")).toEqual({ error: expect.stringMatching(/does not assign/) });
+    h.run("reader");
+    await settled();
+    expect(engine.vars("workflow/$attached")!.read("mine")).toBe("FROM THE CANVAS");
+    expect(h.calls).toContain("given");
+    await stop();
+  });
+
+  it("called: is the workflow, with its signature — the board is a person's, and not run", async () => {
+    const h = host();
+    const { engine, bundle } = h.start(files(backed), "b", false);
+    expect(Object.keys(bundle.states).filter((id) => id.startsWith("b"))).toEqual(["b"]);
+    const result = await engine.run({ inputs: { topic: "called" } });
+    expect(result.outputs).toEqual({ answer: "CALLED" });
+  });
+});
+
+// --- drawings, slots, $var arguments ---------------------------------------------------------------------
+
+describe("where a drawing goes (SPEC §8.4)", () => {
+  it("keeps a state's drawing config — slot among it — as written", () => {
+    const { load } = host();
+    const bundle = load({ main: { present: { slot: "review", title: "T" }, outputs: { r: { schema: {}, binding: "'x'" } } } }, "main");
+    expect(bundle.states["main"]!.present).toEqual({ slot: "review", title: "T" });
+  });
+
+  it("reads `slot` on any node as a key the board reads, binding nothing", () => {
+    const doc = board({ nodes: [{ id: "panel", type: "text", text: "", slot: "review", ...at }] });
+    const withSlot = canvasStates(doc, "b", { mode: "opened" }).b!;
+    const without = canvasStates(board(), "b", { mode: "opened" }).b!;
+    const sansDocument = (def: StateDef) => ({ ...def, vars: { ...def.vars, canvas: undefined } });
+    expect(sansDocument(withSlot)).toEqual(sansDocument(without));
+  });
+});
+
+describe("render_canvas", () => {
+  it("takes the canvas as a variable and its variables by name, and returns nothing", () => {
+    expect(RENDER_CANVAS).toBe("render_canvas");
+    expect(Object.keys(RENDER_CANVAS_SIGNATURE.input)).toEqual(["canvas", "variables"]);
+    expect(RENDER_CANVAS_SIGNATURE.output.schema).toEqual({ type: "null" });
+  });
+});
+
+describe("validating assigns", () => {
+  it("refuses an output assigned to a variable whose type it does not fit", () => {
+    const { load } = host();
+    const bundle = load(
+      {
+        main: { vars: { n: { schema: { type: "integer" }, default: 0 } }, children: { s: { state: "./s", inputs: { text: "'x'" }, assigns: [{ output: "result", var: "n" }] } } },
+        "main/s": SHOUT,
+      },
+      "main",
+    );
+    const report = validateBundle(bundle);
+    expect(report.errors.map((e) => e.message)).toEqual(expect.arrayContaining([expect.stringMatching(/output 'result' of 's' is assigned to 'n'/)]));
+  });
+});
+
+describe("loading from a folder", () => {
+  it("loads a canvas, and leaves its file as it was", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hw-canvas-"));
     try {
       writeFileSync(join(dir, "plan.canvas"), JSON.stringify(board()));
       const { registry } = host();
       const bundle = await loadBundleFromDir(dir, "plan", { functions: registry.functions });
       expect(Object.keys(bundle.states).sort()).toEqual(["plan", "plan/shout"]);
-      expect(readFileSync(join(dir, "plan.canvas"), "utf8")).toContain("a canvas");
+      expect(readFileSync(join(dir, "plan.canvas"), "utf8")).toBe(JSON.stringify(board()));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-});
 
-describe("an inline script node", () => {
-  it("compiles an hw-ts node as the script it is, when the canvas is loaded from a folder", async () => {
+  it("compiles an hw-ts node as the script it is", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hw-canvas-ts-"));
     try {
       const source = `export default async function (text: string): Promise<{ result: string }> {\n  return { result: text + "!" };\n}`;
       const doc: JsonCanvas = {
         nodes: [
-          { id: "idea", type: "text", text: "x", ...at },
+          { id: "idea", type: "text", name: "idea", text: "x", ...at },
           { id: "bang", type: "text", text: fence("hw-ts", source), ...at },
         ],
-        edges: [{ id: "e", fromNode: "idea", toNode: "bang", hw: { to: "text" } }],
+        edges: [{ id: "e", fromNode: "idea", toNode: "bang" }],
       };
       writeFileSync(join(dir, "b.canvas"), JSON.stringify(doc));
-      const bundle = await loadBundleFromDir(dir, "b");
+      const bundle = await loadBundleFromDir(dir, "b", { openCanvas: true });
       expect(bundle.states["b/bang"]).toMatchObject({ inputs: { text: { schema: { type: "string" } } } });
-      expect(bundle.states["b"]!.children!["bang"]).toMatchObject({ state: "b/bang", async: true });
+      expect(bundle.states["b"]!.children!["bang"]).toMatchObject({ state: "b/bang", async: true, encloses: true });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-});
-
-describe("render_canvas", () => {
-  it("takes the canvas as a variable, and returns nothing", () => {
-    expect(RENDER_CANVAS).toBe("render_canvas");
-    expect(Object.keys(RENDER_CANVAS_SIGNATURE.input)).toEqual(["canvas"]);
-    expect(RENDER_CANVAS_SIGNATURE.output.schema).toEqual({ type: "null" });
   });
 });
 
@@ -455,10 +800,10 @@ describe("$var arguments", () => {
   }
 
   it("refuses at load a variable nothing in scope declares", () => {
-    const { registry } = host();
+    const { load } = host();
     const bad = { ...NOTE, operation: { ...NOTE.operation, args: { text: { $var: "ghost" } } } };
-    expect(() => loadBundle({ main: bad }, "main", { functions: registry.functions })).toThrow(WorkflowLoadError);
-    expect(() => loadBundle({ main: bad }, "main", { functions: registry.functions })).toThrow(/ghost/);
+    expect(() => load({ main: bad }, "main")).toThrow(WorkflowLoadError);
+    expect(() => load({ main: bad }, "main")).toThrow(/ghost/);
   });
 
   it("passes the variable's current value as the prop, and draws again when it changes", async () => {
@@ -497,13 +842,3 @@ describe("$var arguments", () => {
     expect(await h.hub.assign("d1", "text", "too late")).toEqual({ error: expect.stringMatching(/read-only/) });
   });
 });
-
-/** Start a run that keeps listening; the function returned ends it. */
-function begin(engine: WorkflowEngine): () => Promise<void> {
-  const controller = new AbortController();
-  const run = engine.run({ inputs: {}, abortSignal: controller.signal });
-  return async () => {
-    controller.abort();
-    await run.catch(() => undefined);
-  };
-}

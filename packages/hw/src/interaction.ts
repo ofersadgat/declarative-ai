@@ -36,6 +36,7 @@ import {
 } from "@declarative-ai/exec";
 import type { HostCapabilities } from "@declarative-ai/ops";
 import { isSkipAbort } from "./directed.js";
+import { RENDER_CANVAS, type CanvasVariableDecl } from "./canvas.js";
 import type { InstanceVars } from "./engine.js";
 import { VAR_ARGS_INPUT } from "./format.js";
 import type { EngineEvent, WorkflowMetrics } from "./ports.js";
@@ -98,6 +99,19 @@ export interface HubDrawing {
   element?: JsonValue;
   /** The instance whose scope an element reads — an element drawing's. */
   instanceId?: string;
+  /**
+   * The ADDRESS of the instance that drew it, when the hub could read it — what a canvas host places
+   * a drawing by (`canvasDrawingOf`, SPEC §8.4): the canvas node it was drawn under.
+   */
+  address?: string;
+  /** How the drawing asked to be presented — an element's `renderUI` config, as `ui.drawn` carried it (`slot` among it). */
+  present?: Record<string, JsonValue>;
+  /**
+   * A `render_canvas` drawing's VARIABLES (SPEC §8.4), by name: each one's binding, as its `variables`
+   * argument declared it. Their views are `props.variables` — value, owner, schema, readOnly — drawn
+   * again when one changes, and assigned through {@link InteractionHub.assignVariable}.
+   */
+  canvasVars?: Record<string, HubVarBinding & CanvasVariableDecl>;
 }
 
 /**
@@ -267,6 +281,29 @@ export class InteractionHub {
   }
 
   /**
+   * ASSIGN a variable a `render_canvas` drawing shows (SPEC §8.4) — `assignVariable(name, value)` of
+   * its props: a write of the variable, `by: "ui"`, checked as any write is. Refused, saying why, for
+   * a name the canvas does not show, a read-only one (a backing workflow's input or output), or a
+   * drawing whose instance has ended.
+   */
+  async assignVariable(drawingId: string, name: string, value: unknown): Promise<{ key: string; version: number } | { error: string }> {
+    const entry = this.bound.get(drawingId);
+    if (entry === undefined) return { error: `no drawing '${drawingId}'` };
+    const binding = entry.drawing.canvasVars?.[name];
+    if (binding === undefined) return { error: `'${name}' is not a variable this canvas shows` };
+    if (binding.readOnly === true) return { error: `'${name}' is the workflow's ${binding.owner === "workflow" ? "input or output" : "variable"}, which a person does not assign` };
+    if (!entry.drawing.live) return { error: `the canvas is read-only: the instance that declared '${name}' has ended` };
+    const vars = entry.source.vars(binding.address);
+    if (vars === undefined) {
+      this.retireDrawing(entry.drawing);
+      return { error: `the canvas is read-only: the instance that declared '${name}' has ended` };
+    }
+    const written = await vars.write(binding.name, value, "ui");
+    if (!("error" in written)) this.refresh(entry, binding.key);
+    return written;
+  }
+
+  /**
    * What the run journaled, for the drawings this hub keeps — a host forwards its engine's events
    * here (`EngineConfig.onEvent`). `var.changed` redraws the drawings bound to that variable, from
    * anywhere it was written; `instance.terminated` of a declaring instance leaves them read-only.
@@ -276,11 +313,12 @@ export class InteractionHub {
       for (const entry of this.bound.values()) {
         // An element is redrawn by the engine, which evaluates it again (`ui.redrawn`).
         if (entry.drawing.element !== undefined) continue;
-        if (Object.values(entry.drawing.vars).some((b) => b.key === (event as { key: string }).key)) this.refresh(entry, (event as { key: string }).key);
+        const key = (event as { key: string }).key;
+        if (Object.values(entry.drawing.vars).some((b) => b.key === key) || Object.values(entry.drawing.canvasVars ?? {}).some((b) => b.key === key)) this.refresh(entry, key);
       }
     } else if (event.type === "instance.terminated") {
       for (const { drawing } of this.bound.values()) {
-        if (drawing.live && (drawing.instanceId === event.instanceId || Object.values(drawing.vars).some((b) => b.instanceId === event.instanceId))) this.retireDrawing(drawing);
+        if (drawing.live && (drawing.instanceId === event.instanceId || Object.values(drawing.vars).some((b) => b.instanceId === event.instanceId) || Object.values(drawing.canvasVars ?? {}).some((b) => b.instanceId === event.instanceId))) this.retireDrawing(drawing);
       }
     } else if (event.type === "ui.drawn" || event.type === "ui.redrawn") {
       this.drawElement(event);
@@ -307,7 +345,12 @@ export class InteractionHub {
     drawing.component = isUiElement(element) ? element.$element : "";
     drawing.props = isUiElement(element) ? (element.props as Record<string, JsonValue>) : {};
     drawing.vars = vars;
-    if (existing === undefined) this.bound.set(drawing.drawingId, { drawing, source });
+    if (existing === undefined) {
+      const address = source.varsOf(event.instanceId)?.address;
+      if (address !== undefined) drawing.address = address;
+      if (event.type === "ui.drawn" && event.present !== undefined) drawing.present = event.present;
+      this.bound.set(drawing.drawingId, { drawing, source });
+    }
     this.options.onDrawing?.(drawing);
   }
 
@@ -351,12 +394,29 @@ export class InteractionHub {
       if (found !== undefined) bindings[prop] = { name, ...found };
     }
     if (Object.keys(bindings).length === 0) return undefined;
+    const props = propsOf(inputs);
+    // A canvas's VARIABLES (SPEC §8.4): its `variables` argument names them, with who owns each; the
+    // drawing is handed each one's view, and redrawn when one changes.
+    let canvasVars: Record<string, HubVarBinding & CanvasVariableDecl> | undefined;
+    if (component === RENDER_CANVAS) {
+      canvasVars = {};
+      const declared = props["variables"];
+      if (declared !== null && typeof declared === "object" && !Array.isArray(declared)) {
+        for (const [name, decl] of Object.entries(declared as unknown as Record<string, CanvasVariableDecl>)) {
+          const found = vars.binding(name);
+          if (found !== undefined) canvasVars[name] = { name, ...found, ...decl };
+        }
+      }
+      props["variables"] = variableViews(canvasVars, vars) as unknown as JsonValue;
+    }
     const drawing: HubDrawing = {
       drawingId: this.options.nextDrawingId?.() ?? `drawing-${++this.drawingCounter}`,
       component,
-      props: propsOf(inputs),
+      props,
       vars: bindings,
       live: true,
+      address: vars.address,
+      ...(canvasVars !== undefined ? { canvasVars } : {}),
       ...(taskId !== undefined ? { taskId } : {}),
       ...(requestId !== undefined ? { requestId } : {}),
     };
@@ -386,9 +446,26 @@ export class InteractionHub {
       vars[prop] = { ...binding, version: now.version };
       moved = true;
     }
+    let canvasVars = drawing.canvasVars;
+    for (const [name, binding] of Object.entries(drawing.canvasVars ?? {})) {
+      if (binding.key !== key) continue;
+      const at = source.vars(binding.address);
+      if (at === undefined) {
+        this.retireDrawing(drawing);
+        return;
+      }
+      const now = at.binding(binding.name);
+      if (now === undefined || now.version === binding.version) continue;
+      canvasVars = { ...canvasVars, [name]: { ...binding, version: now.version } };
+      const views = { ...((props["variables"] ?? {}) as Record<string, JsonValue>) };
+      views[name] = viewOf(binding, at.read(binding.name)) as unknown as JsonValue;
+      props["variables"] = views;
+      moved = true;
+    }
     if (!moved) return;
     drawing.props = props;
     drawing.vars = vars;
+    if (canvasVars !== undefined) drawing.canvasVars = canvasVars;
     this.options.onDrawing?.(drawing);
   }
 
@@ -615,6 +692,29 @@ export class InteractionHub {
     this.options.onResolved?.(requestId, fate);
     return true;
   }
+}
+
+/** What `render_canvas` is handed of one variable (SPEC §8.4): its value now, who owns it, its type. */
+export interface CanvasVariableViewProp {
+  value: JsonValue;
+  owner: CanvasVariableDecl["owner"];
+  schema?: JsonValue;
+  readOnly?: true;
+}
+
+function viewOf(decl: CanvasVariableDecl, value: unknown): CanvasVariableViewProp {
+  return {
+    value: (jsonProjection(value) ?? null) as JsonValue,
+    owner: decl.owner,
+    ...(decl.schema !== undefined ? { schema: decl.schema as JsonValue } : {}),
+    ...(decl.readOnly === true ? { readOnly: true as const } : {}),
+  };
+}
+
+function variableViews(canvasVars: Record<string, HubVarBinding & CanvasVariableDecl>, vars: InstanceVars): Record<string, CanvasVariableViewProp> {
+  const out: Record<string, CanvasVariableViewProp> = {};
+  for (const [name, binding] of Object.entries(canvasVars)) out[name] = viewOf(binding, vars.read(binding.name));
+  return out;
 }
 
 /** A call's inputs as a drawing's props: everything it was handed, less the host's own `$vars`. */

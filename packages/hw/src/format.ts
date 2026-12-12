@@ -29,7 +29,6 @@ import { OPERATION_ENGINE_OUTPUT, OPERATION_METADATA_FIELDS } from "./operationN
 import type { NormalizedSession, SessionDecl } from "./session.js";
 import type { NameEntry } from "./names.js";
 import type { NormalizedWorkspace, WorkspaceDecl } from "./workspace.js";
-import type { VarView } from "./vars.js";
 
 // The op vocabulary is hw's format vocabulary — re-exported so authors and consumers import
 // one set of names.
@@ -462,6 +461,11 @@ export interface ParameterDecl {
   /** SPEC §4.1: slots are required by default. */
   optional?: boolean;
   description?: string;
+  /**
+   * The literal `default` is a value the state's FILE holds — a canvas input's node (SPEC §5.5) — and
+   * is kept out of the snapshot hash, as {@link VarDecl.fileValue} is. Written by the canvas reader.
+   */
+  fileValue?: true;
 }
 
 /**
@@ -503,15 +507,10 @@ export interface VarDecl {
   /** Never reassigned after entry: an assignment is a `TypeError`. An object it holds may still change. */
   const?: boolean;
   /**
-   * A VIEW: this variable is a part of another this state declares (`vars.ts`, {@link VarView}) — a
-   * JSON Canvas text node's `text` inside the canvas state's `canvas` (SPEC §5.5). Written by the
-   * canvas reader; it takes no `default`, since its value is whatever that part holds.
-   */
-  view?: VarView;
-  /**
-   * The `default` is the state FILE's own content, which is a value and not the workflow's
-   * definition — a canvas's whole document (SPEC §5.5). Written by the canvas reader. It is kept out
-   * of the snapshot hash, so editing what the file holds is not a new version.
+   * The `default` is a VALUE the state's file holds, not the workflow's definition — a canvas's whole
+   * document, or a variable node's own content (SPEC §5.5). Written by the canvas reader. It is the
+   * literal it is (never read as a binding), and it is kept out of the snapshot hash, so editing what
+   * the file holds is not a new version.
    */
   fileValue?: true;
 }
@@ -523,8 +522,6 @@ export interface LoadedVar {
   init?: Ref<InlineFamily>;
   description?: string;
   const?: true;
-  /** A part of another variable of this state — see {@link VarDecl.view}. */
-  view?: VarView;
   /** `init` is the file's content, not definition: not hashed — see {@link VarDecl.fileValue}. */
   fileValue?: true;
 }
@@ -1056,18 +1053,39 @@ export interface ChildDecl {
   needs?: string[];
   /**
    * Outputs ASSIGNED to variables when this child succeeds (SPEC §5.5, a canvas edge from a workflow
-   * node to a text node): each a write of the variable the name resolves to from the parent, with
-   * the child's address as `by`. `text: true` writes a value that is not a string as its JSON, for a
-   * variable that holds text. Written by the canvas reader.
+   * node to a variable): each a write of the variable the name resolves to from the parent, with the
+   * child's address as `by`. A `path` writes a field inside the variable's object (a variable inside
+   * a canvas group): the object is copied with that field set, and the copy assigned. Written by the
+   * canvas reader.
    */
   assigns?: ChildAssign[];
+  /**
+   * This mount is part of the PARENT's own definition, whatever its state id says: its scope's
+   * prototype is the parent's (SPEC §4.8), as it is for a child whose id is a path under the parent's.
+   * Written by the canvas reader, for a canvas's inline nodes and for the canvas a backing workflow
+   * carries (SPEC §5.5). Ignored on a `called` mount.
+   */
+  encloses?: true;
+  /**
+   * A state ATTACHED to this child (SPEC §5.5, a backed canvas): mounted into the child's instance as
+   * an async child of its own, under the key {@link ATTACHED_CHILD}, entered when the child is entered
+   * and before its operation, enclosed by its scope, and wired from its scope by `inputs`. It moves no
+   * cursor; the child ends when it and the rest of the child's work have (an opened canvas is there
+   * while a person has it). The child loads as a variant that carries the mount. Written by the canvas
+   * reader.
+   */
+  attach?: { state: string; inputs?: Record<string, BindingDecl> };
 }
+
+/** The key a state {@link ChildDecl.attach}ed to a child is mounted under in it. No authored key starts with `$`. */
+export const ATTACHED_CHILD = "$attached";
 
 /** One output a child's success assigns to a variable — see {@link ChildDecl.assigns}. */
 export interface ChildAssign {
   output: string;
   var: string;
-  text?: true;
+  /** A field inside the variable's value, outermost first — see {@link ChildDecl.assigns}. */
+  path?: string[];
 }
 
 export interface TransitionDecl {
@@ -1301,6 +1319,11 @@ export interface LoadedState
   /** The variables this state declares (SPEC §4.8), their initial values lowered. */
   vars?: Record<string, LoadedVar>;
   /**
+   * Children ATTACHED to this state by the mount that reached it (`ChildDecl.attach`) — entered as the
+   * instance starts, async, moving no cursor. Only a variant carries any.
+   */
+  attached?: string[];
+  /**
    * Every variable VISIBLE here — this state's own and those of the states enclosing it in the same
    * workflow (§4.8) — by name, mapped to the (variant) id of the state that declares it, the nearest
    * winning. Decided at load, from the mount the loader first reached this state through; it is what
@@ -1483,6 +1506,8 @@ export interface SlotMeta {
   defaultRef?: Ref<InlineFamily>;
   optional?: boolean;
   description?: string;
+  /** `default` is the file's value, not definition: not hashed — see {@link ParameterDecl.fileValue}. */
+  fileValue?: true;
 }
 
 /** Whether a slot has a fallback for an absent value — a literal default or a computed one. */
@@ -1534,6 +1559,13 @@ export interface LoadedChild {
   needs?: string[];
   /** Outputs assigned to variables when this child succeeds — `ChildDecl.assigns`. */
   assigns?: ChildAssign[];
+  /** The mount is enclosed by the parent's scope whatever the ids say — `ChildDecl.encloses`. */
+  encloses?: true;
+  /**
+   * The state attached to this child — `ChildDecl.attach`, its reference resolved and its wiring
+   * lowered. The loader mounts it on the variant of the child this mount reaches.
+   */
+  attach?: { state: string; inputs?: Record<string, Ref<InlineFamily>> };
 }
 
 /** A loaded workflow: the root state ID plus every reachable state, keyed by state ID. */

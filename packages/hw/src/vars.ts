@@ -81,7 +81,7 @@ export interface HeapImage {
 /**
  * Where a ROOT scope's variables are STORED (SPEC §4.8) — the journal when no store is given.
  *
- * A host that keeps a root variable somewhere of its own (a canvas file) supplies this, and the
+ * A host that keeps the root's variables somewhere of its own supplies this, and the
  * journal then records the root's keys and versions only, so a value is never kept twice. `read` is
  * asked when the root is entered and when it is loaded: a value there stands in for the declared
  * default. `write` is told every change of a root variable — an assignment, or a mutation of an
@@ -90,55 +90,6 @@ export interface HeapImage {
 export interface VarStore {
   read(name: string): unknown;
   write(name: string, value: unknown, version: number): void;
-  /**
-   * Which root variables this store KEEPS — absent, all of them. A name it does not keep is
-   * journaled as any other variable is, so a store can hold one variable (a canvas file holds
-   * `canvas`, SPEC §5.5) while the root's others stay in the journal.
-   */
-  keeps?(name: string): boolean;
-}
-
-/**
- * One step of a {@link VarView}'s path: a property, an array index, or the element of an array whose
- * `id` is this — how a JSON Canvas node is found among `nodes` whatever its position (SPEC §5.5).
- */
-export type VarPathStep = string | number | { id: string };
-
-/**
- * A variable that IS a part of another variable its scope declares (SPEC §5.5): reading it reads
- * `path` inside `of`'s value, and assigning it writes there. Nothing is stored for it — not in the
- * heap, not in the journal, not in a store — so the value is never kept twice; its versions and
- * `var.changed` are its own, moved on whenever the part it names reads differently.
- */
-export interface VarView {
-  of: string;
-  path: readonly VarPathStep[];
-}
-
-/** The value at `path` inside `root` — `undefined` where any step finds nothing. */
-export function viewGet(root: unknown, path: readonly VarPathStep[]): unknown {
-  let at: unknown = root;
-  for (const step of path) {
-    if (at === null || typeof at !== "object") return undefined;
-    if (typeof step === "object") {
-      at = Array.isArray(at) ? at.find((e: unknown) => e !== null && typeof e === "object" && (e as { id?: unknown }).id === step.id) : undefined;
-    } else at = (at as Record<string | number, unknown>)[step];
-  }
-  return at;
-}
-
-/** Write `value` at `path` inside `root` — a `TypeError` when the place the path names is not there. */
-export function viewSet(root: unknown, path: readonly VarPathStep[], value: unknown, name: string): void {
-  const parent = viewGet(root, path.slice(0, -1));
-  const last = path[path.length - 1];
-  if (last === undefined || parent === null || typeof parent !== "object" || typeof last === "object") {
-    throw new TypeError(`variable '${name}' cannot be assigned: the place it names (${describePath(path)}) is no longer there`);
-  }
-  (parent as Record<string | number, unknown>)[last] = value;
-}
-
-function describePath(path: readonly VarPathStep[]): string {
-  return path.map((step) => (typeof step === "object" ? `[id=${step.id}]` : String(step))).join(".");
 }
 
 /** What a variable name may be: an identifier, so `name#<address>` reads back unambiguously and no name is a `$`-key. */
@@ -158,8 +109,6 @@ export interface Declaration {
   readonly key: string;
   readonly schema?: JsonSchema;
   readonly const: boolean;
-  /** Present for a variable that is a part of another this scope declares — see {@link VarView}. */
-  readonly view?: VarView;
 }
 
 /** What the heap asks of whoever runs it. */
@@ -352,8 +301,6 @@ export class VarSpace implements TrackingHeap {
    */
   private reach = new Map<string, Set<string>>();
   private reachedBy = new Map<string, Set<string>>();
-  /** The VIEWS declared over each key — what to read again when it changes. */
-  private readonly viewsOf = new Map<string, Array<{ scope: VarScope; decl: Declaration }>>();
   /** The order scopes were made in — the order a walk meets them, which keys are reported in. */
   private readonly scopeOrder = new WeakMap<VarScope, number>();
   private scopesMade = 0;
@@ -369,16 +316,11 @@ export class VarSpace implements TrackingHeap {
   private readonly pending = new Map<string, { $proto: string | null; vars: Record<string, HeapValue> }>();
   /** Restored objects by id — what a `{ "$obj" }` in a pending scope resolves to. */
   private readonly restored = new Map<string, object>();
-  /** Each VIEW's value as last recorded, as text — a view whose part reads differently was written. */
-  private readonly viewSeen = new Map<string, string>();
 
   constructor(
     readonly hooks: VarSpaceHooks,
-    /**
-     * The ROOT variables a {@link VarStore} keeps — `true` for all of them, or which by name. Neither
-     * a kept variable's value nor what only it reaches is journaled.
-     */
-    private readonly externalRoot: boolean | ((name: string) => boolean) = false,
+    /** Whether a {@link VarStore} keeps the ROOT's variables: neither their values nor what only they reach is journaled. */
+    private readonly externalRoot = false,
     private readonly options: VarSpaceOptions = {},
   ) {}
 
@@ -405,12 +347,6 @@ export class VarSpace implements TrackingHeap {
     this.dirtyScopes.delete(scope);
     for (const decl of scope.own.values()) {
       this.dropReach(decl.key);
-      if (decl.view !== undefined) {
-        const base = scopedKeyOf(decl.view.of, scope.address);
-        const list = this.viewsOf.get(base)?.filter((v) => v.decl !== decl);
-        if (list === undefined || list.length === 0) this.viewsOf.delete(base);
-        else this.viewsOf.set(base, list);
-      }
     }
   }
 
@@ -486,22 +422,9 @@ export class VarSpace implements TrackingHeap {
     return this.owners.get(key);
   }
 
-  /**
-   * Whether a variable of `scope` lives in a {@link VarStore} rather than the journal — `name` the
-   * one asked about; without it, whether the scope's whole record does (every name it stores).
-   */
-  isExternal(scope: VarScope, name?: string): boolean {
-    if (scope.address !== ROOT_ADDRESS || this.externalRoot === false) return false;
-    if (this.externalRoot === true) return true;
-    if (name !== undefined) return this.externalRoot(name);
-    for (const decl of scope.own.values()) if (decl.view === undefined && !this.externalRoot(decl.name)) return false;
-    return true;
-  }
-
-  /** Whether `key` is a {@link VarView} — a part of another variable, stored nowhere of its own. */
-  isView(key: string): boolean {
-    const owner = this.owners.get(key);
-    return owner?.scope.own.get(owner.name)?.view !== undefined;
+  /** Whether the variables of `scope` live in a {@link VarStore} rather than the journal — a root's, when a store is given. */
+  isExternal(scope: VarScope): boolean {
+    return this.externalRoot && scope.address === ROOT_ADDRESS;
   }
 
   /**
@@ -520,54 +443,13 @@ export class VarSpace implements TrackingHeap {
     return decl;
   }
 
-  /**
-   * DECLARE a {@link VarView} in `scope`: a variable that is a part of `view.of`, which the scope must
-   * already declare. It stores nothing; its value is read from, and written into, that one's.
-   */
-  declareView(scope: VarScope, name: string, options: { schema?: JsonSchema; const?: boolean }, view: VarView): Declaration {
-    if (!VAR_NAME.test(name)) throw new TypeError(`'${name}' is not a variable name — a name is an identifier`);
-    if (scope.own.has(name)) throw new TypeError(`'${name}' is already declared in this scope`);
-    const base = scope.own.get(view.of);
-    if (base === undefined || base.view !== undefined) throw new TypeError(`'${name}' is a part of '${view.of}', which this scope does not declare as a variable of its own`);
-    const decl: Declaration = {
-      name,
-      key: scopedKeyOf(name, scope.address),
-      ...(options.schema !== undefined ? { schema: options.schema } : {}),
-      const: options.const === true,
-      view,
-    };
-    scope.own.set(name, decl);
-    this.owners.set(decl.key, { scope, name });
-    this.declaring = true;
-    try {
-      Reflect.defineProperty(scope.proxy, name, { get: () => viewGet(scope.target[view.of], view.path), enumerable: true, configurable: true });
-    } finally {
-      this.declaring = false;
-    }
-    this.viewSeen.set(decl.key, viewText(scope.target[name]));
-    let list = this.viewsOf.get(base.key);
-    if (list === undefined) this.viewsOf.set(base.key, (list = []));
-    list.push({ scope, decl });
-    if (!this.versions.has(decl.key)) this.versions.set(decl.key, 0);
-    return decl;
-  }
-
   /** @internal — assign through a declaration: the value is admitted, written, and its version moves on. */
   store(owner: VarScope, decl: Declaration, value: unknown): void {
     this.admit(decl.name, decl.schema, value);
-    // A VIEW writes into the variable it is a part of: that one's object changes — touched, so the
-    // next record finds the change and moves its version on, as for any mutation.
-    if (decl.view !== undefined) {
-      const root = owner.target[decl.view.of];
-      viewSet(root, decl.view.path, value, decl.name);
-      this.touch(viewGet(root, decl.view.path.slice(0, -1)) as object);
-    } else {
-      Object.defineProperty(owner.target, decl.name, { value, writable: true, enumerable: true, configurable: true });
-      this.dirtyScopes.add(owner);
-    }
+    Object.defineProperty(owner.target, decl.name, { value, writable: true, enumerable: true, configurable: true });
+    this.dirtyScopes.add(owner);
     this.dirtyKeys.add(decl.key);
     this.bump(decl.key);
-    if (decl.view !== undefined) this.viewSeen.set(decl.key, viewText(value));
   }
 
   /** A value a variable may hold: one with a heap form, that fits the schema when there is one. */
@@ -644,11 +526,9 @@ export class VarSpace implements TrackingHeap {
   private scopeRecord(scope: VarScope): HeapRecord {
     this.stats.serialized++;
     const vars: Record<string, HeapValue> = {};
-    // A view is a part of another variable, and a store-kept one lives in the store: neither is
-    // written into the scope's record, so no value is kept twice.
-    for (const decl of scope.own.values()) {
-      if (decl.view === undefined && !this.isExternal(scope, decl.name)) vars[decl.name] = this.encode(scope.target[decl.name]);
-    }
+    // A store-kept variable lives in the store: it is not written into the scope's record, so no
+    // value is kept twice.
+    if (!this.isExternal(scope)) for (const decl of scope.own.values()) vars[decl.name] = this.encode(scope.target[decl.name]);
     return { scope: { $proto: scope.storedParent()?.id ?? null, vars } };
   }
 
@@ -665,8 +545,7 @@ export class VarSpace implements TrackingHeap {
       records.set(scope.id, this.scopeRecord(scope));
       if (!this.isExternal(scope)) journaled.add(scope.id);
       for (const decl of scope.own.values()) {
-        if (decl.view !== undefined) continue;
-        const external = this.isExternal(scope, decl.name);
+        const external = this.isExternal(scope);
         const ids = new Set<string>();
         const stack: unknown[] = [scope.target[decl.name]];
         while (stack.length > 0) {
@@ -696,14 +575,14 @@ export class VarSpace implements TrackingHeap {
    * handed or holds. `reach` is every key's reach as kept — a superset, see {@link reach} — and
    * `reaching` the keys among them that reach a changed object.
    */
-  flush(): { objects: Map<string, HeapRecord>; reach: Map<string, Set<string>>; changed: Set<string>; views: Set<string>; reaching: Set<string> } {
+  flush(): { objects: Map<string, HeapRecord>; reach: Map<string, Set<string>>; changed: Set<string>; reaching: Set<string> } {
     this.stats.flushes++;
     const records = new Map<string, HeapRecord>();
     // The scopes written: each value assigned is linked to its key, and the scope's record compared.
     for (const scope of this.dirtyScopes) {
       if (this.scopes.get(scope.id) !== scope) continue;
       for (const decl of scope.own.values()) {
-        if (decl.view === undefined && this.dirtyKeys.has(decl.key)) this.link([decl.key], scope.target[decl.name], records);
+        if (this.dirtyKeys.has(decl.key)) this.link([decl.key], scope.target[decl.name], records);
       }
       if (scope.stored) this.compare(scope.id, this.scopeRecord(scope), records);
     }
@@ -756,25 +635,12 @@ export class VarSpace implements TrackingHeap {
       }
       if (journaled) objects.set(id, record);
     }
-    // A VIEW changed when the part it names reads differently than it last did — however that came
-    // about: through the view, through the variable it is a part of, or that variable replaced whole.
-    // Only a view over a variable written, or reaching a changed object, can read differently.
-    const views = new Set<string>();
-    for (const key of new Set([...this.dirtyKeys, ...reaching])) {
-      for (const { scope, decl } of this.viewsOf.get(key) ?? []) {
-        if (this.scopes.get(scope.id) !== scope) continue;
-        const text = viewText(scope.target[decl.name]);
-        if (this.viewSeen.get(decl.key) === text) continue;
-        this.viewSeen.set(decl.key, text);
-        views.add(decl.key);
-      }
-    }
     this.dirty.clear();
     this.deepDirty.clear();
     this.dirtyScopes.clear();
     this.dirtyKeys.clear();
     if (this.options.verify === true) this.verify();
-    return { objects, reach: this.reach, changed: new Set(records.keys()), views, reaching: this.inWalkOrder(reaching) };
+    return { objects, reach: this.reach, changed: new Set(records.keys()), reaching: this.inWalkOrder(reaching) };
   }
 
   /** Keys in the order a walk of the heap meets them — the scopes as they were made, each one's variables as declared. */
@@ -826,14 +692,14 @@ export class VarSpace implements TrackingHeap {
 
   private isExternalKey(key: string): boolean {
     const owner = this.owners.get(key);
-    return owner !== undefined && this.isExternal(owner.scope, owner.name);
+    return owner !== undefined && this.isExternal(owner.scope);
   }
 
   /**
    * VERIFICATION ({@link VarSpaceOptions.verify}): the whole heap walked as a flush once did, against
    * what tracking left written. A record that reads differently, a key reaching an object tracking
-   * does not know it reaches, or a view that reads differently, is a write tracking missed. What the
-   * walk found is taken in, so one miss is reported once.
+   * does not know it reaches, is a write tracking missed. What the walk found is taken in, so one
+   * miss is reported once.
    */
   private verify(): void {
     const serialized = this.stats.serialized;
@@ -850,15 +716,6 @@ export class VarSpace implements TrackingHeap {
     for (const [key, ids] of reach) {
       for (const id of ids) {
         if (this.addReach(key, id)) misses.push(`${key} reaches ${id}, which tracking did not link to it`);
-      }
-    }
-    for (const scope of this.scopes.values()) {
-      for (const decl of scope.own.values()) {
-        if (decl.view === undefined) continue;
-        const text = viewText(scope.target[decl.name]);
-        if (this.viewSeen.get(decl.key) === text) continue;
-        misses.push(`the view ${decl.key} reads differently and was not seen`);
-        this.viewSeen.set(decl.key, text);
       }
     }
     if (misses.length === 0) return;
@@ -964,16 +821,6 @@ export class VarSpace implements TrackingHeap {
     }
     if ("$undefined" in v) return undefined;
     return v.$num === "NaN" ? Number.NaN : v.$num === "Infinity" ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
-  }
-}
-
-/** A view's value as text, for telling whether it changed. */
-function viewText(value: unknown): string {
-  if (value === undefined) return "undefined";
-  try {
-    return JSON.stringify(value) ?? "undefined";
-  } catch {
-    return "unreadable";
   }
 }
 

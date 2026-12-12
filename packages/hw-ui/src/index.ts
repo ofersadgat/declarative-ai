@@ -88,12 +88,65 @@ export const RENDER_CANVAS = "render_canvas";
 export const CANVAS_RUN_EVENT = "canvas.run";
 
 /**
- * `render_canvas`'s props (SPEC §8.4): `canvas` is the JSON Canvas document, passed as a variable, so it
+ * One variable a canvas shows (SPEC §8.4), by name: its value in the run now — not the default its node
+ * holds in the file — who owns it, its type, and whether a person may assign it. A backing workflow's
+ * input or output is `readOnly`; a variable of the workflow's root, or the canvas's own, is not.
+ */
+export interface CanvasVariableView {
+  value: unknown;
+  owner: "workflow" | "canvas";
+  schema?: unknown;
+  readOnly?: boolean;
+}
+
+/**
+ * A drawing that belongs inside a canvas (SPEC §8.4): one a workflow node's run drew. `nodeId` is the
+ * node it was drawn under, `slot` the slot its config named (`renderUI(…, { slot })`); the board draws
+ * it in the node whose `slot` matches, else in or beside the node it came from.
+ */
+export interface CanvasDrawing {
+  id: string;
+  nodeId?: string;
+  slot?: string;
+  title?: string;
+}
+
+/** What {@link RenderCanvasProps.assignVariable} answers: nothing, or why the value was not written. */
+export type CanvasAssignResult = { error?: string } | void;
+
+/**
+ * `render_canvas`'s props (SPEC §8.4). `canvas` is the JSON Canvas document, passed as a variable, so it
  * arrives as the variable's current value and is written back whole with `assign("canvas", next)` — a
- * moved node, an edited text node, an added edge. What the drawing looks like is the host's.
+ * moved node, an edited text node, an added edge. `variables` are the run's values of the variables its
+ * nodes name, drawn over the defaults the nodes hold; `assignVariable(name, value)` writes one, `by:
+ * "ui"`. `drawings` are the drawings its nodes' runs made, each placed by node and slot. What the
+ * drawing looks like is the host's.
  */
 export interface RenderCanvasProps extends UiHostProps {
   canvas: Record<string, unknown>;
+  variables: Record<string, CanvasVariableView>;
+  assignVariable: (name: string, value: unknown) => Promise<CanvasAssignResult> | CanvasAssignResult;
+  drawings: CanvasDrawing[];
+}
+
+/**
+ * Where a drawing sits on a canvas (SPEC §8.4): the canvas node it was drawn under — the child of the
+ * canvas instance on the way down to the drawing's instance — and the slot its config named. Addresses
+ * are hw's instance addresses: `/` for the root, else child keys joined by `/`, a re-entry `key:n`, a
+ * fan-out element `key[i]`. No `nodeId` for a drawing the canvas instance made itself, or one not under
+ * it (a backing workflow's). Pure: a host reads both addresses off its run, and the config off the
+ * drawing (`ui.drawn`'s `present`).
+ */
+export function canvasDrawingOf(canvasInstanceAddress: string, drawingInstanceAddress: string, config?: { slot?: unknown } | null): { nodeId?: string; slot?: string } {
+  const slot = config !== null && config !== undefined && typeof config.slot === "string" ? config.slot : undefined;
+  const trim = (address: string): string => address.replace(/^\/+|\/+$/g, "");
+  const base = trim(canvasInstanceAddress);
+  const under = trim(drawingInstanceAddress);
+  let nodeId: string | undefined;
+  const rest = base === "" ? under : under.startsWith(`${base}/`) ? under.slice(base.length + 1) : undefined;
+  // The first step down from the canvas, less a re-entry's `:n` and a fan-out element's `[i]`.
+  if (rest !== undefined && rest !== "") nodeId = rest.split("/")[0]!.replace(/(:\d+)?(\[\d+\])?$/, "");
+  return { ...(nodeId !== undefined ? { nodeId } : {}), ...(slot !== undefined ? { slot } : {}) };
 }
 
 // --- elements a .tsx script draws (SCRIPTS.md §19) ----------------------------------------------------

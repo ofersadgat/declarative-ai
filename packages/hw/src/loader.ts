@@ -21,6 +21,7 @@ import { isSubschema, type Schema } from "@declarative-ai/validate";
 import { computeFanOut } from "./fanout.js";
 import { extractOperationFields, extractTopLevelFields, fieldCycle, liftWrappedArgs, lowerFields } from "./fields.js";
 import {
+  ATTACHED_CHILD,
   bindingForDocument,
   BOUND_CALLEE,
   hasDefault,
@@ -456,6 +457,7 @@ function desugarParameter(
   }
   if (decl.optional !== undefined) meta.optional = decl.optional;
   if (decl.description !== undefined) meta.description = decl.description;
+  if (decl.fileValue === true && meta.default !== undefined) meta.fileValue = true;
   return { param, ...(Object.keys(meta).length > 0 ? { meta } : {}) };
 }
 
@@ -1456,6 +1458,8 @@ export function desugarState(
         ...(child.transitions !== undefined ? { transitions: lowerTransitions(child.transitions) } : {}),
         ...(child.needs !== undefined ? { needs: siblingsOf(child.needs, `children.${key}.needs`, def.children, id) } : {}),
         ...(child.assigns !== undefined ? { assigns: assignsOf(child.assigns, `children.${key}.assigns`, id) } : {}),
+        ...(child.encloses === true ? { encloses: true as const } : {}),
+        ...(child.attach !== undefined ? { attach: attachOf(child.attach, `children.${key}.attach`, id, key, refs, lower) } : {}),
       };
     }
   }
@@ -1577,16 +1581,8 @@ function lowerVars(decls: StateDef["vars"], id: string, lower: LowerOptions): Re
     if (!VAR_NAME.test(name)) throw new WorkflowLoadError(`${where}: '${name}' is not a variable name — a name is an identifier (letters, digits, '_'), so it reads back out of 'name#<address>' unambiguously`, id);
     if (typeof decl !== "object" || decl === null || Array.isArray(decl)) throw new WorkflowLoadError(`${where}: must be a declaration — { schema?, default?, const? }`, id);
     if (decl.const !== undefined && typeof decl.const !== "boolean") throw new WorkflowLoadError(`${where}.const: must be true or false`, id);
-    if (decl.view !== undefined) {
-      // A VIEW (SPEC §5.5): a part of another variable declared here, never one with a value of its own.
-      const of = decl.view?.of;
-      if (typeof of !== "string" || !Array.isArray(decl.view.path)) throw new WorkflowLoadError(`${where}.view: must be { of: <variable>, path: [...] }`, id);
-      if (decl.default !== undefined) throw new WorkflowLoadError(`${where}: a view has no default — its value is the part of '${of}' it names`, id);
-      const base = decls[of];
-      if (base === undefined || base.view !== undefined) throw new WorkflowLoadError(`${where}.view: '${of}' is not a variable this state declares`, id);
-    }
-    // A FILE's own content (SPEC §5.5) is the literal it is, untouched: lowering it as an authored
-    // default would read a canvas's `hw` bindings as computed parts of the value.
+    // A value the FILE holds (SPEC §5.5) is the literal it is, untouched: lowering it as an authored
+    // default would read a canvas's bindings, or a string that starts with a dot, as computed.
     const init =
       decl.default === undefined ? undefined : decl.fileValue === true ? { json: decl.default as JsonValue } : lowerVarDefault(decl.default, `${where}.default`, id, lower);
     out[name] = {
@@ -1594,7 +1590,6 @@ function lowerVars(decls: StateDef["vars"], id: string, lower: LowerOptions): Re
       ...(init !== undefined ? { init } : {}),
       ...(typeof decl.description === "string" ? { description: decl.description } : {}),
       ...(decl.const === true ? { const: true as const } : {}),
-      ...(decl.view !== undefined ? { view: { of: decl.view.of, path: [...decl.view.path] } } : {}),
       ...(decl.fileValue === true ? { fileValue: true as const } : {}),
     };
   }
@@ -1608,15 +1603,28 @@ function siblingsOf(value: unknown, where: string, siblings: Record<string, Chil
   return [...(value as string[])];
 }
 
+/** A mount's `attach` (SPEC §5.5): the state mounted into the child, and its wiring from the child's scope. */
+function attachOf(value: unknown, where: string, id: string, key: string, refs: StateRefOptions, lower: LowerOptions): NonNullable<LoadedChild["attach"]> {
+  const a = value as ChildDecl["attach"] | null;
+  if (a === null || typeof a !== "object" || typeof a.state !== "string") throw new WorkflowLoadError(`${where}: must be { state: <state reference>, inputs? }`, id);
+  if (a.inputs !== undefined && (a.inputs === null || typeof a.inputs !== "object" || Array.isArray(a.inputs))) throw new WorkflowLoadError(`${where}.inputs: must be an object of bindings, by input`, id);
+  const inputs: Record<string, Ref<InlineFamily>> = {};
+  for (const [name, binding] of Object.entries(a.inputs ?? {})) inputs[name] = desugarBinding(binding, `${where}.inputs.${name}`, id, undefined, lower);
+  return { state: resolveChildRef(a.state, id, key, refs), ...(a.inputs !== undefined ? { inputs } : {}) };
+}
+
 /** A mount's `assigns` (SPEC §5.5): which output goes to which variable on success. */
 function assignsOf(value: unknown, where: string, id: string): ChildAssign[] {
-  if (!Array.isArray(value)) throw new WorkflowLoadError(`${where}: must be a list of { output, var }`, id);
+  if (!Array.isArray(value)) throw new WorkflowLoadError(`${where}: must be a list of { output, var, path? }`, id);
   return value.map((entry, i) => {
     const e = entry as Partial<ChildAssign> | null;
     if (e === null || typeof e !== "object" || typeof e.output !== "string" || typeof e.var !== "string" || !VAR_NAME.test(e.var)) {
-      throw new WorkflowLoadError(`${where}.${i}: must be { output: <output name>, var: <variable name> }`, id);
+      throw new WorkflowLoadError(`${where}.${i}: must be { output: <output name>, var: <variable name>, path?: [<field>, ...] }`, id);
     }
-    return { output: e.output, var: e.var, ...(e.text === true ? { text: true as const } : {}) };
+    if (e.path !== undefined && (!Array.isArray(e.path) || !e.path.every((step) => typeof step === "string"))) {
+      throw new WorkflowLoadError(`${where}.${i}.path: must be a list of field names`, id);
+    }
+    return { output: e.output, var: e.var, ...(e.path !== undefined && e.path.length > 0 ? { path: [...e.path] } : {}) };
   });
 }
 
@@ -1892,6 +1900,12 @@ export interface LoadBundleOptions extends Omit<StateRefOptions, "defaultRoot"> 
    * `loadBundleFromDir` builds itself when a canvas needs one. Absent ⇒ such a node is a load error.
    */
   compileScript?: InlineScriptCompiler;
+  /**
+   * The root is a canvas a person OPENED (SPEC §5.5): it draws itself with `render_canvas`, runs
+   * nothing by itself, and runs a node on its `canvas.run` event. Without it — and always for a canvas
+   * mounted by another state — a canvas is read as CALLED: it runs the nodes its outputs need.
+   */
+  openCanvas?: boolean;
 }
 
 /**
@@ -1917,27 +1931,14 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
     ...(options.rootPath !== undefined ? { rootPath: options.rootPath } : {}),
   };
   const authored = new Map<string, StateDef>();
+  const rootId = resolveStateRef(rootRef, refs);
+  const canvases = new Map<string, string>();
   for (const [key, raw] of Object.entries(files)) {
     const id = resolveStateRef(stateIdFromPath(key), refs);
-    // A CANVAS (SPEC §5.5) is read into the state documents it is — itself and its inline workflow
-    // nodes — and from here on loads like any other.
+    // A CANVAS (SPEC §5.5) is read below, once every other file is in hand: its file nodes and its
+    // `workflow` are read for their ports and types.
     if (isCanvasFile(key)) {
-      const root = typeof options.defaultRoot === "string" ? options.defaultRoot : options.defaultRoot?.[0];
-      let read: Record<string, StateDef>;
-      try {
-        read = canvasStates(raw, id, {
-          ...(options.compileScript !== undefined ? { compileScript: options.compileScript } : {}),
-          file: root !== undefined && !/^([a-zA-Z]:)?[\\/]/.test(key) ? `${root.replace(/\\/g, "/")}/${key.replace(/\\/g, "/")}` : key,
-        });
-      } catch (e) {
-        throw new WorkflowLoadError((e as Error).message, id);
-      }
-      for (const [stateId, def] of Object.entries(read)) {
-        if (authored.has(stateId) || (stateId !== id && Object.keys(files).some((k) => k !== key && stateIdFromPath(k) === stateId))) {
-          throw new WorkflowLoadError(`the canvas '${key}' defines this state, and so does another file — keep one`, stateId);
-        }
-        authored.set(stateId, def);
-      }
+      canvases.set(id, key);
       continue;
     }
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
@@ -1949,7 +1950,45 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
     }
     authored.set(id, def);
   }
-  const rootId = resolveStateRef(rootRef, refs);
+  // Each canvas is read into the state documents it is — itself and its inline workflow nodes — and
+  // from here on loads like any other. A canvas another one names is read first, for its signature.
+  const reading = new Set<string>();
+  const readCanvas = (id: string): StateDef | undefined => {
+    const key = canvases.get(id)!;
+    if (authored.has(id)) return authored.get(id);
+    if (reading.has(id)) return undefined; // canvases that name each other: the ports are read off the edges
+    reading.add(id);
+    const root = typeof options.defaultRoot === "string" ? options.defaultRoot : options.defaultRoot?.[0];
+    let read: Record<string, StateDef>;
+    try {
+      read = canvasStates(files[key], id, {
+        ...(options.compileScript !== undefined ? { compileScript: options.compileScript } : {}),
+        file: root !== undefined && !/^([a-zA-Z]:)?[\\/]/.test(key) ? `${root.replace(/\\/g, "/")}/${key.replace(/\\/g, "/")}` : key,
+        mode: options.openCanvas === true && id === rootId ? "opened" : "called",
+        stateOf: (ref) => {
+          let named: string;
+          try {
+            named = resolveStateRef(ref, refs);
+          } catch {
+            return undefined;
+          }
+          return authored.get(named) ?? (canvases.has(named) ? readCanvas(named) : undefined);
+        },
+      });
+    } catch (e) {
+      throw new WorkflowLoadError((e as Error).message, id);
+    } finally {
+      reading.delete(id);
+    }
+    for (const [stateId, def] of Object.entries(read)) {
+      if (authored.has(stateId) || (stateId !== id && Object.keys(files).some((k) => k !== key && stateIdFromPath(k) === stateId))) {
+        throw new WorkflowLoadError(`the canvas '${key}' defines this state, and so does another file — keep one`, stateId);
+      }
+      authored.set(stateId, def);
+    }
+    return authored.get(id);
+  };
+  for (const id of canvases.keys()) readCanvas(id);
 
   // The registry as a path CONTRIBUTOR: a predicate, because resolution decides where a name comes
   // from and reading what the entry contributes is a separate question with a separate answer.
@@ -2061,11 +2100,11 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
   // The variables VISIBLE to each state from the states enclosing it (SPEC §4.8), by name → the
   // variant that declares it — the lexical half of a scope, carried down each mount the walk takes.
   const varUsesByVariant = new Map<string, ReadonlySet<string>>();
-  const queue: Array<{ id: string; variant: string; inherited: OperationFields; ancestry: readonly Ancestor[]; vars: Readonly<Record<string, string>> }> = [
+  const queue: Array<{ id: string; variant: string; inherited: OperationFields; ancestry: readonly Ancestor[]; vars: Readonly<Record<string, string>>; attach?: LoadedChild["attach"] }> = [
     { id: rootId, variant: rootId, inherited: {}, ancestry: [], vars: {} },
   ];
   while (queue.length > 0) {
-    const { id, variant, inherited, ancestry, vars: enclosingVars } = queue.shift()!;
+    const { id, variant, inherited, ancestry, vars: enclosingVars, attach } = queue.shift()!;
     if (states[variant]) {
       // Reached again, down another mount: every variable it uses must resolve on THIS path too,
       // since a scope is the chain of the instance a mount makes, and this mount makes one.
@@ -2263,6 +2302,15 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
     const scoped = normalizeStateNames(expanded, { id: variant, source: id }, ancestry, (inherited.names ?? {}) as VisibleNames, names);
     const loaded = desugarState(id, scoped.def, inherited, refs, childrenByParent.get(id), lower);
     loaded.id = variant;
+    // A state ATTACHED by the mount that reached this variant (a backed canvas, SPEC §5.5) is one more
+    // child of it: async, enclosed by its scope, wired from it, and entered with it.
+    if (attach !== undefined) {
+      loaded.children = {
+        ...(loaded.children ?? {}),
+        [ATTACHED_CHILD]: { state: attach.state, ...(attach.inputs !== undefined ? { inputs: attach.inputs } : {}), async: true, encloses: true },
+      };
+      loaded.attached = [ATTACHED_CHILD];
+    }
     // The variables in scope here (SPEC §4.8): this state's own, over those of the states enclosing it
     // in the same workflow — the nearest declaration wins, as a prototype lookup finds it. Every use
     // must resolve, or the state reads a name nothing declares.
@@ -2308,12 +2356,22 @@ export function loadBundle(files: Record<string, unknown>, rootRef: string, opti
       // chain unchanged, and the identity is the one every sibling shares, so the ordinary
       // shared-library case still collapses onto a single entry.
       const childEnvironment = child.environment !== undefined ? resolutionEnvironment(forChildren, child.environment) : forChildren;
-      const childVariant = variantFor(childSource, environmentIdentity(childEnvironment));
+      // A mount that ATTACHES a state makes a different thing of its child, so it is a variant of its own.
+      const identity = environmentIdentity(childEnvironment) + (child.attach !== undefined ? `\u0000attach:${JSON.stringify(child.attach)}` : "");
+      const childVariant = variantFor(childSource, identity);
       child.state = childVariant;
-      // A child ENCLOSED by this state in its workflow — its id a path under this one — sees this
-      // state's variables; one mounted from elsewhere, or CALLED, starts a scope chain of its own (§4.8).
-      const encloses = child.called !== true && isEnclosedBy(childSource, id);
-      queue.push({ id: childSource, variant: childVariant, inherited: childEnvironment, ancestry: childAncestry, vars: encloses ? visibleVars : {} });
+      // A child ENCLOSED by this state in its workflow — its id a path under this one, or a mount that
+      // says it is — sees this state's variables; one mounted from elsewhere, or CALLED, starts a scope
+      // chain of its own (§4.8).
+      const encloses = child.called !== true && (child.encloses === true || isEnclosedBy(childSource, id));
+      queue.push({
+        id: childSource,
+        variant: childVariant,
+        inherited: childEnvironment,
+        ancestry: childAncestry,
+        vars: encloses ? visibleVars : {},
+        ...(child.attach !== undefined ? { attach: child.attach } : {}),
+      });
     }
   }
   // Spreads resolve against the loaded closure, so they run once the walk is done. Fan-out is
@@ -2405,10 +2463,35 @@ export function snapshotHash(bundle: WorkflowBundle): string {
 /**
  * The `id` is the map KEY already, and a variant suffix names a mount rather than content. A
  * variable whose initial value is the FILE's own content (a canvas's document, SPEC §5.5) is hashed
- * without it: what a file holds is a value, and the graph is the definition.
+ * without it — and so is an input's default the file holds (a canvas's input node): what a file holds
+ * is a value, and the graph is the definition.
  */
 function stripDerivedId(def: StateDef | LoadedState): JsonValue {
   const { id: _id, ...rest } = def;
+  const slotMeta = (rest as { slotMeta?: Record<string, SlotMeta> }).slotMeta;
+  if (slotMeta !== undefined && Object.values(slotMeta).some((m) => m.fileValue === true)) {
+    const kept: Record<string, SlotMeta> = {};
+    for (const [slot, m] of Object.entries(slotMeta)) {
+      if (m.fileValue !== true) kept[slot] = m;
+      else {
+        const { default: _default, ...shape } = m;
+        kept[slot] = shape;
+      }
+    }
+    (rest as { slotMeta?: Record<string, SlotMeta> }).slotMeta = kept;
+  }
+  const inputs = (rest as { inputs?: unknown }).inputs;
+  if (inputs !== null && typeof inputs === "object" && !Array.isArray(inputs) && Object.values(inputs).some((p) => (p as ParameterDecl)?.fileValue === true)) {
+    const kept: Record<string, unknown> = {};
+    for (const [name, p] of Object.entries(inputs as Record<string, ParameterDecl>)) {
+      if (p?.fileValue !== true) kept[name] = p;
+      else {
+        const { default: _default, ...shape } = p;
+        kept[name] = shape;
+      }
+    }
+    (rest as { inputs?: unknown }).inputs = kept;
+  }
   const vars = (rest as { vars?: Record<string, { fileValue?: true; init?: unknown; default?: unknown }> }).vars;
   if (vars !== undefined && Object.values(vars).some((v) => v.fileValue === true)) {
     const kept: Record<string, unknown> = {};

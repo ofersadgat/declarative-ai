@@ -470,8 +470,8 @@ export interface EngineConfig {
    */
   directed?: DirectedTransitions;
   /**
-   * VARIABLES (SPEC §4.8). `store` keeps the ROOT scope's variables somewhere of the host's own — a
-   * canvas file — in place of the journal, which then records their keys and versions only.
+   * VARIABLES (SPEC §4.8). `store` keeps the ROOT scope's variables somewhere of the host's own, in
+   * place of the journal, which then records their keys and versions only.
    * `snapshotEvery` is how many journaled writes pass between two `heap.snapshot` records (default
    * 64; 0 never snapshots), so a restore need not fold every write since the run began.
    */
@@ -1362,9 +1362,8 @@ export class WorkflowEngine {
   constructor(private readonly config: EngineConfig) {
     this.varSpace = new VarSpace(
       { check: (schema, value) => this.checkVarValue(schema, value), assigned: (asking, _owner, key) => this.varAssigned(asking, key) },
-      // A store keeps the root's variables — all of them, or those it says it `keeps` (a canvas file
-      // keeps `canvas` alone, SPEC §5.5).
-      config.vars?.store === undefined ? false : config.vars.store.keeps === undefined ? true : (name) => config.vars!.store!.keeps!(name),
+      // A store keeps the root's variables, all of them.
+      config.vars?.store !== undefined,
       { verify: config.vars?.verifyTracking ?? verifyTrackingFromEnv() },
     );
     if (config.versions !== undefined) {
@@ -1622,7 +1621,8 @@ export class WorkflowEngine {
       // SPEC §5 limits.timeout (seconds) → terminate.timeout — off the MATERIALIZED definition, since
       // the limit itself may have been computed.
       timer = this.startTimer(instance);
-      const loopRecord = fieldFailure !== undefined ? this.finish(instance, "error", fieldFailure) : await this.evaluationLoop(instance);
+      const attachFailure = fieldFailure ?? (await this.enterAttached(instance));
+      const loopRecord = attachFailure !== undefined ? this.finish(instance, "error", attachFailure) : await this.evaluationLoop(instance);
       // Attached HERE, at the one place a record leaves this instance, rather than at each of the
       // dozen `{ outcome: … }` returns inside the loop — every one of which would otherwise have to
       // remember, and a forgotten one is a `children.<key>.operation` that is silently empty.
@@ -1931,7 +1931,8 @@ export class WorkflowEngine {
       // the description and were written in by `buildLoadedInstance`.
       const fieldFailure = inputFailure ?? (await this.evaluateFields(instance));
       timer = this.startTimer(instance);
-      const loopRecord = fieldFailure !== undefined ? this.finish(instance, "error", fieldFailure) : await this.evaluationLoop(instance, initialEvaluation);
+      const attachFailure = fieldFailure ?? (await this.enterAttached(instance));
+      const loopRecord = attachFailure !== undefined ? this.finish(instance, "error", attachFailure) : await this.evaluationLoop(instance, initialEvaluation);
       const record: TerminationRecord = this.skippedOr(
         instance,
         instance.operation !== undefined ? { ...loopRecord, operation: instance.operation } : loopRecord,
@@ -2461,7 +2462,7 @@ export class WorkflowEngine {
     for (const [i, level] of levels.entries()) {
       const old = carry.scopes[i]!;
       for (const [name, decl] of Object.entries(level.def.vars ?? {})) {
-        if (decl.view !== undefined || !old.own.has(name) || !level.scope.own.has(name)) continue;
+        if (!old.own.has(name) || !level.scope.own.has(name)) continue;
         const wrote = this.hostWrite(level.scope, name, old.target[name], "version");
         if ("error" in wrote) return { classification: "permanent", reason: `taking over the variable '${name}': ${wrote.error}` };
       }
@@ -3402,7 +3403,7 @@ export class WorkflowEngine {
       // handle — the run has already moved past it. A SKIPPED one likewise: the move that stepped
       // past it has already answered for it.
       if (instance.children.get(key) === record && record.skipped !== true) {
-        // Outputs the mount ASSIGNS to variables (a canvas edge into a text node, SPEC §5.5) — written
+        // Outputs the mount ASSIGNS to variables (a canvas edge into a variable node, SPEC §5.5) — written
         // before the parent's next round, so that round reads them.
         const unassigned = term.outcome === "success" ? await this.assignOutputs(instance, key, term.outputs ?? {}) : undefined;
         if (unassigned !== undefined) {
@@ -4066,6 +4067,25 @@ export class WorkflowEngine {
     return false;
   }
 
+  /**
+   * Enter the children ATTACHED to this instance (`LoadedState.attached`, SPEC §5.5) — as it starts,
+   * before its operation, so they run beside all of its work. Each is an async mount entered as any
+   * is; it moves no cursor, and the instance ends when it and the rest of its work have — an opened
+   * canvas is there until its drawing closes. One already there (a load that rebuilt it) is left.
+   */
+  private async enterAttached(instance: Instance): Promise<Failure | undefined> {
+    for (const key of instance.def.attached ?? []) {
+      if (instance.children.has(key)) continue;
+      const entered = instance.entered;
+      const held = instance.heldFor;
+      const result = await this.enterChild(instance, key);
+      instance.entered = entered;
+      instance.heldFor = held;
+      if (typeof result === "object") return result.failure;
+    }
+    return undefined;
+  }
+
   private async cancelRunningChildren(instance: Instance): Promise<void> {
     const running: Promise<void>[] = [];
     for (const rec of instance.children.values()) {
@@ -4433,14 +4453,25 @@ export class WorkflowEngine {
     if (assigns === undefined || assigns.length === 0) return undefined;
     const by = addressPath([...instance.address, { childKey: key, occurrence: Math.max(0, (instance.entries.get(key) ?? 1) - 1) }]);
     for (const assign of assigns) {
-      let value: unknown = outputs[assign.output];
-      if (assign.text === true && typeof value !== "string") value = value === undefined || value === null ? "" : JSON.stringify(value, null, 2);
+      const output: unknown = outputs[assign.output];
       const written = await new Promise<{ key: string; version: number } | { error: string }>((resolve) => {
-        const apply = (): void => resolve(this.hostWrite(instance.scope, assign.var, value, by));
+        const apply = (): void => {
+          // A FIELD inside the variable (a canvas variable inside a group): the object is copied with
+          // the field set, and the copy assigned — one write of the variable, checked as any is.
+          let value = output;
+          if (assign.path !== undefined && assign.path.length > 0) {
+            const set = (at: unknown, steps: readonly string[]): unknown => {
+              const base = at !== null && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
+              return { ...base, [steps[0]!]: steps.length === 1 ? output : set(base[steps[0]!], steps.slice(1)) };
+            };
+            value = set(instance.scope.read(assign.var), assign.path);
+          }
+          resolve(this.hostWrite(instance.scope, assign.var, value, by));
+        };
         if (this.codeInFlight()) this.pendingHostWrites.push(apply);
         else apply();
       });
-      if ("error" in written) return { classification: "permanent", reason: `output '${assign.output}' of '${key}' could not be assigned to '${assign.var}': ${written.error}` };
+      if ("error" in written) return { classification: "permanent", reason: `output '${assign.output}' of '${key}' could not be assigned to '${[assign.var, ...(assign.path ?? [])].join(".")}': ${written.error}` };
     }
     return undefined;
   }
@@ -4469,8 +4500,11 @@ export class WorkflowEngine {
    */
   private newScope(def: LoadedState, parent: Instance | undefined, step: InstanceAddressStep | undefined, instanceId: string, stateId: string, calledAt?: string): VarScope {
     const address = parent === undefined || step === undefined ? ROOT_ADDRESS : parent.scope.address === ROOT_ADDRESS ? addressPath([step]) : `${parent.scope.address}/${addressPath([step])}`;
-    const called = calledAt !== undefined || (step !== undefined && parent?.def.children?.[step.childKey]?.called === true);
-    const encloses = parent !== undefined && !called && isEnclosedBy(sourceStateId(def.id), sourceStateId(parent.def.id));
+    const mount = step !== undefined ? parent?.def.children?.[step.childKey] : undefined;
+    const called = calledAt !== undefined || mount?.called === true;
+    // A mount may say it is part of the parent's definition whatever the ids say (`encloses`: a
+    // canvas's inline nodes, the canvas a backing workflow carries — SPEC §5.5).
+    const encloses = parent !== undefined && !called && (mount?.encloses === true || isEnclosedBy(sourceStateId(def.id), sourceStateId(parent.def.id)));
     return this.varSpace.scope(address, encloses ? parent.scope : undefined, instanceId, stateId);
   }
 
@@ -4486,11 +4520,10 @@ export class WorkflowEngine {
     const scope = instance.scope;
     for (const [name, decl] of Object.entries(decls)) {
       if (restored.includes(name) || scope.own.has(name)) continue;
-      const external = decl.view === undefined && this.varSpace.isExternal(scope, name);
+      const external = this.varSpace.isExternal(scope);
       let value: unknown;
       const stored = external ? this.config.vars?.store?.read(name) : undefined;
-      if (decl.view !== undefined) value = undefined;
-      else if (stored !== undefined) value = stored;
+      if (stored !== undefined) value = stored;
       else if (decl.init !== undefined) {
         const r = this.recordingReads(scope, new Map(), () => resolveRef(decl.init!, this.scopeFor(instance), "json"));
         if (isPending(r)) return { classification: "permanent", reason: `variable '${name}': its initial value reads a value that has not settled` };
@@ -4502,8 +4535,7 @@ export class WorkflowEngine {
       let key: string;
       try {
         const options = { ...(decl.schema !== undefined ? { schema: decl.schema } : {}), const: decl.const === true };
-        // A VIEW (a canvas text node, SPEC §5.5) is a part of another variable: declared over it, storing nothing.
-        key = decl.view !== undefined ? this.varSpace.declareView(scope, name, options, decl.view).key : this.varSpace.declare(scope, name, options, value).key;
+        key = this.varSpace.declare(scope, name, options, value).key;
       } catch (e) {
         return { classification: "permanent", reason: (e as Error).message };
       }
@@ -4517,7 +4549,7 @@ export class WorkflowEngine {
         name,
         ...(decl.schema !== undefined ? { schema: decl.schema } : {}),
         ...(decl.const === true ? { const: true as const } : {}),
-        ...(external || decl.view !== undefined ? {} : { initial: this.varSpace.encode(value) }),
+        ...(external ? {} : { initial: this.varSpace.encode(value) }),
         version: this.varSpace.versionOf(key),
         ...(own?.objects !== undefined ? { objects: own.objects } : {}),
       });
@@ -4551,18 +4583,12 @@ export class WorkflowEngine {
    * not counted as written. A root variable a `VarStore` keeps is handed to the store here.
    */
   private collectWrites(assigned: Iterable<string>, declared: readonly string[] = []): VarWrite[] {
-    const { objects, reach, views, reaching } = this.varSpace.flush();
+    const { objects, reach, reaching } = this.varSpace.flush();
     const wrote = new Set(assigned);
     const keys = new Set<string>([...declared, ...wrote]);
     // Every key that reaches a changed object — the heap keeps which, so none is walked to find out.
     for (const key of reaching) {
       if (keys.has(key) || this.varSpace.ownerOf(key) === undefined) continue;
-      keys.add(key);
-      this.varSpace.bump(key);
-    }
-    // A VIEW whose part reads differently was written too — its variable changed under it.
-    for (const key of views) {
-      if (keys.has(key)) continue;
       keys.add(key);
       this.varSpace.bump(key);
     }
@@ -4580,7 +4606,7 @@ export class WorkflowEngine {
     return order.map((key) => {
       const owner = this.varSpace.ownerOf(key);
       const version = this.varSpace.versionOf(key);
-      if (store !== undefined && owner !== undefined && !this.varSpace.isView(key) && this.varSpace.isExternal(owner.scope, owner.name) && !declared.includes(key)) {
+      if (store !== undefined && owner !== undefined && this.varSpace.isExternal(owner.scope) && !declared.includes(key)) {
         store.write(owner.name, owner.scope.target[owner.name], version);
       }
       const bag = carried.get(key);
@@ -4696,12 +4722,10 @@ export class WorkflowEngine {
     };
   }
 
-  /** A variable's value by key — for a VIEW, the value of the variable it is a part of. */
+  /** A variable's value by key. */
   private valueOfKey(key: string): unknown {
     const owner = this.varSpace.ownerOf(key);
-    if (owner === undefined) return undefined;
-    const decl = owner.scope.own.get(owner.name);
-    return owner.scope.target[decl?.view !== undefined ? decl.view.of : owner.name];
+    return owner === undefined ? undefined : owner.scope.target[owner.name];
   }
 
   private async recordingReadsAsync<T>(scope: VarScope, into: Map<string, number>, fn: () => Promise<T>): Promise<T> {

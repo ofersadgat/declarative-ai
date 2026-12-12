@@ -1,7 +1,7 @@
 import * as React from "react";
 import * as JsxRuntime from "react/jsx-runtime";
 import { describe, expect, it } from "vitest";
-import { CANVAS_RUN_EVENT, drawnBy, GET_UI_SUBMIT_VALUE, isUiScriptElement, RENDER_CANVAS, UI_HOST_PROPS, uiComponentNameOf, uiElementProps, type RenderCanvasProps, type UiAssign, type UiDrawingUpdate } from "../src/index.js";
+import { CANVAS_RUN_EVENT, canvasDrawingOf, drawnBy, GET_UI_SUBMIT_VALUE, isUiScriptElement, RENDER_CANVAS, UI_HOST_PROPS, uiComponentNameOf, uiElementProps, type RenderCanvasProps, type UiAssign, type UiDrawingUpdate } from "../src/index.js";
 import { transpileUiModule } from "../src/node.js";
 import { asRequired, evaluateUiModule } from "../src/react.js";
 
@@ -77,17 +77,45 @@ describe("the contract of a drawing bound to variables (SPEC §8.3, §8.4)", () 
     expect([...UI_HOST_PROPS]).toEqual(["onSubmit", "submitted", "assign", "readOnly"]);
   });
 
-  it("types render_canvas's props as the document and the host's assign", async () => {
+  it("types render_canvas's props as the document, the variables' views, the drawings, and the writes", async () => {
     const writes: Array<[string, unknown]> = [];
     const assign: UiAssign = async (prop, value) => {
       writes.push([prop, value]);
       return { key: "canvas#/", version: 1 };
     };
-    const props: RenderCanvasProps = { canvas: { nodes: [] }, assign };
+    const assigned: Array<[string, unknown]> = [];
+    const props: RenderCanvasProps = {
+      canvas: { nodes: [] },
+      variables: { idea: { value: "a run's value", owner: "canvas", schema: { type: "string" } }, total: { value: 3, owner: "workflow", readOnly: true } },
+      assignVariable: (name, value) => {
+        assigned.push([name, value]);
+        return name === "total" ? { error: "read-only" } : undefined;
+      },
+      drawings: [{ id: "d2", nodeId: "shout", slot: "review", title: "Review" }],
+      assign,
+    };
     expect(await props.assign!("canvas", { nodes: [{ id: "a" }] })).toEqual({ key: "canvas#/", version: 1 });
     expect(writes).toEqual([["canvas", { nodes: [{ id: "a" }] }]]);
+    expect(await props.assignVariable("idea", "typed")).toBeUndefined();
+    expect(await props.assignVariable("total", 4)).toEqual({ error: "read-only" });
+    expect(assigned).toEqual([["idea", "typed"], ["total", 4]]);
     const update: UiDrawingUpdate = { drawingId: "d1", component: RENDER_CANVAS, props: { canvas: {} }, vars: ["canvas"], live: false };
     expect(update.live).toBe(false);
+  });
+
+  it("places a drawing by the canvas node it was drawn under, and the slot its config named", () => {
+    // A canvas at the root: its nodes are its children.
+    expect(canvasDrawingOf("/", "shout", { slot: "review" })).toEqual({ nodeId: "shout", slot: "review" });
+    expect(canvasDrawingOf("/", "shout/inner/deeper")).toEqual({ nodeId: "shout" });
+    // Re-entered, or an element of a fan-out: the node is the key.
+    expect(canvasDrawingOf("/", "shout:2/x")).toEqual({ nodeId: "shout" });
+    expect(canvasDrawingOf("/", "each[3]")).toEqual({ nodeId: "each" });
+    // A backed canvas's board sits under its workflow: a drawing of a node is under the board.
+    expect(canvasDrawingOf("workflow/$attached", "workflow/$attached/shout", { slot: 7 })).toEqual({ nodeId: "shout" });
+    // The backing workflow's own drawing, and the canvas's own, have no node.
+    expect(canvasDrawingOf("workflow/$attached", "workflow/step", { slot: "s" })).toEqual({ slot: "s" });
+    expect(canvasDrawingOf("workflow/$attached", "workflow/$attached")).toEqual({});
+    expect(canvasDrawingOf("/", "/", null)).toEqual({});
   });
 });
 

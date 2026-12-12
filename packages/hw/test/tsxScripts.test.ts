@@ -361,6 +361,26 @@ export default async function f(who: string) {
     expect(of(r.events(), "ui.closed")).toEqual([expect.objectContaining({ drawingId: drawn[0]!.drawingId })]);
   });
 
+  it("passes a renderUI config through untouched — a canvas slot among it (SPEC §8.4) — and the hub's drawing carries it, with the address that drew it", async () => {
+    const r = await runner(
+      `function Hello({ who }: { who: string }) { return <b>hello {who}</b>; }
+export default async function f(who: string) {
+  const d = renderUI(<Hello who={who} />, { slot: "review", title: "Greeting", anything: { kept: [1] } });
+  await untilClosed(d);
+  return "closed";
+}`,
+      () => "unused",
+    );
+    const running = r.engine.run({ inputs: { who: "Ann" } });
+    await until(() => r.hub.drawings().length === 1, "the drawing");
+    expect(of(r.events(), "ui.drawn")[0]!.present).toEqual({ slot: "review", title: "Greeting", anything: { kept: [1] } });
+    const drawing = r.hub.drawings()[0]!;
+    expect(drawing.present).toEqual({ slot: "review", title: "Greeting", anything: { kept: [1] } });
+    expect(drawing.address).toBe("/");
+    r.hub.close(drawing.drawingId);
+    expect((await running).outcome).toBe("success");
+  });
+
   it("redraws with new props when a variable the element read changes", async () => {
     const r = await runner(
       `function Counter({ label }: { label: string }) { return <b>{label}</b>; }

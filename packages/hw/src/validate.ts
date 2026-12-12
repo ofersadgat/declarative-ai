@@ -550,6 +550,26 @@ function validateState(
     if (readable) checkBinding(decl.init, decl.schema, at, id, def, bundle, scope, reachable, errors, true, undefined, "json", warnings);
   }
 
+  // --- assigns (§4.8) ---------------------------------------------------------
+  // An output a child assigns to a variable when it succeeds goes where a write of the variable goes,
+  // so its type must fit the variable's — or the field's, for a variable inside a group (SPEC §5.5).
+  for (const [key, child] of Object.entries(children)) {
+    if (child.assigns === undefined) continue;
+    const childState = bundle.states[child.state];
+    const produced = childState !== undefined ? outputsObjectSchema(childState, bundle) : undefined;
+    for (const [i, assign] of child.assigns.entries()) {
+      const declaredIn = def.varScope?.[assign.var];
+      let want: JsonSchema | undefined = declaredIn !== undefined ? bundle.states[declaredIn]?.vars?.[assign.var]?.schema : undefined;
+      for (const step of assign.path ?? []) want = want === undefined ? undefined : propertiesOf(want)?.[step];
+      const have = produced !== undefined ? propertiesOf(produced)?.[assign.output] : undefined;
+      if (want === undefined || have === undefined || isUniversalSchema(want) || isUniversalSchema(have)) continue;
+      const check = isSubschema(have as Schema, want as Schema);
+      if (!check.ok) {
+        err(`children.${key}.assigns.${i}`, `output '${assign.output}' of '${key}' is assigned to '${[assign.var, ...(assign.path ?? [])].join(".")}', and its type does not fit the variable's: ${check.reason}`);
+      }
+    }
+  }
+
   // --- operation --------------------------------------------------------------
   for (const [i, op] of calls.entries()) {
     checkOperation(op, callPath(list, i), list ? `operation.${i}` : "operation", id, def, bundle, scope, reachable, errors, warn, env);
