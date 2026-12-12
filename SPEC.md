@@ -1023,8 +1023,44 @@ of its own — a canvas file — and the journal then records versions only, so 
 - **A mutation is a write.** Changing an object a variable holds — through any variable, or through
   anything else holding the same object — moves that variable's version on and emits `var.changed`,
   like an assignment. It is found when the next record is made (a segment's end, a host write, a
-  declaration) by comparing every heap object reachable from a live scope with the record last
-  journaled for it: a walk of the live heap per record, not a write barrier.
+  declaration) by comparing what was written since the last record with the record last journaled for
+  it — see **Tracked writes** below. Until 2026-12-11 every record walked the whole live heap to find
+  out, which made each record cost as much as the heap.
+- **Tracked writes (as built 2026-12-11).** The code that writes inside an object says which OBJECT it
+  wrote; the heap does not look for it. The script compiler rewrites every write it compiles so the
+  object is touched after it (SCRIPTS.md §8.2), and `touched(obj)` (`writeTracking.ts`) adds the
+  object to the heap's dirty set — one `Set` add, and nothing at all for a primitive or an object no
+  heap holds. A record (`VarSpace.flush`) then serializes only the scopes assigned through since the
+  last record, the objects touched, and the objects that became reachable from those (an object never
+  journaled, found by following the references of a record that changed), and compares each with
+  what was last journaled for it, as before. Which variables reach each object is kept as objects are
+  found, so the variables told `var.changed` are every variable reaching a changed object — a second
+  variable holding the same object included — without a walk to find them. That index may hold stale
+  entries between snapshots (a reference since dropped leaves one behind, which can only tell a
+  variable of a change it no longer holds); the full walks that `heap.snapshot` and restoring make
+  start it over. A view (§5.5) is read again only when the variable under it was assigned or reaches a
+  changed object. The outputs of a record — the objects journaled, the keys written, `var.changed`,
+  the views — are what the walk produced. Touching one object of a thousand serializes one record
+  (`VarSpace.stats` counts them).
+- **The fallback, for code nobody compiled.** A segment is trusted to have touched what it wrote only
+  when its module says so: compiled modules export `$tracksWrites = true`. Hand-written JavaScript
+  segments, code compiled before tracking existed (with no marker), and a module the compiler marked
+  untracked (SCRIPTS.md §8.2) are walked instead — but only from what they could have reached: the
+  segment's inputs and the variables it READ (its recorded reads) are walked in full at each of its
+  records. Objects compiled code hands to code nobody compiled (an imported package's function, an
+  `as: "operation"` import) are walked at the next record and again when the segment ends, which
+  covers code that writes after an `await`. A registered function (a function operation, a script's
+  `$REGISTRY` import) is handed resolved inputs that may be a variable's objects: those, and the
+  variables its operation read, are HELD while it runs — walked at every record — and walked once more
+  after it returns. A host writes through `assign` or a scope's proxy, which marks the scope; a host
+  that mutates an object it read through `run.vars` without assigning it is not seen.
+- **Verification.** `EngineConfig.vars.verifyTracking: true` — or `HW_VERIFY_TRACKING=1` in the
+  environment, when the option is not given — makes every record also walk the whole heap as before
+  and compare. A record that differs from what was journaled, an object reachable from a variable that
+  the reach index lacks, or a view that reads differently is a MISS: recorded (read and cleared with
+  `takeWriteTrackingMisses()`) and thrown as `WriteTrackingError`, so the segment whose record it was
+  fails. It costs what tracking saves, and is for tests: the suites for scripts, variables, canvases,
+  `.tsx` scripts and tracking itself run with it on and assert no misses.
 - **A segment that throws** keeps what it wrote before it threw, as JavaScript does; its writes are
   carried on `operation.failed` (`writes`, and `reads`), exactly as a completed segment's are on
   `operation.completed`. A segment whose instance was aborted or timed out under it — whose completion

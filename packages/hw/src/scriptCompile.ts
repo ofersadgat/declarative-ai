@@ -61,6 +61,7 @@ import {
 import { dirOf, resolveSpecifier, type ModuleResolveOptions } from "./moduleLoader.js";
 import { DATA_EXTENSIONS, parseReferencedFile } from "./reference.js";
 import { HOOK_GLOBALS_PATH, HOOK_MODULE, HOOK_MODULE_PATH } from "./scriptHooks.js";
+import { instrumentWrites, TempPool, type CallClass } from "./scriptWrites.js";
 import { UI_HANDLER_EVENT } from "./uiElement.js";
 import { awaited, createScriptProgram, loadSignatureContext, readSignature, type SignatureContext } from "./signature.js";
 import { typeToWireSchema, typeToWireSlot, WireTypeError } from "./wireType.js";
@@ -1104,6 +1105,136 @@ class Compiler {
     // Only the import itself — a local of the same name shadows it.
     const symbol = this.checker.getSymbolAtLocation(node);
     return symbol !== undefined && (symbol.flags & this.ts.SymbolFlags.Alias) !== 0 ? imported : undefined;
+  }
+
+  // --- write tracking (SPEC §4.8, `scriptWrites.ts`) ------------------------------------------------
+
+  /** The script's own node a printed one was made from — `undefined` for one the compiler made. */
+  private sourceOf<N extends TS.Node>(node: N): N | undefined {
+    const original = this.ts.getOriginalNode(node) as N;
+    if (original.pos < 0 || (original.flags & this.ts.NodeFlags.Synthesized) !== 0) return undefined;
+    return original.getSourceFile() === this.sf ? original : undefined;
+  }
+
+  /** Whether a declaration is the script's own CODE — a body the compiler compiles — rather than a type. */
+  private isOwnImplementation(d: TS.Node): boolean {
+    const { ts } = this;
+    if (d.getSourceFile() !== this.sf) return false;
+    if ((ts.isFunctionDeclaration(d) || ts.isMethodDeclaration(d) || ts.isGetAccessor(d) || ts.isSetAccessor(d) || ts.isConstructorDeclaration(d)) && d.body !== undefined) return true;
+    if (ts.isFunctionExpression(d) || ts.isArrowFunction(d) || ts.isClassDeclaration(d) || ts.isClassExpression(d)) return true;
+    const init = ts.isVariableDeclaration(d) || ts.isPropertyAssignment(d) || ts.isPropertyDeclaration(d) ? d.initializer : undefined;
+    if (init === undefined) return false;
+    const value = unwrap(ts, init);
+    if (!(ts.isFunctionExpression(value) || ts.isArrowFunction(value) || ts.isClassExpression(value))) return false;
+    // A `let` may be assigned another function later; a `const` (or a property) is the one written.
+    return !ts.isVariableDeclaration(d) || (d.parent.flags & ts.NodeFlags.Const) !== 0;
+  }
+
+  private isDefaultLibrary(d: TS.Node): boolean {
+    return this.program.isSourceFileDefaultLibrary(d.getSourceFile());
+  }
+
+  private isHookDeclaration(d: TS.Node): boolean {
+    const file = d.getSourceFile().fileName;
+    return file === HOOK_GLOBALS_PATH || file === HOOK_MODULE_PATH;
+  }
+
+  /** What a script's import binds, as far as a call of it goes: hooks or the engine's own (none), or code nobody compiles. */
+  private importCallClass(identifier: TS.Identifier, symbol: TS.Symbol): CallClass {
+    const imported = this.importedAs(identifier);
+    if (imported !== undefined) return imported.kind === "operation" ? { kind: "uncompiled", receiver: false } : { kind: "none" };
+    const target = this.checker.getAliasedSymbol(symbol);
+    if ((target.declarations ?? []).some((d) => this.isHookDeclaration(d))) return { kind: "none" };
+    // A `.tsx` script's window imports are names (`importStubs`), never code that runs here.
+    if (this.uiImports.has(identifier.text)) return { kind: "none" };
+    return { kind: "uncompiled", receiver: false };
+  }
+
+  /**
+   * What a printed call is, for write tracking — read off the script's source it came from: code the
+   * script declares, a hook, a builtin (and whether it writes its receiver or its first argument), an
+   * import nobody compiles, or something the checker cannot tell.
+   */
+  classifyCall(node: TS.CallExpression | TS.NewExpression | TS.TaggedTemplateExpression): CallClass {
+    const { ts } = this;
+    const source = this.sourceOf(node);
+    const printed = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression;
+    const callee = source !== undefined ? (ts.isTaggedTemplateExpression(source) ? source.tag : source.expression) : (this.sourceOf(printed) ?? printed);
+    if (this.sourceOf(callee) === undefined) {
+      // The compiler's own call: a hook (`$rt.…`), or code it wrote around the script's.
+      let root: TS.Expression = callee;
+      while (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root) || ts.isCallExpression(root)) root = root.expression;
+      if (ts.isIdentifier(root) && root.text === "$rt") return { kind: "none" };
+      if (ts.isPropertyAccessExpression(callee) && !ts.isPrivateIdentifier(callee.name)) return { kind: "unknown", name: callee.name.text };
+      return { kind: "unknown" };
+    }
+    return this.calleeClass(unwrap(ts, callee), source, ts.isNewExpression(node));
+  }
+
+  private calleeClass(callee: TS.Expression, call: TS.CallExpression | TS.NewExpression | TS.TaggedTemplateExpression | undefined, constructs: boolean): CallClass {
+    const { ts, checker } = this;
+    if (ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isClassExpression(callee)) return { kind: "none" };
+    if (ts.isIdentifier(callee)) {
+      if (this.hookOf(callee) !== undefined) return { kind: "none" };
+      const symbol = checker.getSymbolAtLocation(callee);
+      if (symbol === undefined) return { kind: "unknown" };
+      if (symbol.flags & ts.SymbolFlags.Alias) return this.importCallClass(callee, symbol);
+      const declarations = symbol.declarations ?? [];
+      if (declarations.some((d) => this.isOwnImplementation(d))) return { kind: "none" };
+      if (declarations.length > 0 && declarations.every((d) => this.isDefaultLibrary(d))) {
+        // A builtin constructor copies what it is given; a global function is pure, or unknown.
+        return constructs || PURE_GLOBAL_FUNCTIONS.has(callee.text) ? { kind: "none" } : { kind: "unknown" };
+      }
+      // A parameter, a `let`, a value from elsewhere: what it was resolved to is the best the checker knows.
+      const declaration = call !== undefined && !ts.isTaggedTemplateExpression(call) ? checker.getResolvedSignature(call)?.declaration : undefined;
+      if (declaration !== undefined && this.isOwnImplementation(declaration)) return { kind: "none" };
+      return { kind: "unknown" };
+    }
+    if (ts.isPropertyAccessExpression(callee) && !ts.isPrivateIdentifier(callee.name)) {
+      const name = callee.name.text;
+      const receiver = unwrap(ts, callee.expression);
+      if (ts.isIdentifier(receiver)) {
+        const symbol = checker.getSymbolAtLocation(receiver);
+        if (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias) {
+          const of = this.importCallClass(receiver, symbol);
+          return of.kind === "none" ? of : { kind: "uncompiled", receiver: false };
+        }
+        const namespace = GLOBAL_NAMESPACES[receiver.text];
+        if (namespace !== undefined && symbol !== undefined && (symbol.declarations ?? []).length > 0 && (symbol.declarations ?? []).every((d) => this.isDefaultLibrary(d))) {
+          const of = namespace[name] ?? "none";
+          return of === "target" ? { kind: "target" } : of === "uncompiled" ? { kind: "uncompiled", receiver: false } : { kind: "none" };
+        }
+      }
+      // `f.call(…)`, `f.apply(…)`: the function called is the receiver.
+      if ((name === "call" || name === "apply") && !constructs) {
+        const of = this.calleeClass(receiver, undefined, false);
+        return of.kind === "none" ? of : { kind: "uncompiled", receiver: false };
+      }
+      const member = checker.getSymbolAtLocation(callee.name);
+      const declarations = member?.declarations ?? [];
+      if (declarations.length === 0) return { kind: "unknown", name };
+      if (declarations.some((d) => this.isDefaultLibrary(d))) return constructs ? { kind: "none" } : { kind: "method", name };
+      if (declarations.some((d) => this.isHookDeclaration(d))) return { kind: "none" };
+      if (declarations.every((d) => d.getSourceFile() === this.sf)) return declarations.some((d) => this.isOwnImplementation(d)) ? { kind: "none" } : { kind: "unknown", name };
+      return { kind: "uncompiled", receiver: true };
+    }
+    if (ts.isElementAccessExpression(callee)) {
+      const key = callee.argumentExpression;
+      return ts.isStringLiteralLike(key) ? { kind: "unknown", name: key.text } : { kind: "unknown" };
+    }
+    return { kind: "unknown" };
+  }
+
+  /** Whether a printed argument names a function of code nobody compiles — an import's, or a member of one. */
+  isUncompiledFunction(arg: TS.Expression): boolean {
+    const { ts } = this;
+    const source = this.sourceOf(arg);
+    if (source === undefined) return false;
+    let e = unwrap(ts, source);
+    if (ts.isPropertyAccessExpression(e)) e = unwrap(ts, e.expression);
+    if (!ts.isIdentifier(e)) return false;
+    const symbol = this.checker.getSymbolAtLocation(e);
+    return symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 && this.importCallClass(e, symbol).kind === "uncompiled";
   }
 
   private isPhaseCall(node: TS.Node): node is TS.CallExpression {
@@ -3754,6 +3885,10 @@ class MachineBuilder {
   private readonly documents: Record<string, StateDef> = {};
   private readonly sourceMap: Record<string, SourceAt> = {};
   private printer!: TS.Printer;
+  /** Write tracking (`scriptWrites.ts`): the module's temporaries, the pool of the function being printed, and why its writes cannot be tracked. */
+  private temps = { next: 1 };
+  private pool = new TempPool(this.temps);
+  private untracked: string | undefined;
   /**
    * The variables that live across a cut — live where some state is entered — and so are DECLARED in
    * a scope (SCRIPTS.md §8): each on the state of the machine that owns it, `home`. Every other
@@ -4682,8 +4817,34 @@ class MachineBuilder {
 
   // --- code ------------------------------------------------------------------------------------------
 
-  private print(node: TS.Node): string {
-    return this.printer.printNode(this.ts.EmitHint.Unspecified, this.scopeRefs(node), this.c.sf);
+  /**
+   * A node as code — its variables read off the scope, and every write it makes TOUCHED (SPEC §4.8,
+   * `scriptWrites.ts`), its temporaries taken from `pool`: those of the function it is printed into.
+   */
+  private print(node: TS.Node, pool: TempPool = this.pool): string {
+    const tracked = instrumentWrites(this.ts, this.scopeRefs(node), this.c, pool, this.temps);
+    if (tracked.untracked !== undefined) this.untracked ??= tracked.untracked;
+    return this.printer.printNode(this.ts.EmitHint.Unspecified, tracked.node, this.c.sf);
+  }
+
+  /** Start a module: no temporary taken yet, and nothing found that its writes cannot be tracked through. */
+  private startModule(): void {
+    this.temps = { next: 1 };
+    this.pool = new TempPool(this.temps);
+    this.untracked = undefined;
+  }
+
+  /** `var <temporaries>;` for a function's pool — nothing when it took none. */
+  private tempsLine(pool: TempPool, indent: string): string[] {
+    return pool.names.length > 0 ? [`${indent}var ${pool.names.map((name) => `${name}: any`).join(", ")};`] : [];
+  }
+
+  /** The module's last line: whether the engine may trust its touches (`ScriptSegments.load`). */
+  private tracksLine(): string[] {
+    return [
+      ...(this.untracked !== undefined ? [`// Writes are not tracked here: ${this.untracked.replace(/\s+/g, " ")} — the engine walks what this code reads.`] : []),
+      `export const $tracksWrites = ${this.untracked === undefined};`,
+    ];
   }
 
   /**
@@ -4717,14 +4878,17 @@ class MachineBuilder {
     for (const i of this.spec.imports) lines.push(this.print(i));
     lines.push(`import * as $rt from ${JSON.stringify(HOOK_MODULE)};`);
     lines.push(...this.c.importStubs());
-    for (const s of this.spec.prelude) lines.push(this.print(this.c.rewrite(s, false).node));
+    // The module's own code: its temporaries are the module's.
+    const prelude = this.spec.prelude.map((s) => this.print(this.c.rewrite(s, false).node, this.pool));
+    lines.push(...this.tempsLine(this.pool, ""), ...prelude);
     // Every element the script draws (SCRIPTS.md §19), evaluated over the drawing's scope (`$scope`)
     // and what it closed over (`$c`) — here, and again at every change of a variable it read.
     for (const draw of this.c.drawList) {
+      const pool = new TempPool(this.temps);
+      const body = [...this.c.helperStatements.map((h) => this.print(h, pool)), `  return (${this.print(draw.node, pool)});`];
       lines.push(`export function $element_${draw.id}($scope: any, $c: any): any {`);
       lines.push("  const $v: any = $scope;");
-      for (const h of this.c.helperStatements) lines.push(this.print(h));
-      lines.push(`  return (${this.print(draw.node)});`);
+      lines.push(...this.tempsLine(pool, "  "), ...body);
       lines.push("}");
     }
     return lines;
@@ -4735,11 +4899,16 @@ class MachineBuilder {
     const { ts } = this;
     const f = ts.factory;
     const composite = node.composite;
+    this.startModule();
     const lines = this.preamble(node.kind === "head" ? `${composite.kind} '${composite.label}'` : `'${node.label}'`);
     const entry = node.entries.length === 1 ? ` = ${node.entries[0]}` : "";
     // `$v` is the state's inputs, and the segment's own locals; `$scope` is its instance's scope
     // (SPEC §4.8), where every variable that lives across a cut is read and assigned.
     lines.push(`export default async function $segment($v: any, $pc: number${entry}, $scope: any): Promise<any> {`);
+    // The segment's temporaries, declared here once its body is printed (`var`, so where is no matter).
+    const segmentPool = new TempPool(this.temps);
+    this.pool = segmentPool;
+    const declareAt = lines.length;
     for (const h of this.c.helperStatements) lines.push(this.print(h));
     lines.push(`  let $ln = ${node.line};`);
     lines.push(`  const $carry = (): any => ({ ${[...node.out].sort().map((v) => `${v}: ${this.scoped.has(v) ? "$scope" : "$v"}.${v}`).join(", ")} });`);
@@ -4772,6 +4941,8 @@ class MachineBuilder {
     lines.push("  }");
     lines.push(`  } catch ($e: any) { if ($e && typeof $e === "object" && typeof $e.message === "string" && !$e.$located) { $e.message = ${JSON.stringify(`${this.c.scriptFile}:`)} + $ln + ": " + $e.message; $e.$located = true; } throw $e; }`);
     lines.push("}");
+    lines.splice(declareAt, 0, ...this.tempsLine(segmentPool, "  "));
+    lines.push(...this.tracksLine());
     return lines.join("\n");
   }
 
@@ -4811,15 +4982,74 @@ class MachineBuilder {
 
   /** The code a call state's CALL runs, when the call is not a prompt operation: the one call, over `_call`. */
   private callModule(site: CallSite): string {
+    this.startModule();
     const lines = this.preamble(`the call '${site.label}'`);
     lines.push(`export default async function $segment($v: any): Promise<any> {`);
     lines.push(`  return await (${site.script});`);
     lines.push("}");
+    // The one call is a hook's, or code imported as an operation — which nobody compiled.
+    if (!(site.script ?? "").startsWith("$rt.")) this.untracked ??= "the call is to code nobody compiled";
+    lines.push(...this.tracksLine());
     return lines.join("\n");
   }
 }
 
 // --- helpers --------------------------------------------------------------------------------------------
+
+/** Global functions that write nothing they are handed (write tracking, `scriptWrites.ts`). */
+const PURE_GLOBAL_FUNCTIONS: ReadonlySet<string> = new Set([
+  "parseInt",
+  "parseFloat",
+  "isNaN",
+  "isFinite",
+  "encodeURIComponent",
+  "decodeURIComponent",
+  "encodeURI",
+  "decodeURI",
+  "String",
+  "Number",
+  "Boolean",
+  "Symbol",
+  "BigInt",
+  "Array",
+  "Object",
+  "Date",
+  "Error",
+  "TypeError",
+  "RangeError",
+  "SyntaxError",
+  "ReferenceError",
+  "structuredClone",
+  "atob",
+  "btoa",
+  "queueMicrotask",
+  "setTimeout",
+  "setInterval",
+  "clearTimeout",
+  "clearInterval",
+]);
+
+/**
+ * The standard library's namespaces, and which of their functions write what they are handed: its
+ * first argument (`target`), or anything (`uncompiled` — they call a function they are handed). Every
+ * other function of these namespaces writes nothing.
+ */
+const GLOBAL_NAMESPACES: Readonly<Record<string, Readonly<Record<string, "target" | "uncompiled">>>> = {
+  Object: { assign: "target", defineProperty: "target", defineProperties: "target", setPrototypeOf: "target" },
+  Reflect: { set: "target", defineProperty: "target", deleteProperty: "target", setPrototypeOf: "target", apply: "uncompiled", construct: "uncompiled" },
+  JSON: {},
+  Math: {},
+  Number: {},
+  String: {},
+  Array: {},
+  Promise: {},
+  console: {},
+  Date: {},
+  Symbol: {},
+  BigInt: {},
+  Intl: {},
+  Boolean: {},
+};
 
 function vRef(ts: typeof TS, name: string): TS.PropertyAccessExpression {
   return ts.factory.createPropertyAccessExpression(ts.factory.createIdentifier("$v"), name);

@@ -46,7 +46,14 @@ export interface ScriptModuleOptions {
  * (`__vars__`, SPEC §4.8) — the variables it reads and assigns. The scope is a third argument so a
  * segment that declares none is called exactly as it always was.
  */
-export type SegmentFunction = (vars: Record<string, unknown>, entry: number | undefined, scope?: Record<string, unknown>) => Promise<unknown>;
+export type SegmentFunction = ((vars: Record<string, unknown>, entry: number | undefined, scope?: Record<string, unknown>) => Promise<unknown>) & {
+  /**
+   * The compiler tracked every write this code makes (SPEC §4.8) — its module says so with
+   * `export const $tracksWrites = true`. Code that does not (written by hand, or compiled before the
+   * compiler tracked writes) is walked over what it read and was handed instead.
+   */
+  tracksWrites?: boolean;
+};
 
 /**
  * What a script's code sees as `Math` and `Date`: Claude's determinism bans (SCRIPTS.md §11). A
@@ -106,7 +113,10 @@ export class ScriptSegments {
     // The script's code AND every module it runs inline see Claude's determinism bans (SCRIPTS.md §11).
     const namespace = prepared.execute(path, DETERMINISM_GLOBALS) as { default?: unknown };
     if (typeof namespace.default !== "function") throw new Error(`the compiled code of '${file}' exports no segment`);
-    return namespace.default as SegmentFunction;
+    const segment = namespace.default as SegmentFunction;
+    // The module is executed afresh on every load, so its function is this load's own to mark.
+    segment.tracksWrites = (namespace as { $tracksWrites?: unknown }).$tracksWrites === true;
+    return segment;
   }
 
   /**
@@ -266,6 +276,8 @@ export class ScriptRunState {
   calls = 0;
   /** The phase `phase()` last named, in `"state"` mode — what a call is grouped under by default. */
   phase: string | undefined;
+  /** What the code handed to code nobody tracks (SPEC §4.8) — walked again at the segment's last record. */
+  readonly handed = new Set<object>();
   private readonly recorded: Map<string, { record: ScriptCallRecord; order: number }>;
   private readonly waiting: Array<{ order: number; release: () => void }> = [];
   private scheduled = false;

@@ -32,6 +32,7 @@
 import type { JsonSchema } from "@declarative-ai/json";
 import type { SessionRef } from "./session.js";
 import { handlerRef, varProp, type UiElement } from "./uiElement.js";
+import { handObjects, isForeignReceiver, touched, wrote } from "./writeTracking.js";
 
 /** The specifier a script or function module imports the hooks from. */
 export const HOOK_MODULE = "@declarative-ai/hw/script";
@@ -152,6 +153,11 @@ export interface ScriptHost {
   draw?(element: ElementFunction, elementId: string, captured: Record<string, unknown>, scopeState: string, config: RenderConfig | undefined): string;
   /** Wait until the person closes the drawing — or, with none named, every drawing this run has open. */
   untilClosed?(drawingId: string | undefined): Promise<unknown>;
+  /**
+   * The code handed a heap object to code nobody tracks (SPEC §4.8) — compiled code says so before the
+   * call. The host walks it again when the segment ends: the code it went to may write it later.
+   */
+  handed?(obj: object): void;
   readonly budget: { total: number | null; spent(): number; remaining(): number };
 }
 
@@ -431,6 +437,53 @@ export const budget = {
   remaining: (): number => host("budget").budget.remaining(),
 };
 
+// --- write tracking (SPEC §4.8, SCRIPTS.md §8) — what compiled code calls; not for scripts to call by hand ---
+
+/** `obj` was written. */
+export function __touched(obj: unknown): void {
+  touched(obj);
+}
+
+/** A write's value, with the objects it wrote touched after it: `a.p = v` compiles to `__wrote(($w = a).p = v, $w)`. */
+export const __wrote = wrote;
+
+/** `value` is handed to code nobody tracks: every heap object in it is walked in full, now and when the segment ends. */
+export function __handed<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  const found = handObjects(value);
+  if (found.length > 0) {
+    const h = store?.getStore();
+    if (h?.handed !== undefined) for (const obj of found) h.handed(obj);
+  }
+  return value;
+}
+
+/** {@link __handed} for a spread argument: the iterable, and — an array — each of its elements. */
+export function __handedAll<T>(values: T): T {
+  if (Array.isArray(values)) for (const v of values) __handed(v);
+  else __handed(values);
+  return values;
+}
+
+/**
+ * A method's receiver whose kind the compiler could not tell, `name` the method (`undefined` for a
+ * computed one): handed when the method may be code nobody tracks (`isForeignReceiver`).
+ */
+export function __recv<T>(receiver: T, name?: PropertyKey): T {
+  if (isForeignReceiver(receiver, name)) __handed(receiver);
+  return receiver;
+}
+
+/** An argument of the method `name` called on `receiver` ({@link __recv}): handed when the receiver was. */
+export function __argOf<T>(receiver: unknown, name: PropertyKey | undefined, value: T): T {
+  return isForeignReceiver(receiver, name) ? __handed(value) : value;
+}
+
+/** {@link __argOf} for a spread argument. */
+export function __argsOf<T>(receiver: unknown, name: PropertyKey | undefined, values: T): T {
+  return isForeignReceiver(receiver, name) ? __handedAll(values) : values;
+}
+
 /** The module a `require(HOOK_MODULE)` returns. */
 export const hookModule: Readonly<Record<string, unknown>> = Object.freeze({
   llm,
@@ -453,6 +506,13 @@ export const hookModule: Readonly<Record<string, unknown>> = Object.freeze({
   interruptSignal,
   Interrupted,
   budget,
+  __touched,
+  __wrote,
+  __handed,
+  __handedAll,
+  __recv,
+  __argOf,
+  __argsOf,
 });
 
 /**

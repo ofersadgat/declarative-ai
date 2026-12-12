@@ -9,6 +9,7 @@
  * `parallel` and `pipeline` semantics, and a re-run of a phase's code answered from its record.
  */
 import { describe, expect, it } from "vitest";
+import "./verifyTracking.js";
 import { hostFunction, MapSessionStore, withRecord, withSessionPosition, type JsonValue } from "@declarative-ai/exec";
 import { SchemaValidator } from "@declarative-ai/validate";
 import { WorkflowEngine } from "../src/engine.js";

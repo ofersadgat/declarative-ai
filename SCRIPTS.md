@@ -417,6 +417,51 @@ locals of the state's code.
   segments: what another segment writes during that `await` may be journaled with it.
 - **A newer version (§17.2)** is taken only where every composite on its way down declares the same
   variables as the old one, and takes their values over.
+- **Writes inside objects are tracked by the compiler (as built 2026-12-11).** The heap no longer
+  walks itself at every record to find a mutation (SPEC §4.8, **Tracked writes**); the compiler tells
+  it which object each write wrote. Every piece of code it emits — a state's code, its helpers and
+  closures, a fan-out's element, a `.tsx` handler and element — is rewritten as it is printed
+  (`scriptWrites.ts`):
+  - A member write — `a.p = v`, `a[k] = v`, every compound and logical assignment (`+=`, `??=`, `||=`,
+    `&&=`, …), `a.p++`/`--`, `delete a.p`, and a member as the target of a destructuring assignment
+    or a `for…of`/`for…in` — evaluates `a` once into a temporary and touches it after the write:
+    `$rt.__wrote(($w1 = a).p = v, $w1)`. The value of the expression, the order its parts are
+    evaluated in and what it throws are JavaScript's. The temporaries are `var`s of the function the
+    write is in. A destructuring target is touched as it is evaluated and again after the assignment.
+  - A method that writes its receiver, by name — an array's `push pop shift unshift splice sort
+    reverse fill copyWithin`, a `Map`'s or `Set`'s `set add delete clear`, a `Date`'s setters — when
+    the checker says the method is the standard library's: the receiver is touched after the call,
+    called as `($w = r).push(x)` so `this` is unchanged.
+  - A builtin that writes its first argument — `Object.assign`, `Object.defineProperty`,
+    `Object.defineProperties`, `Object.setPrototypeOf`, `Reflect.set`, `Reflect.defineProperty`,
+    `Reflect.deleteProperty`, `Reflect.setPrototypeOf` — touches that argument after the call.
+  - A call into code the compiler does not compile — a function imported from a module or package,
+    an `as: "operation"` import, `Reflect.apply`/`construct`, a method of a type declared outside the
+    script, `f.call`/`f.apply` of such a function, a constructor or tag template from elsewhere, and a
+    standard-library method handed such a function as a callback — HANDS every argument (and a
+    method's receiver): `$rt.__handed(x)`, `...$rt.__handedAll(xs)`. Everything reachable from a
+    handed value is walked at the next record and again when the segment ends.
+  - A method on a receiver the checker cannot type (`any`, a value from plain JavaScript) is checked
+    at run time: `$rt.__recv($w = r, "m").m($rt.__argOf($w, "m", x))`. An array's, `Map`'s, `Set`'s
+    or `Date`'s method, and a method a plain object inherits, is a builtin's (the receiver is touched
+    when the name writes it). Any method of another object (a class instance, a namespace), and a
+    function a plain object holds itself — read off its own property without calling a getter — may be
+    anybody's: the receiver and the arguments are handed. Handing what a compiled function would have
+    touched costs a walk, never a miss.
+  - A call of a function the script declares needs nothing — its body is rewritten too — and neither
+    does a hook (`llm`, `parallel`, …) or a pure builtin (`JSON`, `Math`, `Array.isArray`, a
+    `String`'s or an array's non-writing methods, …).
+  - **Registered functions** (`$REGISTRY`, and a `$rt.call` the compiler emits) are not touched by
+    the compiler: whatever calls one — a script, a guard, a JSON state's operation — the engine holds
+    the values it is handed while it runs and walks them after (SPEC §4.8, **The fallback**). That
+    covers a function called from code the compiler never saw, which a touch in the script could not.
+  - **What the rewrite cannot express marks the module untracked**: a write through a later member of
+    an optional chain (`a?.b.push(x)`, `a?.b.c = 1`), a write inside a class field's initializer or a
+    static block, `eval`, `with`. The module then exports `$tracksWrites = false` with a comment
+    saying why, and the engine walks what its code read instead. A module whose one statement is a
+    call of code nobody compiled (an `as: "operation"` import in "calls" mode) is untracked too.
+  - Every module ends `export const $tracksWrites = true;` (or `false`); a module without it — code
+    compiled before this — is treated as untracked, so stored generated code keeps working.
 
 ## 9. `llm()` and the functions built on it
 

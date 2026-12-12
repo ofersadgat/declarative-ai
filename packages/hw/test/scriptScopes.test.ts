@@ -5,6 +5,7 @@
  * SPEC §10.3) sees its variables as they were — the heap the journal folds to, not a re-run's.
  */
 import { describe, expect, it } from "vitest";
+import "./verifyTracking.js";
 import { MapSessionStore, withRecord, withSessionPosition, type JsonValue, type ResolvedValue } from "@declarative-ai/exec";
 import { SchemaValidator } from "@declarative-ai/validate";
 import { WorkflowEngine } from "../src/engine.js";

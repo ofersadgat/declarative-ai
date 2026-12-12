@@ -102,5 +102,6 @@ export * from "./fanout.js";
 export * from "./validate.js";
 export * from "./ports.js";
 export * from "./vars.js";
+export { isHeapObject, takeWriteTrackingMisses, touched, type TrackingHeap } from "./writeTracking.js";
 export * from "./engine.js";
 export * from "./executor.js";

@@ -13,9 +13,12 @@
  *    object or array keeps its identity for the length of a run (two variables holding one object
  *    hold ONE object, and a cycle is no problem), and is serialized once, under its id, with every
  *    reference to it written `{ "$obj": "<id>" }`. Only what changed since the last journaled record
- *    is written again — found by comparing each reachable object's record with the one last written,
- *    so a mutation is seen however it was made (through any variable, or through an input that holds
- *    the same object).
+ *    is written again. What is LOOKED AT to find it is what was written to (`writeTracking.ts`): the
+ *    scopes assigned through a proxy, the objects compiled code touched, the objects newly reachable
+ *    from those, and — for code nobody compiled — everything reachable from what that code was handed.
+ *    Each is compared with the record last written, so a mutation is seen however it was made (through
+ *    any variable, or through an input that holds the same object), and every variable that reaches a
+ *    changed object is told. `heap.snapshot` walks the whole heap, as every flush once did.
  *  - {@link heapImageOf} — the journal folded back into the heap's last state, which `restore` links:
  *    every object is created first, then references are resolved, and each scope's prototype is set
  *    by the instance tree as the engine rebuilds it.
@@ -27,6 +30,7 @@ import type { JsonSchema, JsonValue } from "@declarative-ai/exec";
 import type { EngineEvent } from "./ports.js";
 import { scopedKeyOf } from "./scope.js";
 import { RESOLVER_REFS } from "./format.js";
+import { childrenOf, heapKindOf, heapObjectsIn, markOpaque, recordTrackingMiss, registerHeapObject, type TrackingHeap } from "./writeTracking.js";
 
 /** A value as the heap writes it: a JSON primitive, a reference to a heap object, or a JSON-less primitive spelled out. */
 export type HeapValue =
@@ -296,10 +300,63 @@ function scopeHandler(scope: VarScope): ProxyHandler<Record<string, unknown>> {
   };
 }
 
+/** What a {@link VarSpace} is told beyond its hooks. */
+export interface VarSpaceOptions {
+  /**
+   * VERIFY tracking: after every flush, walk the whole heap as a flush once did, and throw a
+   * {@link WriteTrackingError} naming any write the tracked flush did not find (each also recorded
+   * for `takeWriteTrackingMisses`). For tests: it costs what tracking saves.
+   */
+  verify?: boolean;
+}
+
+/** A write tracking missed, found by verification ({@link VarSpaceOptions.verify}). */
+export class WriteTrackingError extends Error {
+  constructor(readonly misses: readonly string[]) {
+    super(`write tracking missed ${misses.length} write${misses.length === 1 ? "" : "s"}: ${misses.slice(0, 5).join("; ")}${misses.length > 5 ? "; …" : ""}`);
+    this.name = "WriteTrackingError";
+  }
+}
+
+/** What one flush did — {@link VarSpace.stats}. */
+export interface FlushStats {
+  /** Records serialized (an object's or a scope's), over the heap's life. */
+  serialized: number;
+  /** Flushes made. */
+  flushes: number;
+}
+
 /** The run's heap: every scope, and every object a variable holds, by id. */
-export class VarSpace {
+export class VarSpace implements TrackingHeap {
   /** Set only while the engine defines a declared variable — the one way past the `defineProperty` trap. */
   declaring = false;
+  /** How much serializing the heap has done — what a test of tracking's cost counts. */
+  readonly stats: FlushStats = { serialized: 0, flushes: 0 };
+  // --- what the next flush looks at (write tracking, `writeTracking.ts`) ---
+  /** Objects written since the last flush — their own records are serialized again. */
+  private readonly dirty = new Set<object>();
+  /** Objects handed to code nobody tracks since the last flush — walked in full. */
+  private readonly deepDirty = new Set<object>();
+  /** Objects code nobody tracks HOLDS now — walked in full at every flush until released, and once after. */
+  private readonly holds = new Map<number, object[]>();
+  private nextHold = 1;
+  /** Scopes assigned through (or declared in) since the last flush. */
+  private readonly dirtyScopes = new Set<VarScope>();
+  /** Keys assigned or declared since the last flush. */
+  private readonly dirtyKeys = new Set<string>();
+  /**
+   * Which object ids each key reaches, and the keys reaching each id — kept as writes are found, so a
+   * flush tells every variable that reaches a changed object without walking to find out. A SUPERSET:
+   * a reference dropped since the last full walk leaves its id behind, which only tells a variable of
+   * a change it no longer holds; `snapshot` and `restore` walk, and start it over.
+   */
+  private reach = new Map<string, Set<string>>();
+  private reachedBy = new Map<string, Set<string>>();
+  /** The VIEWS declared over each key — what to read again when it changes. */
+  private readonly viewsOf = new Map<string, Array<{ scope: VarScope; decl: Declaration }>>();
+  /** The order scopes were made in — the order a walk meets them, which keys are reported in. */
+  private readonly scopeOrder = new WeakMap<VarScope, number>();
+  private scopesMade = 0;
   private readonly scopes = new Map<string, VarScope>();
   private readonly proxies = new WeakSet<object>();
   private readonly ids = new WeakMap<object, string>();
@@ -322,6 +379,7 @@ export class VarSpace {
      * a kept variable's value nor what only it reaches is journaled.
      */
     private readonly externalRoot: boolean | ((name: string) => boolean) = false,
+    private readonly options: VarSpaceOptions = {},
   ) {}
 
   /** A new scope for one instance. */
@@ -332,7 +390,9 @@ export class VarSpace {
   /** @internal — every scope registers itself as it is made. */
   register(scope: VarScope): void {
     this.proxies.add(scope.proxy);
+    markOpaque(scope.proxy);
     this.scopes.set(scope.id, scope);
+    this.scopeOrder.set(scope, this.scopesMade++);
   }
 
   /**
@@ -340,7 +400,74 @@ export class VarSpace {
    * leaves the heap's walk. Its objects stay wherever a live variable still holds them.
    */
   retire(scope: VarScope): void {
-    if (this.scopes.get(scope.id) === scope) this.scopes.delete(scope.id);
+    if (this.scopes.get(scope.id) !== scope) return;
+    this.scopes.delete(scope.id);
+    this.dirtyScopes.delete(scope);
+    for (const decl of scope.own.values()) {
+      this.dropReach(decl.key);
+      if (decl.view !== undefined) {
+        const base = scopedKeyOf(decl.view.of, scope.address);
+        const list = this.viewsOf.get(base)?.filter((v) => v.decl !== decl);
+        if (list === undefined || list.length === 0) this.viewsOf.delete(base);
+        else this.viewsOf.set(base, list);
+      }
+    }
+  }
+
+  // --- write tracking ----------------------------------------------------------------------------------
+
+  /** `obj` was written ({@link TrackingHeap.touch}): its record is serialized again at the next flush. */
+  touch(obj: object): void {
+    if (obj !== null && typeof obj === "object" && this.ids.has(obj)) this.dirty.add(obj);
+  }
+
+  /** `obj` was handed to code nobody tracks ({@link TrackingHeap.touchDeep}): all it reaches is compared at the next flush. */
+  touchDeep(obj: object): void {
+    if (obj !== null && typeof obj === "object" && this.ids.has(obj)) this.deepDirty.add(obj);
+  }
+
+  /** {@link touchDeep} every heap object in `values` — what was handed to code nobody tracks. */
+  touchDeepIn(values: readonly unknown[]): void {
+    for (const value of values) for (const obj of heapObjectsIn(value)) this.touchDeep(obj);
+  }
+
+  /**
+   * Code nobody tracks HOLDS `values` from now until the answer is called — a registered function
+   * running with them as its inputs: every heap object in them is walked in full at each flush until
+   * then, and at the one after.
+   */
+  hold(values: readonly unknown[]): () => void {
+    const objects: object[] = [];
+    for (const value of values) for (const obj of heapObjectsIn(value)) if (this.ids.has(obj)) objects.push(obj);
+    if (objects.length === 0) return () => undefined;
+    const token = this.nextHold++;
+    this.holds.set(token, objects);
+    return () => {
+      if (!this.holds.delete(token)) return;
+      for (const obj of objects) this.deepDirty.add(obj);
+    };
+  }
+
+  private addReach(key: string, id: string): boolean {
+    let ids = this.reach.get(key);
+    if (ids === undefined) this.reach.set(key, (ids = new Set()));
+    if (ids.has(id)) return false;
+    ids.add(id);
+    let keys = this.reachedBy.get(id);
+    if (keys === undefined) this.reachedBy.set(id, (keys = new Set()));
+    keys.add(key);
+    return true;
+  }
+
+  private dropReach(key: string): void {
+    const ids = this.reach.get(key);
+    if (ids === undefined) return;
+    this.reach.delete(key);
+    for (const id of ids) {
+      const keys = this.reachedBy.get(id);
+      keys?.delete(key);
+      if (keys !== undefined && keys.size === 0) this.reachedBy.delete(id);
+    }
   }
 
   versionOf(key: string): number {
@@ -418,6 +545,9 @@ export class VarSpace {
       this.declaring = false;
     }
     this.viewSeen.set(decl.key, viewText(scope.target[name]));
+    let list = this.viewsOf.get(base.key);
+    if (list === undefined) this.viewsOf.set(base.key, (list = []));
+    list.push({ scope, decl });
     if (!this.versions.has(decl.key)) this.versions.set(decl.key, 0);
     return decl;
   }
@@ -425,10 +555,17 @@ export class VarSpace {
   /** @internal — assign through a declaration: the value is admitted, written, and its version moves on. */
   store(owner: VarScope, decl: Declaration, value: unknown): void {
     this.admit(decl.name, decl.schema, value);
-    // A VIEW writes into the variable it is a part of: that one's object changes, and the next record
-    // finds the change and moves its version on, as for any mutation.
-    if (decl.view !== undefined) viewSet(owner.target[decl.view.of], decl.view.path, value, decl.name);
-    else Object.defineProperty(owner.target, decl.name, { value, writable: true, enumerable: true, configurable: true });
+    // A VIEW writes into the variable it is a part of: that one's object changes — touched, so the
+    // next record finds the change and moves its version on, as for any mutation.
+    if (decl.view !== undefined) {
+      const root = owner.target[decl.view.of];
+      viewSet(root, decl.view.path, value, decl.name);
+      this.touch(viewGet(root, decl.view.path.slice(0, -1)) as object);
+    } else {
+      Object.defineProperty(owner.target, decl.name, { value, writable: true, enumerable: true, configurable: true });
+      this.dirtyScopes.add(owner);
+    }
+    this.dirtyKeys.add(decl.key);
     this.bump(decl.key);
     if (decl.view !== undefined) this.viewSeen.set(decl.key, viewText(value));
   }
@@ -444,6 +581,8 @@ export class VarSpace {
   private define(scope: VarScope, decl: Declaration, value: unknown): void {
     scope.own.set(decl.name, decl);
     this.owners.set(decl.key, { scope, name: decl.name });
+    this.dirtyScopes.add(scope);
+    this.dirtyKeys.add(decl.key);
     this.declaring = true;
     try {
       Reflect.defineProperty(scope.proxy, decl.name, { value, writable: true, enumerable: true, configurable: true });
@@ -482,11 +621,13 @@ export class VarSpace {
     if (id === undefined) {
       id = `o${this.nextId++}`;
       this.ids.set(obj, id);
+      registerHeapObject(obj, this);
     }
     return id;
   }
 
   private recordOf(obj: object): HeapRecord {
+    this.stats.serialized++;
     const kind = heapKindOf(obj);
     if (kind === "array") return { array: (obj as unknown[]).map((v) => this.encode(v)) };
     if (kind === "date") {
@@ -501,6 +642,7 @@ export class VarSpace {
   }
 
   private scopeRecord(scope: VarScope): HeapRecord {
+    this.stats.serialized++;
     const vars: Record<string, HeapValue> = {};
     // A view is a part of another variable, and a store-kept one lives in the store: neither is
     // written into the scope's record, so no value is kept twice.
@@ -547,36 +689,186 @@ export class VarSpace {
   /**
    * What changed since the last flush — the records to journal, and the keys that reach a changed
    * object — and mark it written. The caller journals it, or the next flush would not see it again.
+   *
+   * Only what was WRITTEN is looked at (`writeTracking.ts`): the scopes assigned or declared in, and
+   * the values just assigned; the objects touched, each serialized again on its own; every object
+   * newly reachable from one of those; and everything reachable from what code nobody tracks was
+   * handed or holds. `reach` is every key's reach as kept — a superset, see {@link reach} — and
+   * `reaching` the keys among them that reach a changed object.
    */
-  flush(): { objects: Map<string, HeapRecord>; reach: Map<string, Set<string>>; changed: Set<string>; views: Set<string> } {
-    const { records, reach, journaled } = this.walk();
+  flush(): { objects: Map<string, HeapRecord>; reach: Map<string, Set<string>>; changed: Set<string>; views: Set<string>; reaching: Set<string> } {
+    this.stats.flushes++;
+    const records = new Map<string, HeapRecord>();
+    // The scopes written: each value assigned is linked to its key, and the scope's record compared.
+    for (const scope of this.dirtyScopes) {
+      if (this.scopes.get(scope.id) !== scope) continue;
+      for (const decl of scope.own.values()) {
+        if (decl.view === undefined && this.dirtyKeys.has(decl.key)) this.link([decl.key], scope.target[decl.name], records);
+      }
+      if (scope.stored) this.compare(scope.id, this.scopeRecord(scope), records);
+    }
+    // The objects written: each serialized again; a child it did not hold before is linked to every
+    // key that reaches it — new objects serialized as they are found.
+    for (const obj of this.dirty) {
+      const id = this.ids.get(obj)!;
+      const keys = this.reachedBy.get(id);
+      if (keys === undefined || keys.size === 0) continue; // nothing live reaches it any more
+      const kind = heapKindOf(obj);
+      if (!this.compare(id, this.recordOf(obj), records)) continue;
+      const by = [...keys];
+      for (const child of childrenOf(obj, kind)) this.link(by, child, records);
+    }
+    // What code nobody tracks was handed, or holds: walked in full, as every flush once walked all.
+    const deep = (root: object): void => {
+      const rootId = this.ids.get(root);
+      const keys = rootId !== undefined ? this.reachedBy.get(rootId) : undefined;
+      if (keys === undefined || keys.size === 0) return;
+      const by = [...keys];
+      const visited = new Set<object>();
+      const stack: unknown[] = [root];
+      while (stack.length > 0) {
+        const v = stack.pop();
+        const kind = heapKindOf(v);
+        if (kind === "primitive" || kind === undefined || visited.has(v as object)) continue;
+        const obj = v as object;
+        visited.add(obj);
+        const id = this.idOf(obj);
+        for (const key of by) this.addReach(key, id);
+        this.compare(id, this.recordOf(obj), records);
+        for (const child of childrenOf(obj, kind)) stack.push(child);
+      }
+    };
+    for (const root of this.deepDirty) deep(root);
+    for (const held of this.holds.values()) for (const root of held) deep(root);
+
     const objects = new Map<string, HeapRecord>();
-    const changed = new Set<string>();
+    const reaching = new Set<string>();
     for (const [id, record] of records) {
-      const text = JSON.stringify(record);
-      if (this.written.get(id) === text) continue;
-      this.written.set(id, text);
-      changed.add(id);
-      if (journaled.has(id)) objects.set(id, record);
+      if ("scope" in record) {
+        const scope = this.scopes.get(id);
+        if (scope !== undefined && !this.isExternal(scope)) objects.set(id, record);
+        continue;
+      }
+      let journaled = false;
+      for (const key of this.reachedBy.get(id) ?? []) {
+        reaching.add(key);
+        if (!journaled && !this.isExternalKey(key)) journaled = true;
+      }
+      if (journaled) objects.set(id, record);
     }
     // A VIEW changed when the part it names reads differently than it last did — however that came
     // about: through the view, through the variable it is a part of, or that variable replaced whole.
+    // Only a view over a variable written, or reaching a changed object, can read differently.
     const views = new Set<string>();
-    for (const scope of this.scopes.values()) {
-      for (const decl of scope.own.values()) {
-        if (decl.view === undefined) continue;
+    for (const key of new Set([...this.dirtyKeys, ...reaching])) {
+      for (const { scope, decl } of this.viewsOf.get(key) ?? []) {
+        if (this.scopes.get(scope.id) !== scope) continue;
         const text = viewText(scope.target[decl.name]);
         if (this.viewSeen.get(decl.key) === text) continue;
         this.viewSeen.set(decl.key, text);
         views.add(decl.key);
       }
     }
-    return { objects, reach, changed, views };
+    this.dirty.clear();
+    this.deepDirty.clear();
+    this.dirtyScopes.clear();
+    this.dirtyKeys.clear();
+    if (this.options.verify === true) this.verify();
+    return { objects, reach: this.reach, changed: new Set(records.keys()), views, reaching: this.inWalkOrder(reaching) };
+  }
+
+  /** Keys in the order a walk of the heap meets them — the scopes as they were made, each one's variables as declared. */
+  private inWalkOrder(keys: Set<string>): Set<string> {
+    if (keys.size < 2) return keys;
+    const rank = (key: string): [number, number] => {
+      const owner = this.owners.get(key);
+      if (owner === undefined) return [Number.MAX_SAFE_INTEGER, 0];
+      return [this.scopeOrder.get(owner.scope) ?? Number.MAX_SAFE_INTEGER, [...owner.scope.own.keys()].indexOf(owner.name)];
+    };
+    return new Set(
+      [...keys]
+        .map((key) => ({ key, at: rank(key) }))
+        .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1])
+        .map((k) => k.key),
+    );
+  }
+
+  /** Whether `record` differs from what was last written for `id` — and, when it does, mark it written and collect it. */
+  private compare(id: string, record: HeapRecord, into: Map<string, HeapRecord>): boolean {
+    const text = JSON.stringify(record);
+    if (this.written.get(id) === text) return false;
+    this.written.set(id, text);
+    into.set(id, record);
+    return true;
+  }
+
+  /**
+   * `value` is reached by `keys` now: every object in it they did not reach is added to their reach,
+   * and one never written is serialized. What a key already reaches, it reaches all of — every child
+   * an object gained was linked when the object was found written — so the walk stops there.
+   */
+  private link(keys: readonly string[], value: unknown, into: Map<string, HeapRecord>): void {
+    const stack: unknown[] = [value];
+    while (stack.length > 0) {
+      const v = stack.pop();
+      const kind = heapKindOf(v);
+      if (kind === "primitive" || kind === undefined) continue;
+      const obj = v as object;
+      const id = this.idOf(obj);
+      let added = false;
+      for (const key of keys) if (this.addReach(key, id)) added = true;
+      if (!added) continue;
+      // Never written, or written to this flush while no live key reached it: serialized now.
+      if (!this.written.has(id) || this.dirty.has(obj)) this.compare(id, this.recordOf(obj), into);
+      for (const child of childrenOf(obj, kind)) stack.push(child);
+    }
+  }
+
+  private isExternalKey(key: string): boolean {
+    const owner = this.owners.get(key);
+    return owner !== undefined && this.isExternal(owner.scope, owner.name);
+  }
+
+  /**
+   * VERIFICATION ({@link VarSpaceOptions.verify}): the whole heap walked as a flush once did, against
+   * what tracking left written. A record that reads differently, a key reaching an object tracking
+   * does not know it reaches, or a view that reads differently, is a write tracking missed. What the
+   * walk found is taken in, so one miss is reported once.
+   */
+  private verify(): void {
+    const serialized = this.stats.serialized;
+    const { records, reach } = this.walk();
+    this.stats.serialized = serialized;
+    const misses: string[] = [];
+    for (const [id, record] of records) {
+      const text = JSON.stringify(record);
+      if (this.written.get(id) === text) continue;
+      const keys = [...reach].filter(([, ids]) => ids.has(id)).map(([key]) => key);
+      misses.push(`${id} (reached by ${keys.join(", ") || "a scope"}) is ${this.written.has(id) ? "changed" : "new"} and was not seen: ${text.length > 200 ? `${text.slice(0, 200)}…` : text}`);
+      this.written.set(id, text);
+    }
+    for (const [key, ids] of reach) {
+      for (const id of ids) {
+        if (this.addReach(key, id)) misses.push(`${key} reaches ${id}, which tracking did not link to it`);
+      }
+    }
+    for (const scope of this.scopes.values()) {
+      for (const decl of scope.own.values()) {
+        if (decl.view === undefined) continue;
+        const text = viewText(scope.target[decl.name]);
+        if (this.viewSeen.get(decl.key) === text) continue;
+        misses.push(`the view ${decl.key} reads differently and was not seen`);
+        this.viewSeen.set(decl.key, text);
+      }
+    }
+    if (misses.length === 0) return;
+    for (const miss of misses) recordTrackingMiss(miss);
+    throw new WriteTrackingError(misses);
   }
 
   /** The whole heap, as `heap.snapshot` writes it — every stored scope, every object reachable from one, every version. */
   snapshot(): { objects: HeapObjects; scopes: HeapObjects; versions: Record<string, number> } {
-    const { records, journaled } = this.walk();
+    const { records, journaled, reach } = this.walk();
     const objects: HeapObjects = {};
     const scopes: HeapObjects = {};
     for (const [id, record] of records) {
@@ -585,6 +877,11 @@ export class VarSpace {
       if ("scope" in record) scopes[id] = record;
       else objects[id] = record;
     }
+    // The walk knows exactly what each key reaches: what tracking kept, stale references and all, is
+    // started over from it.
+    this.reach = new Map();
+    this.reachedBy = new Map();
+    for (const [key, ids] of reach) for (const id of ids) this.addReach(key, id);
     return { objects, scopes, versions: Object.fromEntries(this.versions) };
   }
 
@@ -607,6 +904,7 @@ export class VarSpace {
         "array" in record ? [] : "date" in record ? new Date(record.date === "invalid" ? Number.NaN : record.date) : "map" in record ? new Map() : "set" in record ? new Set() : {};
       this.restored.set(id, shell);
       this.ids.set(shell, id);
+      registerHeapObject(shell, this);
     }
     for (const [id, record] of entries) {
       const shell = this.restored.get(id);
@@ -677,30 +975,6 @@ function viewText(value: unknown): string {
   } catch {
     return "unreadable";
   }
-}
-
-/** How the heap treats a value: a primitive it writes inline, an object kind it writes by id, or `undefined` for one it cannot write. */
-type HeapKind = "primitive" | "array" | "object" | "date" | "map" | "set";
-
-function heapKindOf(v: unknown): HeapKind | undefined {
-  if (v === undefined || v === null || typeof v === "boolean" || typeof v === "string" || typeof v === "number") return "primitive";
-  if (typeof v !== "object") return undefined;
-  if (Array.isArray(v)) return "array";
-  const tag = Object.prototype.toString.call(v);
-  if (tag === "[object Date]") return "date";
-  if (tag === "[object Map]") return "map";
-  if (tag === "[object Set]") return "set";
-  // A PLAIN object, from any realm: its prototype is null, or an `Object.prototype` (whose own is null).
-  const proto = Object.getPrototypeOf(v) as object | null;
-  return proto === null || Object.getPrototypeOf(proto) === null ? "object" : undefined;
-}
-
-function childrenOf(obj: object, kind: HeapKind | undefined): unknown[] {
-  if (kind === "array") return [...(obj as unknown[])];
-  if (kind === "map") return [...(obj as Map<unknown, unknown>)].flat();
-  if (kind === "set") return [...(obj as Set<unknown>)];
-  if (kind === "object") return Object.keys(obj).map((k) => (obj as Record<string, unknown>)[k]);
-  return [];
 }
 
 function describe(v: unknown): string {

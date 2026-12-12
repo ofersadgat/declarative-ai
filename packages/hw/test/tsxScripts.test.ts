@@ -15,6 +15,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import "./verifyTracking.js";
 import { hostFunction, MapSessionStore, withRecord, withSessionPosition, type ExecServices, type FunctionInputs, type InlineFamily, type JsonValue, type ResolvedValue, type Signature } from "@declarative-ai/exec";
 import { SchemaValidator } from "@declarative-ai/validate";
 import { canvasStates, canvasScriptCompiler, type JsonCanvas } from "../src/canvas.js";
@@ -439,6 +440,32 @@ export default async function f() {
     expect(r.hub.handle(drawing.drawingId, "oninc", [() => 1])).toMatchObject({ error: expect.stringMatching(/no wire form/) });
     r.hub.close(drawing.drawingId);
     expect((await running).outputs).toEqual({ result: 5 });
+  });
+
+  it("that writes INSIDE a variable's object redraws: the compiler touched the object it wrote (SPEC §4.8)", async () => {
+    const r = await runner(
+      `function List({ items }: { items: string[]; onAdd: (text: string) => void }) { return <ul>{items.join(",")}</ul>; }
+export default async function f() {
+  const todo = { items: [] as string[], added: 0 };
+  const d = renderUI(<List items={todo.items} onAdd={(text: string) => { todo.items.push(text); todo.added++; }} />);
+  await untilClosed(d);
+  return todo;
+}`,
+      () => "unused",
+    );
+    // The handler is compiled like the script: its writes touch the object written.
+    expect([...Object.values(r.script.documents)].map((d) => JSON.stringify(d)).join("")).toMatch(/__wrote\(\(\$w\d+ = \$scope\.todo\.items\)\.push/);
+    const running = r.engine.run({ inputs: {} });
+    await until(() => r.hub.drawings().length === 1, "the drawing");
+    const drawing = r.hub.drawings()[0]!;
+    expect(r.hub.handle(drawing.drawingId, "onadd", ["milk"])).toEqual({ ok: true });
+    await until(() => of(r.events(), "ui.redrawn").length === 1, "the redraw");
+    expect(rootElement(r.hub.drawings()[0]).props["items"]).toEqual(["milk"]);
+    expect(r.hub.handle(drawing.drawingId, "onadd", ["eggs"])).toEqual({ ok: true });
+    await until(() => of(r.events(), "ui.redrawn").length === 2, "the second redraw");
+    expect(rootElement(r.hub.drawings()[0]).props["items"]).toEqual(["milk", "eggs"]);
+    r.hub.close(drawing.drawingId);
+    expect((await running).outputs).toEqual({ items: ["milk", "eggs"], added: 2 });
   });
 
   it("hands back what it closed over that is no variable — an item of the list the element maps", async () => {

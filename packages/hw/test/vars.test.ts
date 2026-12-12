@@ -8,6 +8,7 @@
  * script compiler's own spelling of it is not what these tests are about.
  */
 import { describe, expect, it } from "vitest";
+import "./verifyTracking.js";
 import { hostFunction, type ExecServices, type FunctionInputs, type InlineFamily, type ResolvedValue, type Signature } from "@declarative-ai/exec";
 import { SchemaValidator } from "@declarative-ai/validate";
 import { WorkflowEngine } from "../src/engine.js";

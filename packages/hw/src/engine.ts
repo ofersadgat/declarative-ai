@@ -475,7 +475,16 @@ export interface EngineConfig {
    * `snapshotEvery` is how many journaled writes pass between two `heap.snapshot` records (default
    * 64; 0 never snapshots), so a restore need not fold every write since the run began.
    */
-  vars?: { store?: VarStore; snapshotEvery?: number };
+  vars?: {
+    store?: VarStore;
+    snapshotEvery?: number;
+    /**
+     * VERIFY write tracking (SPEC §4.8): after every record of a write, walk the whole heap as a
+     * flush once did and throw a `WriteTrackingError` naming any write tracking missed. For tests —
+     * it costs what tracking saves. Default: on when the environment says `HW_VERIFY_TRACKING=1`.
+     */
+    verifyTracking?: boolean;
+  };
 }
 
 /**
@@ -1356,6 +1365,7 @@ export class WorkflowEngine {
       // A store keeps the root's variables — all of them, or those it says it `keeps` (a canvas file
       // keeps `canvas` alone, SPEC §5.5).
       config.vars?.store === undefined ? false : config.vars.store.keeps === undefined ? true : (name) => config.vars!.store!.keeps!(name),
+      { verify: config.vars?.verifyTracking ?? verifyTrackingFromEnv() },
     );
     if (config.versions !== undefined) {
       if (config.bundle.states[config.bundle.rootId] !== undefined) this.rootHash = versionOfStateId(config.bundle.rootId) ?? versionHashOf(config.bundle, config.bundle.rootId);
@@ -4541,17 +4551,14 @@ export class WorkflowEngine {
    * not counted as written. A root variable a `VarStore` keeps is handed to the store here.
    */
   private collectWrites(assigned: Iterable<string>, declared: readonly string[] = []): VarWrite[] {
-    const { objects, reach, changed, views } = this.varSpace.flush();
+    const { objects, reach, views, reaching } = this.varSpace.flush();
     const wrote = new Set(assigned);
     const keys = new Set<string>([...declared, ...wrote]);
-    for (const [key, ids] of reach) {
-      if (keys.has(key)) continue;
-      for (const id of ids) {
-        if (!changed.has(id)) continue;
-        keys.add(key);
-        this.varSpace.bump(key);
-        break;
-      }
+    // Every key that reaches a changed object — the heap keeps which, so none is walked to find out.
+    for (const key of reaching) {
+      if (keys.has(key) || this.varSpace.ownerOf(key) === undefined) continue;
+      keys.add(key);
+      this.varSpace.bump(key);
     }
     // A VIEW whose part reads differently was written too — its variable changed under it.
     for (const key of views) {
@@ -4644,7 +4651,7 @@ export class WorkflowEngine {
    * assignments collected, and what it wrote — assigned or mutated — held until the completion
    * journals it. A segment that throws keeps what it wrote before it did, as JavaScript does.
    */
-  private async runSegment<T>(instance: Instance, index: number | undefined, fn: () => Promise<T>): Promise<T> {
+  private async runSegment<T>(instance: Instance, index: number | undefined, fn: () => Promise<T>, beforeRecord?: () => void): Promise<T> {
     const scope = instance.scope;
     const outerSegment = scope.segment;
     const assigned = new Set<string>();
@@ -4658,6 +4665,7 @@ export class WorkflowEngine {
     let early: VarWrite[] = [];
     const recorded = (): Promise<T> => {
       const running = fn();
+      beforeRecord?.();
       early = this.collectWrites(assigned);
       assigned.clear();
       return running;
@@ -4667,8 +4675,33 @@ export class WorkflowEngine {
     } finally {
       scope.segment = outerSegment;
       this.activeSegments--;
+      beforeRecord?.();
       this.segmentStash.set(`${instance.id}\0${index ?? -1}`, { writes: mergeWrites(early, this.collectWrites(assigned)), by: scope.address });
     }
+  }
+
+  /**
+   * What a segment's code may have written that no touch names (SPEC §4.8): what it handed to code
+   * nobody tracks, and — when the code itself is not tracked (written by hand, or compiled before the
+   * compiler tracked writes) — everything it was handed and every variable it read. Each is walked
+   * in full at the segment's next record.
+   */
+  private untrackedRoots(instance: Instance, index: number | undefined, run: ScriptRunState, tracked: boolean, inputs: Record<string, unknown>): () => void {
+    return () => {
+      for (const obj of run.handed) this.varSpace.touchDeep(obj);
+      if (tracked) return;
+      const roots: unknown[] = Object.values(inputs);
+      for (const key of instance.callReads?.get(index ?? -1)?.keys() ?? []) roots.push(this.valueOfKey(key));
+      this.varSpace.touchDeepIn(roots);
+    };
+  }
+
+  /** A variable's value by key — for a VIEW, the value of the variable it is a part of. */
+  private valueOfKey(key: string): unknown {
+    const owner = this.varSpace.ownerOf(key);
+    if (owner === undefined) return undefined;
+    const decl = owner.scope.own.get(owner.name);
+    return owner.scope.target[decl?.view !== undefined ? decl.view.of : owner.name];
   }
 
   private async recordingReadsAsync<T>(scope: VarScope, into: Map<string, number>, fn: () => Promise<T>): Promise<T> {
@@ -6125,9 +6158,15 @@ export class WorkflowEngine {
     try {
       const services = await this.servicesFor(resourceKey, instance, toolsOrFailure.tools, session, toolsOrFailure.gate, scope, op.kind, toolsOrFailure.authored, siteKey);
       const within = op.kind === "function" ? this.functionHost(instance, `${op.functionRef}@${scope.sequence}`) : <T,>(fn: () => T): T => fn();
-      const handle = within(() => this.operations.start(rendered, services));
-      onHandle?.(handle);
-      outcome = await handle.result;
+      // A registered function is code nobody compiled: its arguments are walked while it runs (SPEC §4.8).
+      const release = op.kind === "function" ? this.varSpace.hold(Object.values(literal.values)) : () => undefined;
+      try {
+        const handle = within(() => this.operations.start(rendered, services));
+        onHandle?.(handle);
+        outcome = await handle.result;
+      } finally {
+        release();
+      }
     } catch (e) {
       return { error: `executor rejected: ${(e as Error).message}` };
     }
@@ -6181,7 +6220,9 @@ export class WorkflowEngine {
       }
       // A state with several entries is told which; one with a single entry starts at it by default.
       const entry = typeof opInputs[SCRIPT_CONTROL.entry] === "number" ? (opInputs[SCRIPT_CONTROL.entry] as number) : undefined;
-      value = await this.runSegment(instance, index, () => runWithScriptHost(this.scriptHost(instance, run), () => segment(vars, entry, instance.scope.proxy)));
+      // Code the compiler tracks writes in says so (`$tracksWrites`); any other is walked over what it read.
+      const roots = this.untrackedRoots(instance, index, run, segment.tracksWrites === true, vars);
+      value = await this.runSegment(instance, index, () => runWithScriptHost(this.scriptHost(instance, run), () => segment(vars, entry, instance.scope.proxy)), roots);
     } catch (e) {
       if (instance.abort.signal.aborted || instance.timedOut) {
         this.journalStash(instance, index);
@@ -6280,6 +6321,11 @@ export class WorkflowEngine {
         if (holder !== undefined) holder.config = drawn;
       },
       recorded: (name, fn) => this.scriptRecorded(instance, run, name, fn),
+      // What the code handed to code nobody tracks: walked again at the segment's last record, since
+      // that code may write it after it returns (an async function, after its first `await`).
+      handed: (obj) => {
+        run.handed.add(obj);
+      },
       // `renderUI(<…/>)` (SCRIPTS.md §19): drawn at once — a render, not a call — and its id recorded,
       // so a replay of the segment draws nothing twice (a loaded run draws it again from the journal).
       draw: (fn, elementId, captured, scopeState, config) => {
@@ -6603,7 +6649,15 @@ export class WorkflowEngine {
     const operationId = tryScopedId(tryHashOperation(dispatched), scope);
     // A function module may call the script hooks (SCRIPTS.md §11, `"function"` mode): it runs inside
     // a host for THIS instance, so an `llm()` it makes is dispatched and recorded here.
-    const outcome = await this.functionHost(instance, `${op.functionRef}@${scope.sequence}`)(() => this.operations.start(dispatched, services)).result;
+    // A registered function is code nobody compiled: what it is handed — its inputs, and the variables
+    // they were read from — is walked at every record until it returns, and at the one after (SPEC §4.8).
+    const release = this.varSpace.hold([...Object.values(opInputs), ...[...(instance.callReads?.get(index ?? -1)?.keys() ?? [])].map((key) => this.valueOfKey(key))]);
+    let outcome: Awaited<ReturnType<Executor<ExecServices, WorkflowMetrics>["start"]>["result"]>;
+    try {
+      outcome = await this.functionHost(instance, `${op.functionRef}@${scope.sequence}`)(() => this.operations.start(dispatched, services)).result;
+    } finally {
+      release();
+    }
     // An impl that reports what it cost (a delegated agent bills inside its own loop) rolls up here,
     // exactly as a prompt op's outcome does — otherwise the spend of the most expensive thing in the
     // graph is the one thing the run's metrics never see. `childLlmCalls` counts LLM calls: a prompt op
@@ -7667,4 +7721,10 @@ function scriptCodeOf(def: LoadedState): { code: string; file: string } | undefi
     if (typeof code === "string" && typeof file === "string") return { code, file };
   }
   return undefined;
+}
+
+/** Whether the environment asks for write tracking to be VERIFIED — `HW_VERIFY_TRACKING=1` (SPEC §4.8). */
+function verifyTrackingFromEnv(): boolean {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  return env?.HW_VERIFY_TRACKING === "1" || env?.HW_VERIFY_TRACKING === "true";
 }
