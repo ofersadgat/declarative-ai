@@ -105,3 +105,6 @@ export * from "./vars.js";
 export { isHeapObject, takeWriteTrackingMisses, touched, type TrackingHeap } from "./writeTracking.js";
 export * from "./engine.js";
 export * from "./executor.js";
+// Durable runs (SPEC §10.3): a file journal and record store to choose from, every call recorded, and
+// the fold that turns them back into the machine `loadRun` continues.
+export * from "./durable.js";

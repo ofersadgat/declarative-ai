@@ -12,8 +12,9 @@ Status: implemented — 2026-07-22 (canonical; supersedes `JaiRA/AI-EXEC-DESIGN.
 > non-blocking follow-ups are tracked in §10.
 > Notes: the hw engine
 > executes runs in-process and emits a full `EngineEvent` stream through the
-> `Persistence` port — step-level durable resume is future work
-> (`sessionResume: false`); a function operation reached with no matching function
+> `Persistence` port; a stopped run is continued by folding that journal and the call records
+> into the machine `loadRun` constructs (`durable.ts`: `FileJournal`, `FileRecordStore`,
+> `recordedExecutors`, `foldRun`) — `sessionResume: false` still; a function operation reached with no matching function
 > registered is run-fatal (a rejecting function stays a state-level failure), while
 > how interaction flows — block, auto-approve, refuse in a search context — is the
 > workflow designer's composition through the registered functions, not an executor
@@ -1594,7 +1595,8 @@ package stays edge-safe when the feature is unused.
   findmyprompt `artifacts/factories.ts` at the swap.
 - **Engine embedding assumptions.** `@declarative-ai/hw` must never acquire
   Electron/SQLite hard dependencies — better-sqlite3 stays behind
-  `Persistence` (implemented JaiRA-side).
+  `Persistence`: hw ships JSON-lines files and memory (`durable.ts`), a host with a database writes
+  its own and folds it with the same `foldRun` (JaiRA keeps SQLite).
 - **Repair vs findmyprompt eval semantics.** Repair is opt-in per composition
   (`withRetry({ validation: { feedback: true } })`, default off) to avoid perturbing its statistical
   discipline; JaiRA turns it on.
