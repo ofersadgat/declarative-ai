@@ -336,6 +336,18 @@ function publishedOfRef(ref: string | undefined): PublishedSession | undefined {
 
 export type CallResult = { value: ResolvedValue } | { error: string; failure?: Failure };
 
+/**
+ * A piece of what a state's prompt is writing, as its executor reports it (`output_partial`) — the
+ * answer on its way, for a host that shows it as it comes. `text` is the new piece, not the whole.
+ */
+export interface OperationPartial {
+  instanceId: string;
+  stateId: string;
+  /** Which call of an operation LIST (SPEC §7.1d); absent for a single operation. */
+  index?: number;
+  text: string;
+}
+
 export interface EngineConfig {
   bundle: WorkflowBundle;
   /**
@@ -405,6 +417,12 @@ export interface EngineConfig {
    */
   newInstanceId?: () => string;
   onEvent?: (event: EngineEvent) => void;
+  /**
+   * What each state's prompt writes, as it writes it ({@link OperationPartial}). A tap like `onEvent`,
+   * and like it never allowed to change the run — but never journaled: the answer is recorded once, when
+   * it lands, and a piece of it is only how it looked on the way. Absent, nothing reads the stream.
+   */
+  onPartial?: (partial: OperationPartial) => void;
   /** Tool-call permissions (DESIGN §5.1, "Permissions: two orthogonal axes"). `approve` collects a human decision on `ask`
    *  (the interactive gate); absent ⇒ a state's tools run UNGUARDED. `baseline` is the workflow-wide default
    *  policy; `process` is the host-owned overlay carrying `always` decisions across runs in one process;
@@ -1522,6 +1540,25 @@ export class WorkflowEngine {
     if (event.type === "instance.terminated" && this.uiDrawings.size > 0) {
       for (const [id, drawing] of this.uiDrawings) if (drawing.owner.id === event.instanceId) this.uiDrawings.delete(id);
       this.wakeClosed();
+    }
+  }
+
+  /**
+   * Hand each piece of a prompt's answer to `onPartial` as it arrives. The stream is the handle's one
+   * consumer's, and this is it; a listener that throws, or a stream that cannot be read, changes nothing.
+   */
+  private async tapPartials(handle: { events: AsyncIterable<{ type: string; text?: string }> }, instance: Instance, index: number | undefined): Promise<void> {
+    try {
+      for await (const event of handle.events) {
+        if (event.type !== "output_partial" || typeof event.text !== "string" || event.text.length === 0) continue;
+        try {
+          this.config.onPartial?.({ instanceId: instance.id, stateId: instance.stateId, ...(index !== undefined ? { index } : {}), text: event.text });
+        } catch {
+          // An observer's bug is the observer's.
+        }
+      }
+    } catch {
+      // A stream already taken, or one that broke: the answer still lands through `result`.
     }
   }
 
@@ -7020,7 +7057,9 @@ export class WorkflowEngine {
     const operationId = tryScopedId(tryHashOperation(resolvedOp), scope);
     let outcome;
     try {
-      outcome = await promptExecutor.start(resolvedOp, services).result;
+      const handle = promptExecutor.start(resolvedOp, services);
+      if (this.config.onPartial !== undefined) void this.tapPartials(handle, instance, index);
+      outcome = await handle.result;
     } catch (e) {
       // An executor must not reject for unit failures; a rejection is a bug — normalized here so the
       // workflow still degrades per SPEC §3.3.
