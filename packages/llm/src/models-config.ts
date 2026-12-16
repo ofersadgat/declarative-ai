@@ -65,8 +65,72 @@ export interface ModelsConfig {
   presets?: Record<string, Record<string, unknown>>;
 }
 
-/** The route prefixes the `routes` block may configure. */
-export const MODEL_ROUTE_KEYS = ["anthropic", "openai", "openrouter", "local", "embedded"] as const;
+/**
+ * The coding agents' CLI routes (`claude-cli/sonnet`, `codex-cli/default`): each runs a binary that signs
+ * itself in, so the `routes` block can turn one off or name the key it reads, and nothing else. The same
+ * keys, in the same order, as `@declarative-ai/agents-cli`'s `AGENT_CLI_ROUTE_KEYS` (which depends on
+ * this package, so the list lives here and that one must match it).
+ */
+export const AGENT_ROUTE_KEYS = ["claude-cli", "codex-cli", "gemini-cli", "antigravity-cli", "muse-code", "opencode"] as const;
+export type AgentRouteKey = (typeof AGENT_ROUTE_KEYS)[number];
+
+/**
+ * How far an agent route's PROMPT mode (the CLI as a model behind a prompt) keeps it from acting,
+ * strongest first:
+ *
+ *  - `tools-off` — started with no tools at all (claude's `--tools ""`, gemini's empty core-tool list,
+ *    opencode's deny-everything rules): it can only answer;
+ *  - `read-only-sandbox` — its tools cannot be switched off, so it runs in a sandbox that cannot write
+ *    (codex's `read-only`): it can still READ the machine and run read-only commands;
+ *  - `unenforced` — neither is known to be possible: it keeps its own tools under its own defaults.
+ */
+export type PromptSafety = "tools-off" | "read-only-sandbox" | "unenforced";
+
+/** {@link PromptSafety}, strongest first. */
+export const PROMPT_SAFETY_ORDER: readonly PromptSafety[] = ["tools-off", "read-only-sandbox", "unenforced"];
+
+/** Does `safety` reach at least `minimum`? */
+export function promptSafetyAtLeast(safety: PromptSafety, minimum: PromptSafety): boolean {
+  return PROMPT_SAFETY_ORDER.indexOf(safety) <= PROMPT_SAFETY_ORDER.indexOf(minimum);
+}
+
+/** What an agent route's prompt mode can promise, as data and as a line a person reads. */
+export interface AgentRoutePrompt {
+  safety: PromptSafety;
+  /** Can the CLI's own tools be switched off entirely? */
+  toolsCanBeDisabled: boolean;
+  /** One line for a person choosing a model: what the prompt mode does and does not prevent. */
+  note: string;
+}
+
+/**
+ * Each agent route's prompt mode, as `@declarative-ai/agents-cli`'s `AGENT_CLI_ROUTES[key].prompt` runs
+ * it (that registry spreads these, so the two cannot drift). Kept here, beside the keys, so a page that
+ * only draws the routes (a renderer, which cannot load the CLIs' process code) says the same.
+ */
+export const AGENT_ROUTE_PROMPTS: Readonly<Record<AgentRouteKey, AgentRoutePrompt>> = {
+  "claude-cli": { safety: "tools-off", toolsCanBeDisabled: true, note: 'Runs your signed-in claude command with its tools switched off (`--tools ""`).' },
+  "codex-cli": {
+    safety: "read-only-sandbox",
+    toolsCanBeDisabled: false,
+    note: "codex cannot switch its tools off; it runs in its read-only sandbox instead, so it cannot write but can still read files and run read-only commands.",
+  },
+  "gemini-cli": { safety: "tools-off", toolsCanBeDisabled: true, note: "Runs gemini with no built-in tools (an empty core-tool list in its system settings) and no MCP servers." },
+  "antigravity-cli": {
+    safety: "unenforced",
+    toolsCanBeDisabled: false,
+    note: "agy's tools cannot be switched off here. Run without accepting edits, a headless run declines what it would ask about, but it keeps its own tools and can read.",
+  },
+  "muse-code": {
+    safety: "unenforced",
+    toolsCanBeDisabled: false,
+    note: "muse's tools cannot be switched off here; it runs in its own sandbox without asking, and what that sandbox allows is not known here.",
+  },
+  opencode: { safety: "tools-off", toolsCanBeDisabled: true, note: "Runs opencode as an agent whose every tool call is denied, with the repository's own opencode settings ignored." },
+};
+
+/** The route prefixes the `routes` block may configure: the model APIs, a local server, embedded weights, and every agent's CLI. */
+export const MODEL_ROUTE_KEYS = ["anthropic", "openai", "openrouter", "local", "embedded", ...AGENT_ROUTE_KEYS] as const;
 
 /** Which of a route's fields belong to it, so a misplaced one is refused rather than ignored. */
 export const ROUTE_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -75,6 +139,7 @@ export const ROUTE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   openrouter: ["enabled", "credential"],
   local: ["enabled", "credential", "baseURL", "headers", "supportsStructuredOutputs", "serve"],
   embedded: ["enabled", "weights"],
+  ...Object.fromEntries(AGENT_ROUTE_KEYS.map((key) => [key, ["enabled", "credential"]])),
 };
 
 /**

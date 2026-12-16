@@ -23,6 +23,7 @@ import {
   type ReasoningEffort,
 } from "@declarative-ai/llm";
 import { defaultSpawn, type AgentProcess, type SpawnProcess } from "./process.js";
+import { runToEnd } from "./genericCli.js";
 
 export interface AgentModelsProbeOptions {
   /** The binary to ask. Default `claude` / `codex`. */
@@ -255,4 +256,46 @@ export async function probeCodexModels(options: AgentModelsProbeOptions = {}): P
 /** A catalog source over {@link probeCodexModels} — for `refreshModelCatalog`. */
 export function codexModelsSource(options: AgentModelsProbeOptions = {}): CatalogSource {
   return { name: `${options.route ?? "codex-cli"}-models`, fetchRows: () => probeCodexModels(options) };
+}
+
+// --- opencode -----------------------------------------------------------------
+
+/**
+ * `opencode models`' output as rows under `route`: one `provider/model` id per line — the id `opencode
+ * run -m` takes, so it is the row's `model` whole (`opencode/anthropic/claude-sonnet-4-5`). Lines that
+ * are not an id (a banner, a blank) are skipped. No levels: opencode does not say what each model takes.
+ */
+export function openCodeModelRows(text: string, route = "opencode"): ModelInfoInterface[] {
+  const rows = new Map<string, ModelInfoInterface>();
+  for (const raw of text.split(/\r?\n/)) {
+    // eslint-disable-next-line no-control-regex
+    const line = raw.replace(/\u001b\[[0-9;]*m/g, "").trim();
+    if (!/^[A-Za-z0-9][\w.-]*\/\S+$/.test(line) || rows.has(line)) continue;
+    const slash = line.indexOf("/");
+    const provider = line.slice(0, slash);
+    const id = line.slice(slash + 1);
+    rows.set(line, { route, model: line, provider, label: id, source: "opencode-models", canonicalId: canonicalIdFor(id) });
+  }
+  return [...rows.values()];
+}
+
+/** Ask opencode for its models: `opencode models`, which lists every provider/model it is signed in to. No prompt is sent. */
+export async function probeOpenCodeModels(options: AgentModelsProbeOptions = {}): Promise<ModelInfoInterface[]> {
+  const spawn = options.spawn ?? (await defaultSpawn());
+  const command = options.command ?? "opencode";
+  const result = await runToEnd(spawn, [command, "models"], {
+    ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+    ...(options.env !== undefined ? { env: options.env } : {}),
+    timeoutMs: options.timeoutMs ?? 20_000,
+    ...(options.signal !== undefined ? { signal: options.signal } : {}),
+  });
+  if (result.launchFailure !== undefined) throw new Error(`${command} could not be started: ${result.launchFailure.message}`);
+  if (result.timedOut) throw new Error(`${command} models did not answer in time`);
+  if (result.code !== 0) throw new Error(`${command} models exited ${result.code}${result.stderr !== undefined ? `: ${result.stderr}` : ""}`);
+  return openCodeModelRows(result.stdout, options.route ?? "opencode");
+}
+
+/** A catalog source over {@link probeOpenCodeModels}. Lenient: a long list from many providers. */
+export function openCodeModelsSource(options: AgentModelsProbeOptions = {}): CatalogSource {
+  return { name: `${options.route ?? "opencode"}-models`, fetchRows: () => probeOpenCodeModels(options), lenient: true };
 }

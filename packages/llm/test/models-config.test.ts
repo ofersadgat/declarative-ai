@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelRouterOptions, parseModelsConfig } from "@declarative-ai/llm/models-config";
+import { AGENT_ROUTE_KEYS, modelRouterOptions, parseModelsConfig } from "@declarative-ai/llm/models-config";
 
 describe("the models block", () => {
   it("parses routes and presets, and refuses a field a route does not have", () => {
@@ -11,6 +11,10 @@ describe("the models block", () => {
     expect(models.presets?.["coder"]).toEqual({ model: { candidates: ["claude-cli/sonnet", "local/qwen3"], choose: "first-available" } });
     expect(() => parseModelsConfig({ routes: { anthropic: { baseURL: "x" } } })).toThrow(/config\.models\.routes\.anthropic\.baseURL is not a setting/);
     expect(() => parseModelsConfig({ routes: { nowhere: {} } })).toThrow(/unknown route/);
+    // Every agent's CLI route may be turned off, or name the key it reads; nothing else.
+    for (const key of AGENT_ROUTE_KEYS) expect(parseModelsConfig({ routes: { [key]: { enabled: false } } }).routes?.[key]).toEqual({ enabled: false });
+    expect(parseModelsConfig({ routes: { "codex-cli": { credential: "OPENAI_API_KEY" } } }).routes?.["codex-cli"]).toEqual({ credential: "OPENAI_API_KEY" });
+    expect(() => parseModelsConfig({ routes: { "gemini-cli": { baseURL: "x" } } })).toThrow(/is not a setting the 'gemini-cli' route has/);
     expect(() => parseModelsConfig({ routes: { anthropic: { credential: "sk ant" } } })).toThrow(/looks like a secret VALUE/);
     expect(() => parseModelsConfig({ presets: { a: { model: "b" }, b: {} } })).toThrow(/names the preset 'b'/);
     expect(() => parseModelsConfig({ routes: 3 }, "settings.models")).toThrow("settings.models.routes must be an object");

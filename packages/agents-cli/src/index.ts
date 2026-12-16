@@ -25,3 +25,7 @@ export * from "./cliExecutor.js";
 export * from "./claudeUsageProbe.js";
 export * from "./codexUsage.js";
 export * from "./agentModels.js";
+// Every other coding-agent CLI, by argv template (gemini, agy, muse, opencode), and the one registry of
+// route keys an app builds its prompt routes from.
+export * from "./genericCli.js";
+export * from "./agentRoutes.js";
