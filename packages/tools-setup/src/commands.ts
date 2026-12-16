@@ -5,7 +5,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { win32 } from "node:path";
 
 export interface CommandOptions {
   cwd?: string;
@@ -66,7 +66,8 @@ export function windowsCommand(command: string, env: Readonly<Record<string, str
   const named = exts.some((ext) => command.toLowerCase().endsWith(ext.toLowerCase()));
   for (const dir of (env["PATH"] ?? env["Path"] ?? "").split(";").filter(Boolean)) {
     for (const name of named ? [command] : exts.map((ext) => command + ext.toLowerCase())) {
-      const path = join(dir, name);
+      // win32.join, so the path is a Windows one wherever this runs (CI tests it on Linux).
+      const path = win32.join(dir, name);
       if (exists(path)) return path;
     }
   }
