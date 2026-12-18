@@ -149,6 +149,115 @@ describe("a setup's bring from a repository", { timeout: 90_000 }, () => {
   });
 });
 
+describe("a setup's bring from a repository without its history", { timeout: 90_000 }, () => {
+  const same = (bare: string) => (remote: string) => remote === bare;
+  const fails = (cwd: string, ...args: string[]): boolean => {
+    try {
+      execFileSync("git", args, { cwd, stdio: "ignore" });
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
+  it("makes a missing folder a new repository of the files at a commit: one commit, base, no remote, no shallow history", async () => {
+    const { bare, first } = sdkForge();
+    const dir = join(scratch(), "bench", "task");
+    const result = await checkoutRepository({ url: bare, ref: first, dir, sameRepository: same(bare), history: "none" }, { exec });
+    expect(result).toMatchObject({ made: "fresh", source: first, files: 2 });
+    expect(readFileSync(join(dir, "sdk.txt"), "utf8")).toBe("one\n");
+    expect(readFileSync(join(dir, "lib", "a.js"), "utf8")).toBe("a\n");
+    expect(git(dir, "log", "--format=%s")).toBe("base");
+    expect(git(dir, "rev-parse", "HEAD")).toBe(result.head);
+    expect(git(dir, "rev-parse", "HEAD^{tree}")).toBe(git(bare, "rev-parse", `${first}^{tree}`));
+    expect(git(dir, "symbolic-ref", "--short", "HEAD")).toBe("main");
+    expect(git(dir, "remote")).toBe("");
+    expect(git(dir, "status", "--porcelain")).toBe("");
+    expect(existsSync(join(dir, ".git", "shallow"))).toBe(false);
+    expect(fails(dir, "cat-file", "-t", first)).toBe(true);
+    // What the agent does is what `git diff base` shows.
+    writeFileSync(join(dir, "sdk.txt"), "changed\n");
+    expect(git(dir, "diff", "--stat", result.head)).toContain("sdk.txt");
+  });
+
+  it("leaves a workspace that already holds that base as it is, changes and all", async () => {
+    const { bare, first } = sdkForge();
+    const dir = join(scratch(), "task");
+    const made = await checkoutRepository({ url: bare, ref: first, dir, sameRepository: same(bare), history: "none" }, { exec });
+    writeFileSync(join(dir, "sdk.txt"), "the agent's\n");
+    const again = await checkoutRepository({ url: bare, ref: first, dir, sameRepository: same(bare), history: "none" }, { exec });
+    expect(again).toEqual({ made: "already", head: made.head, source: first });
+    expect(readFileSync(join(dir, "sdk.txt"), "utf8")).toBe("the agent's\n");
+    git(dir, "commit", "-q", "-am", "the agent's");
+    expect((await checkoutRepository({ url: bare, ref: first, dir, sameRepository: same(bare), history: "none" }, { exec })).made).toBe("already");
+    expect(readFileSync(join(dir, "sdk.txt"), "utf8")).toBe("the agent's\n");
+  });
+
+  it("makes the same base from the same commit, wherever and whenever, at a tag as at its hash", async () => {
+    const { bare, first, second } = sdkForge();
+    const one = await checkoutRepository({ url: bare, ref: first, dir: join(scratch(), "a"), sameRepository: same(bare), history: "none" }, { exec });
+    const two = await checkoutRepository({ url: bare, ref: "v1", dir: join(scratch(), "b"), sameRepository: same(bare), history: "none" }, { exec });
+    expect(two).toMatchObject({ made: "fresh", source: first });
+    expect(two.head).toBe(one.head);
+    // A hash cut short is no ref a server hands out: a full clone in scratch, moved to it, makes the same base.
+    const short = await checkoutRepository({ url: bare, ref: first.slice(0, 10), dir: join(scratch(), "d"), sameRepository: same(bare), history: "none" }, { exec });
+    expect(short).toMatchObject({ made: "fresh", source: first, head: one.head });
+    const dir = join(scratch(), "c");
+    const later = await checkoutRepository({ url: bare, ref: "v2", dir, sameRepository: same(bare), history: "none" }, { exec });
+    expect(later.source).toBe(second);
+    expect(later.head).not.toBe(one.head);
+    expect(readFileSync(join(dir, "sdk.txt"), "utf8")).toBe("two\n");
+  });
+
+  it("fetches from a mirror first, so a host can serve it from a clone of its own", async () => {
+    const { bare, first } = sdkForge();
+    const dir = join(scratch(), "task");
+    const nowhere = join(scratch(), "not-a-repository.git");
+    const result = await checkoutRepository({ url: nowhere, mirror: bare, ref: first, dir, sameRepository: same(bare), history: "none" }, { exec });
+    expect(result).toMatchObject({ made: "fresh", source: first });
+    expect(readFileSync(join(dir, "sdk.txt"), "utf8")).toBe("one\n");
+    expect(git(dir, "remote")).toBe("");
+  });
+
+  it("keeps in base a file the repository tracks though its .gitignore matches it", async () => {
+    const root = scratch();
+    const seed = join(root, "seed");
+    mkdirSync(join(seed, "dist"), { recursive: true });
+    git(seed, "init", "-q", "-b", "main");
+    writeFileSync(join(seed, ".gitignore"), "dist/\n");
+    writeFileSync(join(seed, "dist", "keep.js"), "kept\n");
+    writeFileSync(join(seed, "a.txt"), "a\n");
+    git(seed, "add", "-f", ".");
+    git(seed, "commit", "-q", "-m", "one");
+    const sha = git(seed, "rev-parse", "HEAD");
+    const dir = join(root, "task");
+    const result = await checkoutRepository({ url: seed, ref: sha, dir, sameRepository: same(seed), history: "none" }, { exec });
+    expect(result.made).toBe("fresh");
+    expect(git(dir, "ls-files")).toBe([".gitignore", "a.txt", "dist/keep.js"].join("\n"));
+    expect(git(dir, "status", "--porcelain")).toBe("");
+  });
+
+  it("writes into a folder that is there: one with no .git becomes a repository of base, one with its own .git keeps it", async () => {
+    const { bare, first } = sdkForge();
+    const plain = scratch();
+    writeFileSync(join(plain, "notes.txt"), "mine\n");
+    writeFileSync(join(plain, "sdk.txt"), "old\n");
+    const written = await checkoutRepository({ url: bare, ref: first, dir: plain, sameRepository: same(bare), history: "none" }, { exec });
+    expect(written).toMatchObject({ made: "written", source: first, files: 2 });
+    expect(git(plain, "log", "--format=%s")).toBe("base");
+    expect(git(plain, "rev-parse", "HEAD")).toBe(written.head);
+    expect(readFileSync(join(plain, "sdk.txt"), "utf8")).toBe("one\n");
+    expect(git(plain, "status", "--porcelain")).toBe("?? notes.txt");
+
+    const { work } = forgeAndClone();
+    const head = git(work, "rev-parse", "HEAD");
+    const intoOwn = await checkoutRepository({ url: bare, ref: first, dir: work, sameRepository: same(bare), history: "none" }, { exec });
+    expect(intoOwn).toEqual({ made: "written", head: first, source: first, files: 2 });
+    expect(git(work, "rev-parse", "HEAD")).toBe(head);
+    expect(readFileSync(join(work, "sdk.txt"), "utf8")).toBe("one\n");
+  });
+});
+
 describe("a setup's remove", { timeout: 90_000 }, () => {
   it("removes what the patterns match — a folder whole, a name at any depth, an anchored path — and never .git", async () => {
     const dir = scratch();

@@ -157,9 +157,11 @@ export interface SetupRunContext extends SetupReadContext {
   bring(request: { patterns: string[]; from?: string }): Promise<number>;
   /**
    * Put a repository at a ref in a folder relative to the workspace — a `bring` from a repository, or a
-   * CI part's second checkout — and say what it came to.
+   * CI part's second checkout — and say what it came to. `history: "none"` (a bring's own, never a CI
+   * part's): the files at the ref and none of the history, a workspace of their own a new repository
+   * with one commit, `base` (as `checkoutRepository` does it).
    */
-  checkout(request: { url: string; ref?: string; path: string }): Promise<string>;
+  checkout(request: { url: string; ref?: string; path: string; history?: "none" }): Promise<string>;
   /**
    * The workspace's container, for a container step; absent, such a step fails saying why. Once one is
    * up, `place` and `tools` are the container's for the steps that follow.
@@ -193,7 +195,7 @@ export function setupStepLabel(step: PlannedStep | DelegatedStep): string {
     const repository = repositorySourceOf(step.from);
     if (repository === undefined) return `Bring ${step.bring.join(", ")}`;
     const into = step.bring[0] === "." || step.bring[0] === "./" ? "the workspace" : step.bring[0]!;
-    return `Bring ${repository.url}${repository.ref !== undefined ? ` at ${repository.ref}` : ""} into ${into}`;
+    return `Bring ${repository.url}${repository.ref !== undefined ? ` at ${repository.ref}` : ""} into ${into}${step.history === "none" ? " without its history" : ""}`;
   }
   if ("remove" in step) return `Remove ${step.remove.join(", ")}`;
   if ("clone" in step) return `Clone ${step.clone} into ${step.path}`;
@@ -325,7 +327,7 @@ function bringNeed(step: BringStep & { via: string[] }, ctx: SetupReadContext): 
   const label = setupStepLabel(step);
   const source = bringSourceOf(step);
   if (source === "machine") return { label, status: "brings" };
-  if (source === "repository") return { label, status: "writes", detail: "clones" };
+  if (source === "repository") return { label, status: "writes", detail: step.history === "none" ? "fetches the commit, no history" : "clones" };
   if (source === "data") return { label, status: "writes" };
   const names = source === "env" ? [step.env!] : templateNames(step.data_template!);
   const missing = ctx.secret === undefined ? [] : names.filter((name) => ctx.secret!(name) === undefined);
@@ -445,7 +447,7 @@ async function runOne(step: PlannedStep, label: string, ctx: SetupRunContext, ph
     }
     const repository = repositorySourceOf(step.from);
     if (repository !== undefined) {
-      const said = await ctx.checkout({ url: repository.url, ...(repository.ref !== undefined ? { ref: repository.ref } : {}), path: step.bring[0]! });
+      const said = await ctx.checkout({ url: repository.url, ...(repository.ref !== undefined ? { ref: repository.ref } : {}), path: step.bring[0]!, ...(step.history !== undefined ? { history: step.history } : {}) });
       return { label, status: "done", detail: said };
     }
     const count = await ctx.bring({ patterns: step.bring, ...(step.from !== undefined ? { from: step.from } : {}) });

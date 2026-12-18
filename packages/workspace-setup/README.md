@@ -6,7 +6,7 @@ A setup file (`setup.json` or `setup.yaml`, in a folder the host chooses) names 
 
 - `install` a tool, at a version given or read from a file (`.nvmrc`, `package.json`'s `packageManager`, ...)
 - `run` a command line, with an optional `check` that skips it, `cwd`, `env`, `optional`
-- `bring` files git ignores from a machine that has them; a repository at a ref (`from: "<url>#<ref>"`), into the folder `bring` names (`"."` is the workspace root); or a file written from `data`, `data_template` (`${NAME}` filled in from the machine's secrets) or `env` (one variable as the whole file)
+- `bring` files git ignores from a machine that has them; a repository at a ref (`from: "<url>#<ref>"`), into the folder `bring` names (`"."` is the workspace root), or with `history: "none"` its files at the ref and none of the history (a workspace of their own becomes a new repository with one commit, `base`, and no remote); or a file written from `data`, `data_template` (`${NAME}` filled in from the machine's secrets) or `env` (one variable as the whole file)
 - `remove` files by `.gitignore`-style patterns, the same on every machine
 - `use` what the project already has: part of a GitHub or GitLab CI job, a Dev Container, a version file, a compose file; `use: docker` or a Dev Container with `in: container` runs the steps after it inside the workspace's container
 - `target` another target's steps, opened in place
