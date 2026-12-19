@@ -20,7 +20,7 @@ import {
   type CliRun,
   type ForgeHttp,
   type ForgeRequest,
-} from "../src/index.js";
+} from "../../src/git/index.js";
 
 type Answer = { status?: number; body?: unknown; headers?: Record<string, string> };
 

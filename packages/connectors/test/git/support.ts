@@ -6,7 +6,7 @@
  * The fixtures were recorded by JaiRA, the connector's first host, so the comment marker and the
  * GitHub App here are JaiRA's: a host's words for "its own" and its app, injected as any host's are.
  */
-import type { CliRun, CredentialLookup, ForgeConnection, ForgeConnections } from "../src/index.js";
+import type { CliRun, CredentialLookup, ForgeConnection, ForgeConnections } from "../../src/git/index.js";
 
 /** The two connections a host typically starts with, named for their provider. */
 export const BUILTIN_FORGES: Record<string, ForgeConnection> = {

@@ -17,7 +17,7 @@ import {
   type ForgeHttp,
   type ForgeRequest,
   type ForgeResponse,
-} from "../src/index.js";
+} from "../../src/git/index.js";
 
 const GITHUB = deviceFlowEndpoints("github", { provider: "github", host: "github.com" });
 const GITLAB = deviceFlowEndpoints("gitlab", { provider: "gitlab", host: "gitlab.com" });

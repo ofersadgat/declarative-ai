@@ -1,6 +1,18 @@
 # @declarative-ai/connectors
 
-GitHub and GitLab connectors: one provider per forge over an injectable transport, connections checked against the host, and the browser sign-in.
+Connectors to outside services. Each connector is its own subpath, so a host imports only the one it
+uses:
+
+| Subpath | Service | What it does |
+| --- | --- | --- |
+| `@declarative-ai/connectors/git` | GitHub and GitLab | a provider per forge over an injectable transport (a token over `fetch`, or the signed-in `gh`/`glab` command line): repositories and branches, files at a ref, merge requests read, opened, commented on and merged, commits compared, pipelines, jobs, logs and artifacts; connections checked against the host; git's credentials for a push; the browser sign-in (RFC 8628 device flow) |
+| `@declarative-ai/connectors/git/model` | GitHub and GitLab | the same connector's vocabulary, browser-safe |
+
+Connectors to other services - issue trackers, chat - go beside `/git` as their own subpaths. The
+sign-in plumbing `/git` carries today (the device flow, the `CredentialLookup` port, the HTTP
+transport) is not git-specific; it moves to a common module when a second connector needs it.
+
+## `/git`: GitHub and GitLab
 
 The same `GitHubProvider` or `GitLabProvider` lists repositories and branches, reads files at a ref,
 opens, reads, comments on and merges merge requests (pull requests on GitHub), compares commits, and
@@ -12,10 +24,10 @@ reads pipelines, jobs, logs and artifacts - whichever way it reaches the forge. 
 npm i @declarative-ai/connectors
 ```
 
-## A connection, a provider, a check
+### A connection, a provider, a check
 
 ```ts
-import { checkForges, forgeAccess } from "@declarative-ai/connectors";
+import { checkForges, forgeAccess } from "@declarative-ai/connectors/git";
 
 const integrations = { forges: { github: { provider: "github", host: "github.com", credential: "GITHUB_TOKEN" } } };
 const secrets = { lookup: (name: string) => (process.env[name] ? { source: "environment", value: process.env[name]! } : undefined) };
@@ -36,7 +48,7 @@ A connection NAMES its token (`credential`) and never holds it. What is the host
 | `signedIn`, `githubApp` | where a browser sign-in stored a token, and the GitHub App a connection signs in through |
 | `places` | where, in the host's own words, connections are set up and tokens looked for |
 
-## Signing in through the browser
+### Signing in through the browser
 
 `deviceFlowEndpoints`, `requestDeviceCode`, `pollDeviceToken` and `refreshDeviceToken` run OAuth's
 device authorization grant (RFC 8628), pure over the transport and the clock. Nothing is stored: what
@@ -44,9 +56,11 @@ to do with the token is the caller's.
 
 ## Entry points
 
-- `@declarative-ai/connectors` - everything, for Node.
-- `@declarative-ai/connectors/model` - the vocabulary (requests, threads, pipelines, a git remote read
-  as a host and a project, connections and their checks), browser-safe.
+There is no root entry point: import a connector by its subpath.
+
+- `@declarative-ai/connectors/git` - the git connector, for Node.
+- `@declarative-ai/connectors/git/model` - its vocabulary (requests, threads, pipelines, a git remote
+  read as a host and a project, connections and their checks), browser-safe.
 
 ## Where it sits
 

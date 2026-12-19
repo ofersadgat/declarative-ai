@@ -1,9 +1,10 @@
 {
   "name": "@declarative-ai/connectors",
   "version": "0.1.0",
-  "description": "GitHub and GitLab connectors: one provider per forge over an injectable transport (a token over fetch, or the signed-in gh/glab command line), merge requests, threads, pipelines and jobs, repositories and files, connections checked against the host, and the browser sign-in (OAuth device flow). Secrets and process spawning come in through host-supplied ports.",
+  "description": "Connectors to outside services, one subpath each. /git: GitHub and GitLab - one provider per forge over an injectable transport (a token over fetch, or the signed-in gh/glab command line), merge requests, threads, pipelines and jobs, repositories and files, connections checked against the host, and the browser sign-in (OAuth device flow). Secrets and process spawning come in through host-supplied ports.",
   "keywords": [
     "declarative-ai",
+    "connectors",
     "github",
     "gitlab",
     "forge",
@@ -23,18 +24,16 @@
   },
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+    "./git": {
+      "types": "./dist/git/index.d.ts",
+      "default": "./dist/git/index.js"
     },
-    "./model": {
-      "types": "./dist/model.d.ts",
-      "default": "./dist/model.js"
+    "./git/model": {
+      "types": "./dist/git/model.d.ts",
+      "default": "./dist/git/model.js"
     },
     "./package.json": "./package.json"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "files": [
     "dist",
     "src"

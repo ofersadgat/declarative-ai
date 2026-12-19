@@ -6,7 +6,7 @@
  * fixtures are `*.git-tools.json` (built from the documented shapes) beside the recorded ones.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { ForgeError, forgeProvider, handleOfSummary, type RemoteHandle } from "../src/index.js";
+import { ForgeError, forgeProvider, handleOfSummary, type RemoteHandle } from "../../src/git/index.js";
 import { replayForge, type Replay } from "./replay.js";
 import { isOwn, signed } from "./support.js";
 

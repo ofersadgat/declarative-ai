@@ -6,7 +6,7 @@
  * from the documented shapes — each fixture's `_source` says which.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { checkForges, ForgeError, forgeForHost, forgeProvider, NoForgeConnection, type RemoteHandle } from "../src/index.js";
+import { checkForges, ForgeError, forgeForHost, forgeProvider, NoForgeConnection, type RemoteHandle } from "../../src/git/index.js";
 import { replayForge, type Replay } from "./replay.js";
 import { connections, envSecrets, isOwn, SIGNED_FIX } from "./support.js";
 

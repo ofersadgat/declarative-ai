@@ -28,8 +28,8 @@
       "@declarative-ai/tools-setup": ["packages/tools-setup/src/index.ts"],
       "@declarative-ai/workspace-setup": ["packages/workspace-setup/src/index.ts"],
       "@declarative-ai/workspace-setup/run": ["packages/workspace-setup/src/run.ts"],
-      "@declarative-ai/connectors": ["packages/connectors/src/index.ts"],
-      "@declarative-ai/connectors/model": ["packages/connectors/src/model.ts"]
+      "@declarative-ai/connectors/git": ["packages/connectors/src/git/index.ts"],
+      "@declarative-ai/connectors/git/model": ["packages/connectors/src/git/model.ts"]
     }
   }
 }

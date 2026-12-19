@@ -17,7 +17,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ForgeHttp, ForgeRequest, ForgeResponse } from "../src/http.js";
+import type { ForgeHttp, ForgeRequest, ForgeResponse } from "../../src/git/http.js";
 
 interface Match {
   method: string;

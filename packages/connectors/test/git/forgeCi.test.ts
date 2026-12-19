@@ -6,7 +6,7 @@
  * Nothing here reaches a network: `replayForge` throws on any request no fixture answers.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { ForgeError, forgeProvider } from "../src/index.js";
+import { ForgeError, forgeProvider } from "../../src/git/index.js";
 import { replayForge, type Replay } from "./replay.js";
 import { isOwn } from "./support.js";
 

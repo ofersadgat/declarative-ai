@@ -7,7 +7,7 @@
  * The HTTP is a stub answering `/user` and `/user/installations` alone: nothing reaches a network.
  */
 import { describe, expect, it } from "vitest";
-import { checkForges, type ForgeHttp, type ForgeRequest, type ForgeResponse } from "../src/index.js";
+import { checkForges, type ForgeHttp, type ForgeRequest, type ForgeResponse } from "../../src/git/index.js";
 import { connections, envSecrets, hostGithubApp } from "./support.js";
 
 const json = (status: number, body: unknown): ForgeResponse => ({ status, headers: { "content-type": "application/json" }, body });

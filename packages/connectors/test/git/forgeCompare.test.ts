@@ -3,7 +3,7 @@
  * (decision 0010 §2). Against the documented shapes, through a transport that answers inline.
  */
 import { describe, expect, it } from "vitest";
-import { forgeProvider, type ForgeHttp, type ForgeRequest } from "../src/index.js";
+import { forgeProvider, type ForgeHttp, type ForgeRequest } from "../../src/git/index.js";
 
 const answering = (routes: Record<string, unknown>, seen: ForgeRequest[] = []): ForgeHttp => async (request) => {
   seen.push(request);

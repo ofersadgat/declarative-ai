@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ForgeCliUnavailable, checkForges, cliEndpointOf, cliForgeHttp, cliGitEnv, forgeAccess, forgeProvider, parseIncluded } from "../src/index.js";
+import { ForgeCliUnavailable, checkForges, cliEndpointOf, cliForgeHttp, cliGitEnv, forgeAccess, forgeProvider, parseIncluded } from "../../src/git/index.js";
 import { connections, envSecrets, fakeCli } from "./support.js";
 
 const GH_USER = { status: 200, headers: { "X-Oauth-Scopes": "gist, read:org, repo, workflow", Etag: 'W/"abc"' }, body: '{"login":"octo","name":"Octo Cat"}' };
