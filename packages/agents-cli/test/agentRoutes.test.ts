@@ -3,7 +3,7 @@
  * routes come from one call, and that each prompt mode really starts its binary the way it says.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isOk, promptOp, type ExecServices } from "@declarative-ai/exec";
 import type { AgentQuery, AgentQueryOptions } from "@declarative-ai/agents-api";
 import { AgentCliExecutor, AgentCliPromptExecutor, AgentCodexExecutor, CLI_PROMPT_CAPS } from "../src/cliExecutor.js";
@@ -56,7 +56,7 @@ const withTools = { tools: { read_file: { description: "read", inputSchema: { ty
 
 describe("the registry", () => {
   it("keys routes by the names JaiRA's settings already use", () => {
-    expect([...AGENT_CLI_ROUTE_KEYS]).toEqual(["claude-cli", "codex-cli", "gemini-cli", "antigravity-cli", "muse-code", "opencode"]);
+    expect([...AGENT_CLI_ROUTE_KEYS]).toEqual(["claude-cli", "codex-cli", "gemini-cli", "antigravity-cli", "muse-code", "grok-cli", "opencode"]);
     for (const key of AGENT_CLI_ROUTE_KEYS) expect(AGENT_CLI_ROUTES[key].key).toBe(key);
     expect(agentCliRoute("gemini-cli")?.command).toBe("gemini");
     expect(agentCliRoute("anthropic")).toBeUndefined();
@@ -70,6 +70,7 @@ describe("the registry", () => {
       "gemini-cli": "tools-off",
       "antigravity-cli": "unenforced",
       "muse-code": "unenforced",
+      "grok-cli": "tools-off",
       opencode: "tools-off",
     });
     expect(AGENT_CLI_ROUTES["codex-cli"].prompt.toolsCanBeDisabled).toBe(false);
@@ -92,8 +93,8 @@ describe("the registry", () => {
   });
 
   it("builds an app's prompt routes in one call, leaving out what does not reach the safety asked for", () => {
-    expect(Object.keys(agentCliRoutes({ mode: "prompt" }))).toEqual(["claude-cli", "codex-cli", "gemini-cli", "opencode"]);
-    expect(Object.keys(agentCliRoutes({ mode: "prompt", minimumPromptSafety: "tools-off" }))).toEqual(["claude-cli", "gemini-cli", "opencode"]);
+    expect(Object.keys(agentCliRoutes({ mode: "prompt" }))).toEqual(["claude-cli", "codex-cli", "gemini-cli", "grok-cli", "opencode"]);
+    expect(Object.keys(agentCliRoutes({ mode: "prompt", minimumPromptSafety: "tools-off" }))).toEqual(["claude-cli", "gemini-cli", "grok-cli", "opencode"]);
     expect(Object.keys(agentCliRoutes({ mode: "prompt", minimumPromptSafety: "unenforced" }))).toEqual([...AGENT_CLI_ROUTE_KEYS]);
     expect(Object.keys(agentCliRoutes({ mode: "agent" }))).toEqual([...AGENT_CLI_ROUTE_KEYS]);
     expect(Object.keys(agentCliRoutes({ mode: "agent", include: ["claude-cli", "opencode"], available: (key) => key !== "opencode" }))).toEqual(["claude-cli"]);
@@ -108,6 +109,7 @@ describe("the registry", () => {
     expect(agentCliPromptCaps("claude-cli")).toBe(CLI_PROMPT_CAPS);
     expect(agentCliPromptCaps("codex-cli")).toBe(CODEX_PROMPT_CAPS);
     expect(agentCliPromptCaps("opencode")).toBe(GENERIC_PROMPT_CAPS);
+    expect(agentCliPromptCaps("grok-cli")).toBe(GENERIC_PROMPT_CAPS);
     expect(agentCliPromptCaps("muse-code")).toBe(GENERIC_UNENFORCED_PROMPT_CAPS);
     expect(CODEX_PROMPT_CAPS.readOnly && CODEX_PROMPT_CAPS.memoizable && !CODEX_PROMPT_CAPS.mutatesWorkspace).toBe(true);
     expect(GENERIC_UNENFORCED_PROMPT_CAPS.policyEnforcement).toBe("none");
@@ -119,11 +121,15 @@ describe("the registry", () => {
     expect(agent["gemini-cli"].capabilities).toEqual(GENERIC_BRIDGED_CAPS);
     expect(agent["opencode"].capabilities).toEqual(GENERIC_BRIDGED_CAPS);
     expect(agent["muse-code"].capabilities).toEqual(GENERIC_CLI_CAPS);
+    // grok can be served nothing yet, so its agent mode is held to nothing and says so.
+    expect(agent["grok-cli"].capabilities).toEqual(GENERIC_CLI_CAPS);
+    expect(AGENT_CLI_ROUTES["grok-cli"].agent.servesTools).toBe(false);
   });
 
   it("lists models where the binary can be asked, and says where it cannot", () => {
     expect(agentCliModelSources().map((source) => source.name)).toEqual(["claude-cli-models", "codex-cli-models", "opencode-models"]);
     expect(AGENT_CLI_ROUTES["gemini-cli"].models.listing).toBe("none");
+    expect(AGENT_CLI_ROUTES["grok-cli"].models.listing).toBe("none");
   });
 });
 
@@ -153,6 +159,53 @@ describe("prompt modes, as started", () => {
     expect(calls[0]!.argv.slice(0, 6)).toEqual(["opencode", "run", "--agent", "answer-only", "-m", "anthropic/claude-sonnet-4-5"]);
     expect(calls[0]!.opts.env).toMatchObject({ OPENCODE_DISABLE_PROJECT_CONFIG: "1", OPENCODE_PERMISSION: '{"*":"deny"}' });
     expect(calls[0]!.settings).toMatchObject({ agent: { "answer-only": { permission: { "*": "deny" } } } });
+  });
+
+  it("grok: every tool call denied whatever its own settings allow, in a folder of its own, the model as -m", async () => {
+    const { spawn, calls } = fakeSpawn();
+    const stood: { cwd: string; holds: string[] }[] = [];
+    const watched: SpawnProcess = (argv, opts) => {
+      stood.push({ cwd: opts.cwd!, holds: readdirSync(opts.cwd!) });
+      return spawn(argv, opts);
+    };
+    const route = createAgentCliRouteExecutor("grok-cli", "prompt", { spawn: watched });
+    const result = await route.start(op("grok-cli/grok-build", { toolChoice: "none" }), withTools).result;
+    expect(isOk(result) && result.value).toBe("an answer");
+    const argv = calls[0]!.argv;
+    expect(argv.slice(0, 3)).toEqual(["grok", "--permission-mode", "dontAsk"]);
+    // A deny outranks an allow, so one for each kind of tool: the person's own allow rules cannot let a call through.
+    for (const tool of ["Bash", "Edit", "Read", "Grep", "WebFetch", "WebSearch", "MCPTool"]) expect(argv[argv.indexOf(tool) - 1]).toBe("--deny");
+    expect(argv).not.toContain("--allow");
+    expect(argv).not.toContain("--always-approve");
+    expect(argv).toEqual(expect.arrayContaining(["--no-plan", "--no-subagents", "--no-memory", "--disable-web-search"]));
+    expect(argv[argv.indexOf("-p") + 1]).toContain("go");
+    expect(argv.slice(-2)).toEqual(["-m", "grok-build"]);
+    expect(calls[0]!.opts.env).toMatchObject({ GROK_DISABLE_AUTOUPDATER: "1", GROK_WEB_FETCH: "0", GROK_WRITE_FILE: "0" });
+    // Where it stood: an empty folder made for the run, so no `.grok/config.toml` was there to name an MCP server, and gone after.
+    expect(stood[0]!.holds).toEqual([]);
+    expect(existsSync(stood[0]!.cwd)).toBe(false);
+  });
+
+  it("grok: on its own sign-in when no key is kept, and on the key when one is", async () => {
+    const signedIn = fakeSpawn();
+    const own = await createAgentCliRouteExecutor("grok-cli", "prompt", { spawn: signedIn.spawn, secret: () => undefined }).start(op("grok-cli/default"), {}).result;
+    expect(isOk(own)).toBe(true);
+    expect(signedIn.calls[0]!.argv).not.toContain("-m");
+    expect(signedIn.calls[0]!.opts.env?.["XAI_API_KEY"]).toBe(process.env["XAI_API_KEY"]);
+    const keyed = fakeSpawn();
+    await createAgentCliRouteExecutor("grok-cli", "prompt", { spawn: keyed.spawn, secret: (name) => (name === "XAI_API_KEY" ? "xai-kept" : undefined) }).start(op("grok-cli/default"), {}).result;
+    expect(keyed.calls[0]!.opts.env?.["XAI_API_KEY"]).toBe("xai-kept");
+  });
+
+  it("grok: as an agent it accepts edits and can be served nothing, so a call with tools is refused, not run without them", async () => {
+    const { spawn, calls } = fakeSpawn();
+    const route = createAgentCliRouteExecutor("grok-cli", "agent", { spawn });
+    const plain = await route.start(op("grok-cli/default"), {}).result;
+    expect(isOk(plain)).toBe(true);
+    expect(calls[0]!.argv.slice(0, 3)).toEqual(["grok", "--permission-mode", "acceptEdits"]);
+    const served = await route.start(op("grok-cli/default"), withTools).result;
+    expect(isOk(served)).toBe(false);
+    expect(calls).toHaveLength(1);
   });
 
   it("agy: runs without accepting edits, `toolChoice: \"none\"` dropped as its record declares, not refused", async () => {

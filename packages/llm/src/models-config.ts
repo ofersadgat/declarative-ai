@@ -71,7 +71,7 @@ export interface ModelsConfig {
  * keys, in the same order, as `@declarative-ai/agents-cli`'s `AGENT_CLI_ROUTE_KEYS` (which depends on
  * this package, so the list lives here and that one must match it).
  */
-export const AGENT_ROUTE_KEYS = ["claude-cli", "codex-cli", "gemini-cli", "antigravity-cli", "muse-code", "opencode"] as const;
+export const AGENT_ROUTE_KEYS = ["claude-cli", "codex-cli", "gemini-cli", "antigravity-cli", "muse-code", "grok-cli", "opencode"] as const;
 export type AgentRouteKey = (typeof AGENT_ROUTE_KEYS)[number];
 
 /**
@@ -79,7 +79,7 @@ export type AgentRouteKey = (typeof AGENT_ROUTE_KEYS)[number];
  * strongest first:
  *
  *  - `tools-off` — started with no tools at all (claude's `--tools ""`, gemini's empty core-tool list,
- *    opencode's deny-everything rules): it can only answer;
+ *    opencode's and grok's deny-everything rules): it can only answer;
  *  - `read-only-sandbox` — its tools cannot be switched off, so it runs in a sandbox that cannot write
  *    (codex's `read-only`): it can still READ the machine and run read-only commands;
  *  - `unenforced` — neither is known to be possible: it keeps its own tools under its own defaults.
@@ -125,6 +125,11 @@ export const AGENT_ROUTE_PROMPTS: Readonly<Record<AgentRouteKey, AgentRoutePromp
     safety: "unenforced",
     toolsCanBeDisabled: false,
     note: "muse's tools cannot be switched off here; it runs in its own sandbox without asking, and what that sandbox allows is not known here.",
+  },
+  "grok-cli": {
+    safety: "tools-off",
+    toolsCanBeDisabled: true,
+    note: "Runs grok with every tool call denied (its own tools' and any MCP server's), in an empty folder of its own so that no project's grok settings are read.",
   },
   opencode: { safety: "tools-off", toolsCanBeDisabled: true, note: "Runs opencode as an agent whose every tool call is denied, with the repository's own opencode settings ignored." },
 };

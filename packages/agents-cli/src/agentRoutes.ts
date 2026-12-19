@@ -204,6 +204,41 @@ export interface AgentCliRoute {
 const GEMINI_NO_TOOLS = { tools: { core: ["declarative_ai_no_tools"] } };
 /** opencode's agent that may call nothing: every permission denied, its own and any MCP server's. */
 const OPENCODE_ANSWER_AGENT = "answer-only";
+/**
+ * grok held to answering, from xAI's documentation of Grok Build (docs.x.ai/build, read 2026-12-19; not yet
+ * run against the binary here):
+ *
+ *  - `--permission-mode dontAsk` denies, without asking, every tool call no allow rule matches, and this
+ *    passes no allow rule;
+ *  - a `--deny` rule for each kind of tool its rules can name (its own tools, and `MCPTool` for any MCP
+ *    server's), because a deny outranks an allow and the person's own `~/.grok/config.toml` may hold
+ *    allow rules;
+ *  - planning, subagents, memory, web search, web fetch and its file-writing tool switched off besides;
+ *  - {@link GenericCliSpec.cwd} `"own"`, because it reads `.grok/config.toml` (and `.mcp.json`) from
+ *    where it is started up to the git root, would start the MCP servers named there, and has no flag
+ *    that skips them.
+ *
+ * Its sandbox (`--sandbox`) is not asked for: it is Landlock's and Seatbelt's, and nothing says what the
+ * flag does on Windows.
+ */
+const GROK_DENIED = ["Bash", "Edit", "Read", "Grep", "WebFetch", "WebSearch", "MCPTool"];
+const GROK_ANSWER_ARGS = [
+  "--permission-mode",
+  "dontAsk",
+  ...GROK_DENIED.flatMap((tool) => ["--deny", tool]),
+  "--no-plan",
+  "--no-subagents",
+  "--no-memory",
+  "--disable-web-search",
+  "--rules",
+  "Answer from this prompt alone. Every tool call is denied here, so call none.",
+  "--output-format",
+  "plain",
+  "-p",
+  "{prompt}",
+];
+/** No update is looked for as a run starts, and the tools its variables switch off are off. */
+const GROK_ANSWER_ENV = { GROK_DISABLE_AUTOUPDATER: "1", GROK_WEB_FETCH: "0", GROK_WRITE_FILE: "0", GROK_SUBAGENTS: "0", GROK_MEMORY: "0" };
 
 export const AGENT_CLI_ROUTES: Readonly<Record<AgentCliRouteKey, AgentCliRoute>> = {
   "claude-cli": {
@@ -240,6 +275,7 @@ export const AGENT_CLI_ROUTES: Readonly<Record<AgentCliRouteKey, AgentCliRoute>>
         args: ["--approval-mode", "auto_edit", "-p", "{prompt}"],
         modelArgs: ["-m", "{model}"],
         credential: "GEMINI_API_KEY",
+        credentialOptional: true,
         mcp: {
           args: ["--allowed-mcp-server-names", "dai"],
           env: { GEMINI_CLI_SYSTEM_SETTINGS_PATH: "{mcpConfig}" },
@@ -258,6 +294,7 @@ export const AGENT_CLI_ROUTES: Readonly<Record<AgentCliRouteKey, AgentCliRoute>>
         args: ["--approval-mode", "default", "--allowed-mcp-server-names", "declarative-ai-none", "-p", "{prompt}"],
         modelArgs: ["-m", "{model}"],
         credential: "GEMINI_API_KEY",
+        credentialOptional: true,
         env: { GEMINI_CLI_SYSTEM_SETTINGS_PATH: "{settingsFile}" },
         settings: { name: "settings.json", content: GEMINI_NO_TOOLS },
         toolsOff: true,
@@ -274,11 +311,11 @@ export const AGENT_CLI_ROUTES: Readonly<Record<AgentCliRouteKey, AgentCliRoute>>
     agent: {
       policyEnforcement: "none",
       servesTools: false,
-      spec: { name: "antigravity-cli", command: "agy", args: ["--mode", "accept-edits", "-p", "{prompt}"], credential: "GEMINI_API_KEY" },
+      spec: { name: "antigravity-cli", command: "agy", args: ["--mode", "accept-edits", "-p", "{prompt}"], credential: "GEMINI_API_KEY", credentialOptional: true },
     },
     prompt: {
       ...AGENT_ROUTE_PROMPTS["antigravity-cli"],
-      spec: { name: "antigravity-cli", command: "agy", args: ["-p", "{prompt}"], credential: "GEMINI_API_KEY" },
+      spec: { name: "antigravity-cli", command: "agy", args: ["-p", "{prompt}"], credential: "GEMINI_API_KEY", credentialOptional: true },
     },
     models: { listing: "none", note: "agy lists no models and takes none here; it runs its own default" },
   },
@@ -291,13 +328,51 @@ export const AGENT_CLI_ROUTES: Readonly<Record<AgentCliRouteKey, AgentCliRoute>>
     agent: {
       policyEnforcement: "none",
       servesTools: false,
-      spec: { name: "muse-code", command: "muse", args: ["exec", "--approval-mode", "never"], credential: "META_API_KEY" },
+      spec: { name: "muse-code", command: "muse", args: ["exec", "--approval-mode", "never"], credential: "META_API_KEY", credentialOptional: true },
     },
     prompt: {
       ...AGENT_ROUTE_PROMPTS["muse-code"],
-      spec: { name: "muse-code", command: "muse", args: ["exec", "--approval-mode", "never"], credential: "META_API_KEY" },
+      spec: { name: "muse-code", command: "muse", args: ["exec", "--approval-mode", "never"], credential: "META_API_KEY", credentialOptional: true },
     },
     models: { listing: "none", note: "muse lists no models and takes none here; it runs its own default" },
+  },
+  "grok-cli": {
+    key: "grok-cli",
+    title: "Grok (cli)",
+    command: "grok",
+    transport: "generic",
+    credential: "XAI_API_KEY",
+    agent: {
+      // Its own loop and tools, file edits accepted and what it would ask about declined (nobody is there
+      // to ask). It can be served nothing yet: grok takes MCP servers from its settings files, not from a
+      // flag, and its ACP mode (`grok agent stdio`), which takes them per session, has no transport here.
+      policyEnforcement: "none",
+      servesTools: false,
+      spec: {
+        name: "grok-cli",
+        command: "grok",
+        args: ["--permission-mode", "acceptEdits", "--output-format", "plain", "-p", "{prompt}"],
+        modelArgs: ["-m", "{model}"],
+        credential: "XAI_API_KEY",
+        credentialOptional: true,
+        env: { GROK_DISABLE_AUTOUPDATER: "1" },
+      },
+    },
+    prompt: {
+      ...AGENT_ROUTE_PROMPTS["grok-cli"],
+      spec: {
+        name: "grok-cli",
+        command: "grok",
+        args: GROK_ANSWER_ARGS,
+        modelArgs: ["-m", "{model}"],
+        credential: "XAI_API_KEY",
+        credentialOptional: true,
+        env: GROK_ANSWER_ENV,
+        cwd: "own",
+        toolsOff: true,
+      },
+    },
+    models: { listing: "none", note: "`grok models` lists them, in a form not read here yet; an id is passed as -m" },
   },
   opencode: {
     key: "opencode",

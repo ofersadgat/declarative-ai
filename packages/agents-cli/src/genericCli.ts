@@ -1,5 +1,5 @@
 /**
- * A coding-agent CLI that has no adapter of its own — gemini, agy, muse, opencode, or any other binary that
+ * A coding-agent CLI that has no adapter of its own — gemini, agy, muse, grok, opencode, or any other binary that
  * takes an instruction and answers — driven by an ARGV TEMPLATE over the same `AgentQuery` seam the
  * claude and codex transports use. Moved here from JaiRA's `genericAgent.ts` so every app runs the same
  * binaries the same way.
@@ -98,6 +98,12 @@ export interface GenericCliSpec {
   env?: Record<string, string>;
   /** The variable the binary reads its API key from, looked up through `secret` as each run starts. */
   credential?: string;
+  /**
+   * The binary signs itself in, and reads {@link credential} only instead of that: a key that is kept is
+   * handed to it, and one that is not refuses nothing (it runs on its own sign-in). Absent, the key was
+   * NAMED for this registration, and a run without it is refused.
+   */
+  credentialOptional?: boolean;
   /** How this binary is handed tools over MCP. Absent, it keeps its own and can be served nothing. */
   mcp?: GenericCliMcp;
   /** A JSON settings file written per run (private folder, removed after), its path filled into {@link SETTINGS_FILE_PLACEHOLDER}. */
@@ -107,6 +113,13 @@ export interface GenericCliSpec {
    * honoured rather than refused. Like `builtinsOff`, a claim about the binary nothing here can check.
    */
   toolsOff?: boolean;
+  /**
+   * `"own"`: the binary is started in an empty folder made for the run (removed after), not in the call's
+   * working directory. For a binary that reads a project's settings from where it is started and has no
+   * way to be told not to (grok starts the MCP servers a `.grok/config.toml` there names): a prompt mode
+   * answers from its prompt alone, so the folder it stands in is nothing to it.
+   */
+  cwd?: "own";
 }
 
 /**
@@ -356,18 +369,19 @@ export function createGenericCliQuery(spec: GenericCliSpec, options: GenericCliQ
     }
     // The key, handed to the binary under its own name — which is the variable it reads. A key named and
     // not found REFUSES the run: run without it, the binary would fall back to whatever sign-in it has,
-    // and the person who stored a key would be billed somewhere they did not choose.
+    // and the person who stored a key would be billed somewhere they did not choose. A registration whose
+    // binary signs itself in by default (`credentialOptional`) named no key: none kept is its own sign-in.
     let key: Record<string, string> = {};
     if (spec.credential !== undefined && options.secret !== undefined) {
       const value = options.secret(spec.credential);
-      if (value === undefined || value.length === 0) {
+      if (value !== undefined && value.length > 0) key = { [spec.credential]: value };
+      else if (spec.credentialOptional !== true) {
         yield {
           type: "other",
           error: `'${spec.command}' is set to use the key '${spec.credential}', but no value was found for it — store one, or clear the key so the binary signs itself in`,
         };
         return;
       }
-      key = { [spec.credential]: value };
     }
     const hostPath = options.hostPath ?? ((path: string) => path);
     const mcp = spec.mcp;
@@ -388,6 +402,13 @@ export function createGenericCliQuery(spec: GenericCliSpec, options: GenericCliQ
         return seen;
       };
       const values: Record<string, string | undefined> = {};
+      // A folder of its own to run in: nothing of any project's is there to be read.
+      let ownCwd: string | undefined;
+      if (spec.cwd === "own") {
+        const dir = await fs.mkdtemp(nodePath.join(os.tmpdir(), "agent-cli-cwd-"));
+        dirs.push(dir);
+        ownCwd = hostPath(dir);
+      }
       if (spec.settings !== undefined) values[SETTINGS_FILE_PLACEHOLDER] = await writePrivate(spec.settings.name, spec.settings.content, {}, SETTINGS_FILE_PLACEHOLDER);
       let extraArgs: string[] = [];
       let extraEnv: Record<string, string> = {};
@@ -423,7 +444,7 @@ export function createGenericCliQuery(spec: GenericCliSpec, options: GenericCliQ
       const added = { ...key, ...ownEnv, ...extraEnv };
       const prepared = options.prepareEnv !== undefined ? options.prepareEnv(added) : added;
       const env = Object.keys(prepared).length > 0 ? { ...(options.baseEnv ?? process.env), ...prepared } : undefined;
-      const run = (prompt: string): Promise<GenericRunOutcome> => runGenericCli(spec, argsFor(prompt), env, opts, options, viaStdin ? prompt : undefined, hostPath);
+      const run = (prompt: string): Promise<GenericRunOutcome> => runGenericCli(spec, argsFor(prompt), env, opts, options, viaStdin ? prompt : undefined, ownCwd ?? (opts.cwd !== undefined ? hostPath(opts.cwd) : undefined));
       // No cost is reported: a generic CLI does not say what it spent, and inventing a number would corrupt a roll-up.
       const schema = opts.schema;
       if (schema === undefined) {
@@ -527,13 +548,14 @@ async function runGenericCli(
   opts: AgentQueryOptions,
   options: GenericCliQueryOptions,
   stdin: string | undefined,
-  hostPath: (path: string) => string,
+  /** Where it is started, as the binary sees the path: the call's working directory, or the run's own folder. */
+  cwd: string | undefined,
 ): Promise<GenericRunOutcome> {
   let result: RunToEndOutcome;
   try {
     const spawn = options.spawn ?? (await defaultSpawn());
     result = await runToEnd(spawn, [spec.command, ...args], {
-      ...(opts.cwd !== undefined ? { cwd: hostPath(opts.cwd) } : {}),
+      ...(cwd !== undefined ? { cwd } : {}),
       ...(env !== undefined ? { env } : {}),
       ...(stdin !== undefined ? { stdin } : {}),
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),

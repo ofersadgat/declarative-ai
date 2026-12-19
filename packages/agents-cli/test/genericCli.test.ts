@@ -6,7 +6,7 @@
  * runs, never dropped.
  */
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { InjectedTool } from "@declarative-ai/agents-api";
 import type { McpBridgeSpec, StartMcpBridge } from "../src/mcpBridge.js";
 import type { SpawnOptions, SpawnProcess } from "../src/process.js";
@@ -338,6 +338,31 @@ describe("a generic CLI's key", () => {
     const messages = (await collect(createGenericCliQuery(spec({ command: "gemini", credential: "GEMINI_API_KEY" }), { spawn, secret: store({}) })({ prompt: "go" }))) as Array<{ error?: string }>;
     expect(messages[0]!.error).toMatch(/'gemini' is set to use the key 'GEMINI_API_KEY', but no value was found/);
     expect(calls).toEqual([]);
+  });
+
+  it("runs a binary that signs itself in on that sign-in when no key is kept, and on the key when one is", async () => {
+    const { spawn, calls } = fakeSpawn();
+    const keys: Record<string, string> = {};
+    const query = createGenericCliQuery(spec({ command: "grok", credential: "XAI_API_KEY", credentialOptional: true }), { spawn, secret: store(keys), baseEnv: {} });
+    expect(await collect(query({ prompt: "go" }))).toEqual(ok);
+    keys["XAI_API_KEY"] = "xai-1";
+    await collect(query({ prompt: "go" }));
+    expect(calls.map((call) => call.opts.env)).toEqual([undefined, { XAI_API_KEY: "xai-1" }]);
+  });
+
+  it("starts a binary in an empty folder of its own when its registration asks, whatever the call's working directory", async () => {
+    const stood: Array<{ cwd: string | undefined; holds: string[] }> = [];
+    const { spawn } = fakeSpawn();
+    const watched: SpawnProcess = (argv, opts) => {
+      stood.push({ cwd: opts.cwd, holds: opts.cwd !== undefined && existsSync(opts.cwd) ? readdirSync(opts.cwd) : ["(no such folder)"] });
+      return spawn(argv, opts);
+    };
+    await collect(createGenericCliQuery(spec({ cwd: "own" }), { spawn: watched })({ prompt: "go", cwd: process.cwd() }));
+    await collect(createGenericCliQuery(spec({}), { spawn: watched })({ prompt: "go", cwd: process.cwd() }));
+    expect(stood[0]!.cwd).not.toBe(process.cwd());
+    expect(stood[0]!.holds).toEqual([]);
+    expect(existsSync(stood[0]!.cwd!)).toBe(false);
+    expect(stood[1]!.cwd).toBe(process.cwd());
   });
 
   it("gives way to a variable the registration states itself", async () => {
