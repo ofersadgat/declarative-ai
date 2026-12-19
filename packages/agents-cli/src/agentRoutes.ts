@@ -205,8 +205,10 @@ const GEMINI_NO_TOOLS = { tools: { core: ["declarative_ai_no_tools"] } };
 /** opencode's agent that may call nothing: every permission denied, its own and any MCP server's. */
 const OPENCODE_ANSWER_AGENT = "answer-only";
 /**
- * grok held to answering, from xAI's documentation of Grok Build (docs.x.ai/build, read 2026-12-19; not yet
- * run against the binary here):
+ * grok held to answering, from xAI's documentation of Grok Build (docs.x.ai/build, read 2026-12-19).
+ * OBSERVED (grok 2.0.25 on Windows, signed out): it takes every argument below and stops only at "Not
+ * signed in"; and `grok inspect --json` lists an MCP server planted in a folder's `.grok/config.toml` or
+ * `.mcp.json` when started there, and none in an empty folder. An answer from it has not been seen yet.
  *
  *  - `--permission-mode dontAsk` denies, without asking, every tool call no allow rule matches, and this
  *    passes no allow rule;
