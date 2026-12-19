@@ -24,7 +24,9 @@
  *   paths. Or, when `from` is a git repository (`https://github.com/acme/sdk.git#v2.1.0`, its ref after
  *   `#`: a commit, a tag or a branch), that repository at that ref, put where `bring` names: a missing
  *   or empty folder becomes its checkout, and a folder that is already there — the workspace itself,
- *   `"."` — has the repository's files written into it. Or what the step itself says, to the one
+ *   `"."` — has the repository's files written into it. With `history: "none"` it brings the files at the ref
+ *   and none of the history: where they make a workspace of their own, the folder becomes a new
+ *   repository with one commit, `base`, and no remote. Or what the step itself says, to the one
  *   file `bring` names: `data` as it is, a `data_template` with each `${NAME}` filled from the
  *   machine's secrets, or `env`, one variable's value as the whole file.
  * - `remove` — files and folders of the workspace, by pattern, removed: the same on every machine,
@@ -108,6 +110,13 @@ export interface BringStep extends SetupStepCommon {
    * them last — or a git repository, at the ref after its `#` ({@link repositorySourceOf}).
    */
   from?: string;
+  /**
+   * With a repository `from`: bring the files at the ref and none of the history. Where they make a
+   * workspace of their own — a missing or empty folder, or one with no `.git` — the folder becomes a
+   * NEW repository with one commit, `base`, and no remote, so `git diff base` is everything done in it
+   * since. An agent benchmark wants this: a workspace at a commit that cannot see what came after it.
+   */
+  history?: "none";
   /** Text written, as it is, to the one file `bring` names. */
   data?: string;
   /**
@@ -509,13 +518,17 @@ function readStep(raw: unknown, path: string, problems: SetupProblem[]): SetupSt
       return run === undefined ? undefined : { ...common, run, ...(cwd !== undefined ? { cwd } : {}), ...(env ? { env } : {}) };
     }
     case "bring": {
-      own(["bring", "from", "data", "data_template", "env"]);
+      own(["bring", "from", "history", "data", "data_template", "env"]);
       const bring = typeof raw["bring"] === "string" ? [raw["bring"]] : readStringList(raw["bring"], `${path}.bring`, problems);
       const from = raw["from"] === undefined ? undefined : readString(raw["from"], `${path}.from`, problems);
       if (bring && bring.length === 0) problems.push({ path: `${path}.bring`, message: "Say which files to bring." });
       if (bring === undefined || bring.length === 0) return undefined;
+      const history = raw["history"] === undefined ? undefined : readHistory(raw["history"], `${path}.history`, problems);
       const writes = (["data", "data_template", "env"] as const).filter((key) => raw[key] !== undefined);
-      if (writes.length > 0) return readWrite(raw, path, common, bring, writes, problems);
+      if (writes.length > 0) {
+        if (raw["history"] !== undefined) problems.push({ path: `${path}.history`, message: `history is for a bring from a repository; one that writes ${writes[0]} has none.` });
+        return readWrite(raw, path, common, bring, writes, problems);
+      }
       if (repositorySourceOf(from) !== undefined) {
         if (/#\s*$/.test(from!)) problems.push({ path: `${path}.from`, message: "Say the ref after '#' — a commit, a tag or a branch — or leave the '#' out for the default branch." });
         if (bring.length !== 1) {
@@ -525,12 +538,13 @@ function readStep(raw: unknown, path: string, problems: SetupProblem[]): SetupSt
         const wrong = pathProblem(bring[0]!, "folder");
         if (wrong !== undefined) problems.push({ path: `${path}.bring`, message: wrong });
       } else {
+        if (raw["history"] !== undefined) problems.push({ path: `${path}.history`, message: "history needs a repository in from (https://github.com/acme/sdk.git#v2.1.0); a machine's files have none." });
         for (const [n, one] of bring.entries()) {
           const wrong = pathProblem(one, "pattern");
           if (wrong !== undefined) problems.push({ path: `${path}.bring[${n}]`, message: wrong });
         }
       }
-      return { ...common, bring, ...(from !== undefined ? { from } : {}) };
+      return { ...common, bring, ...(from !== undefined ? { from } : {}), ...(history !== undefined && repositorySourceOf(from) !== undefined ? { history } : {}) };
     }
     case "remove": {
       own(["remove"]);
@@ -562,6 +576,13 @@ function readStep(raw: unknown, path: string, problems: SetupProblem[]): SetupSt
     case "use":
       return readUse(raw, path, common, problems);
   }
+}
+
+/** A bring's `history`: "none", the one value there is. */
+function readHistory(raw: unknown, path: string, problems: SetupProblem[]): "none" | undefined {
+  if (raw === "none") return "none";
+  problems.push({ path, message: 'history is "none" (the files at the ref, none of its history), or left out for a checkout.' });
+  return undefined;
 }
 
 /** A `bring` that writes what the step says — `data`, `data_template` or `env` — to the one file it names. */
@@ -914,6 +935,10 @@ export function setupSchema(): Record<string, unknown> {
             {
               bring: { ...textOrList, description: 'patterns of files git ignores; from a repository, the folder it goes in ("." is the workspace)' },
               from: { ...text, description: "the machine to bring them from, or a git repository with its ref after '#' (https://github.com/acme/sdk.git#v2.1.0)" },
+              history: {
+                const: "none",
+                description: "with a repository from: the files at the ref and none of the history; a workspace of its own becomes a new repository with one commit, base, and no remote",
+              },
               data: { ...text, description: "text written, as it is, to the one file bring names" },
               data_template: { ...text, description: "text written to the one file bring names, each ${NAME} filled from this machine's secrets ($${ is a literal ${)" },
               env: { ...text, description: "a variable whose value, from this machine's secrets, is the whole of the one file bring names" },

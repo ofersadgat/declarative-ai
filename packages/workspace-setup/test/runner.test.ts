@@ -167,6 +167,19 @@ describe("running a setup", () => {
     expect(existsSync(join(dir, "src", "keep.ts"))).toBe(true);
   });
 
+  it("asks the checkout for a repository without its history, and says so beforehand", async () => {
+    const dir = folder({});
+    const checkouts: unknown[] = [];
+    const ctx = context(dir, { checkout: async (r) => (checkouts.push(r), "a new repository, base 0a1b2c3d4e5f") });
+    const steps = plan({ version: 1, default: [{ bring: "task", from: "https://github.com/acme/sdk.git#a1b2c3d", history: "none" }] });
+    expect((await needsOf(steps, ctx)).map((n) => [n.label, n.status, n.detail])).toEqual([
+      ["Bring https://github.com/acme/sdk.git at a1b2c3d into task without its history", "writes", "fetches the commit, no history"],
+    ]);
+    const result = await runSetup(steps, ctx);
+    expect(result.ok).toBe(true);
+    expect(checkouts).toEqual([{ url: "https://github.com/acme/sdk.git", ref: "a1b2c3d", path: "task", history: "none" }]);
+  });
+
   it("asks the shell for each line in the workspace's folder, or the folder a step names under it", async () => {
     const dir = folder({});
     const shell = recordingShell();

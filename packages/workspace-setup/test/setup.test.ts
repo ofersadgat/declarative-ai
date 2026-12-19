@@ -18,6 +18,7 @@ import {
   setupFormatOf,
   setupMachineOf,
   setupOsTag,
+  setupSchema,
   stepKindOf,
   useFileOf,
   type SetupFile,
@@ -257,6 +258,32 @@ describe("bring from a repository, and remove", () => {
       "default[7].remove[0]",
       "default[8].remove",
     ]);
+  });
+});
+
+describe("bring from a repository without its history", () => {
+  it("reads history none on a repository bring, and the schema has it", () => {
+    const file = read({ version: 1, default: [{ bring: "task", from: "https://github.com/acme/sdk.git#a1b2c3d", history: "none" }] });
+    expect(file.targets["default"]!.steps).toEqual([{ bring: ["task"], from: "https://github.com/acme/sdk.git#a1b2c3d", history: "none" }]);
+    const schema = JSON.stringify(setupSchema());
+    expect(schema).toContain('"history":{"const":"none"');
+  });
+
+  it("says what is wrong with a history", () => {
+    const result = readSetupValue({
+      version: 1,
+      default: [
+        { bring: "task", from: "https://github.com/acme/sdk.git#a1b2c3d", history: "all" },
+        { bring: ".env", from: "mac-air", history: "none" },
+        { bring: ".env.local", history: "none" },
+        { bring: ".env", data: "x", history: "none" },
+      ],
+    });
+    expect(result.ok).toBe(false);
+    const problems = result.ok ? [] : result.problems;
+    expect(problems.map((p) => p.path)).toEqual(["default[0].history", "default[1].history", "default[2].history", "default[3].history"]);
+    expect(problems[0]!.message).toContain('history is "none"');
+    expect(problems[1]!.message).toContain("needs a repository in from");
   });
 });
 
