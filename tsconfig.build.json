@@ -48,6 +48,9 @@
     },
     {
       "path": "./packages/tools-setup/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/connectors/tsconfig.build.json"
     }
   ]
 }

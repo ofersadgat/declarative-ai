@@ -27,7 +27,9 @@
       "@declarative-ai/validate": ["packages/validate/src/index.ts"],
       "@declarative-ai/tools-setup": ["packages/tools-setup/src/index.ts"],
       "@declarative-ai/workspace-setup": ["packages/workspace-setup/src/index.ts"],
-      "@declarative-ai/workspace-setup/run": ["packages/workspace-setup/src/run.ts"]
+      "@declarative-ai/workspace-setup/run": ["packages/workspace-setup/src/run.ts"],
+      "@declarative-ai/connectors": ["packages/connectors/src/index.ts"],
+      "@declarative-ai/connectors/model": ["packages/connectors/src/model.ts"]
     }
   }
 }
