@@ -16,8 +16,9 @@
  * says. GGUFs that are not models on their own — vision projectors, importance matrices, speculative
  * drafters — are left out, the projector and the drafters (`drafters`) attached to the models beside them.
  */
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { isSharedBlobsDir, readValidManifestReferences, sharedBlobsDir, sharedBlobTarget } from "./sharedBlobs.js";
 import { groupGgufs, isDrafterName, pickProjector, quantOf, type GgufGroup } from "./ggufFiles.js";
 import type { CachedGguf, MachineInfo, ModelFit } from "./types.js";
 
@@ -165,7 +166,7 @@ export function cachedGgufsInSnapshot(snapshot: string, repo: string, revision: 
     if (files.length === 0) continue;
     // The FIRST part is what llama-server is given, even while it is the one still missing.
     const complete = indexes.length === group.parts && indexes.every((n, i) => n === i + 1);
-    const elsewhere = storeOutside(files[0]!, path.resolve(snapshot, "..", ".."));
+    const shared = sharedStoreOf(files, path.resolve(snapshot, "..", ".."));
     models.push({
       repo,
       revision,
@@ -178,7 +179,7 @@ export function cachedGgufsInSnapshot(snapshot: string, repo: string, revision: 
       ...(mmproj !== undefined ? { mmproj } : {}),
       label: group.label,
       alias: group.alias,
-      ...(elsewhere !== undefined ? { storedElsewhere: elsewhere } : {}),
+      ...(shared !== undefined ? { sharedStore: shared } : {}),
       ...(drafters.length > 0 ? { drafters: [...drafters] } : {}),
     });
   }
@@ -209,15 +210,34 @@ function draftersIn(groups: GgufGroup<string>[]): string[] {
   return found.sort((a, b) => a.size - b.size || a.path.localeCompare(b.path)).map((d) => d.path);
 }
 
-/** The folder a file's bytes really are in, when its links lead out of `repoDir` (Unsloth Studio's store). */
-function storeOutside(file: string, repoDir: string): string | undefined {
+/**
+ * Where a model's parts are kept in huggingface_hub's shared blob store, when they are: each part's
+ * snapshot entry links to its repo blob, which links on into `<cache>/blobs/<xx>/<xet hash>`. The store
+ * file of the first stored part, and the other repos' blob links that still read any of the same files.
+ */
+function sharedStoreOf(files: string[], repoDir: string): CachedGguf["sharedStore"] {
+  const cacheDir = path.dirname(repoDir);
+  if (!isSharedBlobsDir(sharedBlobsDir(cacheDir))) return undefined;
+  let first: string | undefined;
+  const others = new Map<string, string>();
+  for (const file of files) {
+    const blob = repoBlobOf(file);
+    if (blob === undefined) continue;
+    const target = sharedBlobTarget(blob, cacheDir);
+    if (target === undefined) continue;
+    first ??= target;
+    for (const ref of readValidManifestReferences(target, cacheDir) ?? []) {
+      if (sameKey(path.resolve(ref)) !== sameKey(path.resolve(blob))) others.set(sameKey(path.resolve(ref)), ref);
+    }
+  }
+  return first !== undefined ? { path: first, alsoUsedBy: [...others.values()].sort() } : undefined;
+}
+
+/** The repo blob a snapshot entry links to (one link followed), when it is a link. */
+function repoBlobOf(file: string): string | undefined {
   try {
-    const real = realpathSync(file);
-    const inside = path.relative(realpathSync(repoDir), real);
-    if (!inside.startsWith("..") && !path.isAbsolute(inside)) return undefined;
-    // Unsloth Studio shards its store by the hash's first two characters (`blobs/a9/<hash>`): the store is the folder above.
-    const folder = path.dirname(real);
-    return /^[0-9a-f]{2}$/i.test(path.basename(folder)) ? path.dirname(folder) : folder;
+    if (!lstatSync(file).isSymbolicLink()) return undefined;
+    return path.resolve(path.dirname(file), readlinkSync(file));
   } catch {
     return undefined;
   }

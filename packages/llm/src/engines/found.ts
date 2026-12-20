@@ -403,7 +403,7 @@ function unslothCandidate(home: string, platform: NodeJS.Platform): Candidate | 
  * all when there is one (PyTorch's `torch/lib`), else the fewest NVIDIA pip-wheel folders that cover them
  * between them (`nvidia/cuda_runtime/bin` and `nvidia/cublas/bin` in CUDA 12's wheels).
  */
-function libraryFolders(home: string, platform: NodeJS.Platform, required: string[]): string[] | undefined {
+export function libraryFolders(home: string, platform: NodeJS.Platform, required: string[]): string[] | undefined {
   const windows = platform === "win32";
   const studio = path.join(home, ".unsloth", "studio");
   const sitePackages: string[] = [];

@@ -59,8 +59,12 @@ Beyond the router, the local half of this package is:
   `searchHub` / `readHubRepo` find GGUF repos on Hugging Face's hub and list a repo's quants (parts
   gathered, the vision projector attached, drafters as extras) with what the cache already holds of each
   and where each would run; `downloadQuant` fetches one into that cache in huggingface_hub's own layout
-  (ranged, over several connections, resumable, sha256-checked; a gated repo says where to accept its
-  terms), and `removeCachedGguf` takes one out again without touching anything outside its repo's folder;
+  (over several connections, resumable, sha256-checked; natively over Xet where the hub keeps it there,
+  every chunk another quant here already holds copied rather than fetched, else plain HTTPS ranges; into
+  huggingface_hub's shared blob store, and linked from it at no cost when it is already there; a gated
+  repo says where to accept its terms), `downloadRepoFiles` does the same for any files of a repo by path,
+  and `removeCachedGguf` takes one out again — its links, and a shared store file only when no other repo
+  still links to it;
   `hubToken` finds the token `hf auth login` left;
   `localRouteFor` is the `local` route that serves one, its placement left to llama.cpp's own `--fit`.
 

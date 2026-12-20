@@ -17,6 +17,7 @@
  * Pure, with no imports but types and the preset rules, so a settings page can parse it too.
  */
 import type { EmbeddedModelConfig } from "./embedded.js";
+import type { SpeechConfig, SpeechRoute } from "./engines/speechTypes.js";
 import { candidatesOf, parsePresetModel, presetNameRefusal } from "./presets.js";
 import type { LocalServerConfig, ModelRouterOptions } from "./router.js";
 
@@ -70,6 +71,12 @@ export interface ModelsConfig {
   routes?: Record<string, RouteSettings>;
   /** Named prompt-op configurations; a preset's `model` is a model id, or candidates and a rule (`./presets`). */
   presets?: Record<string, Record<string, unknown>>;
+  /**
+   * Speech on this machine: the server that turns speech into text (`transcribe`) and the one that reads
+   * text aloud (`speak`), as `speechRouteFor` (`@declarative-ai/llm/engines`) writes them. Checked field
+   * by field and kept as written; `serve.config` (audio.cpp's server config) is kept unchecked.
+   */
+  speech?: SpeechConfig;
 }
 
 /**
@@ -260,6 +267,89 @@ export function parseRouteSettings(value: unknown, key: string, where = `config.
   return route;
 }
 
+const SPEECH_ROUTE_FIELDS = ["kind", "model", "entry", "baseURL", "modelId", "voice", "serve"] as const;
+const SPEECH_SERVE_FIELDS = ["command", "args", "path", "cwd", "env", "config", "readyTimeoutMs", "idleStopMs"] as const;
+
+function stringArray(value: unknown, where: string): string[] {
+  if (!Array.isArray(value) || value.some((a) => typeof a !== "string")) throw new Error(`${where} must be an array of strings`);
+  return [...(value as string[])];
+}
+
+/**
+ * Parse one speech route (`models.speech.transcribe` / `.speak`). Like `routes.local.serve`: each field's
+ * type is checked and a field it does not have is refused; what passes is kept as written.
+ */
+export function parseSpeechRoute(value: unknown, where: string): SpeechRoute {
+  const raw = plainObject(value, where);
+  for (const field of Object.keys(raw)) {
+    if (!(SPEECH_ROUTE_FIELDS as readonly string[]).includes(field)) throw new Error(`${where}.${field} is not a speech route setting — it takes ${SPEECH_ROUTE_FIELDS.join(", ")}`);
+  }
+  if (raw["kind"] !== "whisper" && raw["kind"] !== "audiocpp") throw new Error(`${where}.kind must be "whisper" or "audiocpp"`);
+  const str = (key: string, required: boolean): string | undefined => {
+    const v = raw[key];
+    if (v === undefined && !required) return undefined;
+    if (typeof v !== "string" || v.length === 0) throw new Error(`${where}.${key} must be a non-empty string`);
+    return v;
+  };
+  const model = str("model", true)!;
+  const baseURL = str("baseURL", true)!;
+  if (!/^https?:\/\//.test(baseURL)) throw new Error(`${where}.baseURL must be an http(s) URL`);
+  const entry = str("entry", false);
+  const modelId = str("modelId", false);
+  const voice = str("voice", false);
+  if (raw["kind"] === "audiocpp" && modelId === undefined) throw new Error(`${where}.modelId is required for an audio.cpp route`);
+
+  const at = `${where}.serve`;
+  const serve = plainObject(raw["serve"], at);
+  for (const field of Object.keys(serve)) {
+    if (!(SPEECH_SERVE_FIELDS as readonly string[]).includes(field)) throw new Error(`${at}.${field} is not a speech serve setting — it takes ${SPEECH_SERVE_FIELDS.join(", ")}`);
+  }
+  if (typeof serve["command"] !== "string" || serve["command"].length === 0) throw new Error(`${at}.command must be a non-empty string`);
+  const spec: SpeechRoute["serve"] = { command: serve["command"], args: stringArray(serve["args"], `${at}.args`) };
+  if (serve["path"] !== undefined) spec.path = stringArray(serve["path"], `${at}.path`);
+  if (serve["cwd"] !== undefined) {
+    if (typeof serve["cwd"] !== "string" || serve["cwd"].length === 0) throw new Error(`${at}.cwd must be a non-empty string`);
+    spec.cwd = serve["cwd"];
+  }
+  if (serve["env"] !== undefined) spec.env = stringMap(serve["env"], `${at}.env`);
+  if (serve["config"] !== undefined) spec.config = plainObject(serve["config"], `${at}.config`);
+  for (const key of ["readyTimeoutMs", "idleStopMs"] as const) {
+    if (serve[key] === undefined) continue;
+    const n = serve[key];
+    if (typeof n !== "number" || !Number.isFinite(n) || n < 0) throw new Error(`${at}.${key} must be a non-negative number`);
+    spec[key] = n;
+  }
+  if (raw["kind"] === "audiocpp") {
+    if (!spec.args.includes("--config")) throw new Error(`${at}.args must name the server config (--config <file>) for an audio.cpp route`);
+    if (spec.config === undefined) throw new Error(`${at}.config is required for an audio.cpp route`);
+  }
+  return {
+    kind: raw["kind"],
+    model,
+    ...(entry !== undefined ? { entry } : {}),
+    baseURL,
+    ...(modelId !== undefined ? { modelId } : {}),
+    ...(voice !== undefined ? { voice } : {}),
+    serve: spec,
+  };
+}
+
+/** Parse `models.speech`: a `transcribe` route and a `speak` route, either optional. */
+export function parseSpeechConfig(value: unknown, where = "config.models.speech"): SpeechConfig {
+  const raw = plainObject(value, where);
+  const speech: SpeechConfig = {};
+  for (const key of Object.keys(raw)) {
+    if (key !== "transcribe" && key !== "speak") throw new Error(`${where}.${key} is not a speech task — it takes transcribe, speak`);
+  }
+  if (raw["transcribe"] !== undefined) speech.transcribe = parseSpeechRoute(raw["transcribe"], `${where}.transcribe`);
+  if (raw["speak"] !== undefined) {
+    const route = parseSpeechRoute(raw["speak"], `${where}.speak`);
+    if (route.kind !== "audiocpp") throw new Error(`${where}.speak must be an audio.cpp route: whisper.cpp cannot speak`);
+    speech.speak = route;
+  }
+  return speech;
+}
+
 /** Parse the `models` block: how each route is reached, and the named presets. Throws naming the field. */
 export function parseModelsConfig(value: unknown, where = "config.models"): ModelsConfig {
   if (value === undefined) return {};
@@ -288,6 +378,7 @@ export function parseModelsConfig(value: unknown, where = "config.models"): Mode
     }
     models.presets = presets;
   }
+  if (raw["speech"] !== undefined) models.speech = parseSpeechConfig(raw["speech"], `${where}.speech`);
   return models;
 }
 

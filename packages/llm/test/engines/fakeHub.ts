@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { fakeXet } from "./fakeXet.js";
+
+export { CAS, XORBS } from "./fakeXet.js";
 
 /**
  * A stand-in for Hugging Face's hub and its CDN, behind an injected `fetch`: the JSON API (search,
@@ -34,6 +37,8 @@ export interface FakeHubOptions {
   /** What resolve answers instead of a redirect (401 for a gated repo not accepted). */
   resolveStatus?: number;
   search?: Record<string, unknown>[];
+  /** Keep the LFS files in Xet too: a read token, a CAS server, xorbs (see fakeXet.ts). */
+  xet?: boolean | Parameters<typeof fakeXet>[1];
 }
 
 export interface CdnBehaviour {
@@ -85,6 +90,7 @@ export function fakeHub(options: FakeHubOptions) {
     const sha = f.sha256 ?? (f.bytes ? sha256(f.bytes) : createHash("sha256").update(f.path).digest("hex"));
     return { ...f, size, lfs, oid, sha };
   });
+  const xet = options.xet ? fakeXet(listed.filter((f) => f.lfs && f.bytes).map((f) => ({ sha: f.sha, bytes: f.bytes! })), options.xet === true ? {} : options.xet) : undefined;
   const byEtag = new Map(listed.map((f) => [f.lfs ? f.sha : f.oid, f]));
   const dirs = [...new Set(listed.flatMap((f) => (f.path.includes("/") ? [f.path.slice(0, f.path.lastIndexOf("/"))] : [])))];
   const tree = [
@@ -93,7 +99,7 @@ export function fakeHub(options: FakeHubOptions) {
       type: "file",
       oid: f.lfs ? createHash("sha1").update(`pointer ${f.path}`).digest("hex") : f.oid,
       size: f.size,
-      ...(f.lfs ? { lfs: { oid: f.sha, size: f.size, pointerSize: 132 }, xetHash: "a9b9" } : {}),
+      ...(f.lfs ? { lfs: { oid: f.sha, size: f.size, pointerSize: 132 }, ...(xet?.xetHashOf.has(f.sha) ? { xetHash: xet.xetHashOf.get(f.sha) } : {}) } : {}),
       path: f.path,
     })),
   ];
@@ -168,6 +174,11 @@ export function fakeHub(options: FakeHubOptions) {
     });
     init.signal?.throwIfAborted();
 
+    if (xet !== undefined) {
+      const answer = xet.handle(url, headers, options.repo);
+      if (answer !== undefined) return answer;
+    }
+
     if (url.origin === CDN) {
       const etag = url.pathname.slice(1);
       const file = byEtag.get(etag);
@@ -233,6 +244,8 @@ export function fakeHub(options: FakeHubOptions) {
     fetch: fetchImpl as typeof fetch,
     requests,
     cdn,
+    /** The Xet side, when `xet` was asked for. */
+    xet,
     files: listed,
     get maxInFlight() {
       return maxInFlight;

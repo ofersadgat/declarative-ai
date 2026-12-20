@@ -197,11 +197,14 @@ export interface CachedGguf {
   /** A model id that names it on a `local` route: `DeepSeek-V4.1-Flash-1017-UD-IQ1_S`. */
   alias: string;
   /**
-   * Where its bytes really are, when that is outside its repo folder: Unsloth Studio links each blob on
-   * into a store of its own (`hub/blobs/<xx>/<xet hash>`), shared between repos. Removing such a model
-   * from the cache takes away only its links and frees nothing; the store is that program's to clean.
+   * Where its bytes are when huggingface_hub's shared blob store holds them (huggingface_hub 1.33+, and
+   * this package's downloads, keep each Xet file once per cache at `<cache>/blobs/<xx>/<xet hash>`, every
+   * repo's `blobs/<sha256>` a link into it). `path`: the store file the first stored part reads from.
+   * `alsoUsedBy`: the other repos' blob links (absolute paths) that still read the same store files, any
+   * part. Removing the model takes away its own links and frees a store file only when nothing else
+   * links to it, so with `alsoUsedBy` non-empty those bytes stay.
    */
-  storedElsewhere?: string;
+  sharedStore?: { path: string; alsoUsedBy: string[] };
   /** Drafters for speculative decoding in the same snapshot (`dspark-…gguf`, `mtp-…gguf`): paths, smallest first. */
   drafters?: string[];
 }
@@ -219,7 +222,8 @@ export interface ModelFit {
 // snapshots/<commit>,refs/main}`), so a model downloaded here is one huggingface_hub, Unsloth Studio,
 // llama.cpp's `-hf` and `findCachedGgufs` all see, and one they downloaded is one this sees. A download
 // is ranged HTTP over several connections at once, resumable, and checked against the file's sha256.
-// (Xet, the hub's chunked transport, is phase 4: its CDN answers plain ranges too, which is what this uses.)
+// Phase 4: a file the hub keeps in Xet (its chunked storage) comes chunk by chunk, every chunk the cache
+// already holds (another quant's) copied rather than fetched, into huggingface_hub's shared blob store.
 
 /** Where the hub is and who asks it. */
 export interface HubOptions {
@@ -253,6 +257,8 @@ export interface HubFile {
   sha256?: string;
   /** The git blob id, for a file that is not in LFS (its ETag then). */
   gitOid?: string;
+  /** The file's Xet hash, when the hub keeps it in Xet: what its chunks are asked for by, and its name in the shared blob store. */
+  xetHash?: string;
 }
 
 /** One quant of a repo: what a person picks to download. */
@@ -293,36 +299,75 @@ export interface HubRepo {
 
 export interface DownloadProgress {
   repo: string;
+  /** The quant (`downloadQuant`), or `DownloadFilesOptions.label` (`downloadRepoFiles`; "" when none). */
   quant: string;
   /** The file being worked on (its repo path). */
   file: string;
   /** "download": bytes coming in. "verify": its sha256 being checked. "link": put into the snapshot. */
   phase: "download" | "verify" | "link";
-  /** Across the whole quant, every file. */
+  /** Across the whole quant, every file: fetched and reused alike. */
   receivedBytes: number;
   totalBytes: number;
   filesDone: number;
   filesTotal: number;
   /** Over the last few seconds, while downloading. */
   bytesPerSecond?: number;
+  /**
+   * Of `receivedBytes`, those not fetched: linked from huggingface_hub's shared blob store, or copied
+   * out of files already here (another quant of the repo) chunk by chunk, Xet saying which are the same.
+   */
+  reusedBytes: number;
+  /** How `file` is coming: over Xet (the hub's chunked storage) or plain HTTPS ranges. Absent before a file starts. */
+  transport?: "xet" | "https";
+  /** Why a file that could have come over Xet comes over HTTPS instead ("Xet was not available: …"), once said. */
+  transportNote?: string;
 }
 
-export interface DownloadQuantOptions extends HubOptions {
+/**
+ * How a file's bytes are fetched. "xet": from the hub's Xet storage, chunk by chunk, every chunk already
+ * held in the cache copied rather than fetched; a file the hub has no Xet hash for, or one that cannot
+ * be had so, fails. "https": plain ranged HTTPS from the CDN. "auto" (the default): Xet for every file
+ * that has a Xet hash and whose read token can be had, HTTPS otherwise — and HTTPS for a file whose Xet
+ * download fails before it wrote anything (`transportNote` says so). `HF_HUB_DISABLE_XET` makes "auto" HTTPS.
+ */
+export type DownloadTransport = "auto" | "xet" | "https";
+
+/** Downloading files of a repo into the cache (`downloadRepoFiles`), whatever they are. */
+export interface DownloadFilesOptions extends HubOptions {
   repo: string;
+  /** A commit, branch or tag. Absent: `main` now. */
+  revision?: string;
+  /** Repo-relative paths of the files to download (`whisper/ggml-base.en.bin`, every file of a folder…). */
+  paths: string[];
+  /** The `hub` folder to download into: `huggingFaceCacheDirs(env, home)[0]`. */
+  cacheDir: string;
+  /** Connections at once, across the files. Default 8. */
+  connections?: number;
+  /** Bytes per ranged request. Default 64 MiB over HTTPS, 32 MiB per Xet window. */
+  chunkBytes?: number;
+  /** Check each file's sha256 (or git id) after it is whole. Default true. */
+  verify?: boolean;
+  /** Default "auto". */
+  transport?: DownloadTransport;
+  /** What progress names as `quant`. Default "". */
+  label?: string;
+  onProgress?: (progress: DownloadProgress) => void;
+  signal?: AbortSignal;
+}
+
+/** What `downloadRepoFiles` put in the cache. */
+export interface DownloadedFiles {
+  /** The commit the files are at: the snapshot folder they are in. */
+  revision: string;
+  /** In the order asked; `localPath` is the snapshot entry (`…/snapshots/<commit>/<path>`). */
+  files: { path: string; localPath: string; size: number }[];
+}
+
+export interface DownloadQuantOptions extends Omit<DownloadFilesOptions, "paths" | "label"> {
   /** A commit (`HubRepo.revision`). Absent: `main` now. */
   revision?: string;
   /** `HubQuant.quant`. */
   quant: string;
-  /** The `hub` folder to download into: `huggingFaceCacheDirs(env, home)[0]`. */
-  cacheDir: string;
-  /** Connections at once, across the quant's files. Default 8. */
-  connections?: number;
-  /** Bytes per ranged request. Default 64 MiB. */
-  chunkBytes?: number;
-  /** Check each file's sha256 after it is whole. Default true. */
-  verify?: boolean;
-  onProgress?: (progress: DownloadProgress) => void;
-  signal?: AbortSignal;
 }
 
 // --- Phase 3: how a model is served — a typed launch profile, the engine's own choices, the model's shape ---

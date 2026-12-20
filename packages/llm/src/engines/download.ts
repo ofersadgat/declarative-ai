@@ -1,23 +1,31 @@
 /**
- * DOWNLOADING A QUANT into Hugging Face's cache, and removing one.
+ * DOWNLOADING A QUANT — or any files of a repo — into Hugging Face's cache, and removing one.
  *
  * The bytes land exactly where huggingface_hub would put them, so huggingface_hub, Unsloth Studio,
  * llama.cpp's `-hf` and `findCachedGgufs` all see the model afterwards:
  *
  *   <cacheDir>/models--<owner>--<name>/
- *     blobs/<sha256>                       the file (a non-LFS file: its git blob id)
+ *     blobs/<sha256>                       the file (a non-LFS file: its git blob id) — or, for a Xet file
+ *                                          where links can be made, a relative link into the shared store
  *     blobs/<sha256>.partial               OURS, while downloading: written at random offsets
  *     blobs/<sha256>.partial.json          OURS: which byte ranges of the .partial are written
+ *     blobs/<sha256>.xet.json              OURS: the file's chunks (xorb, index, lengths), for reusing them
  *     snapshots/<commit>/<repo path>       a relative symlink to ../../blobs/<sha256> (deeper for folders)
  *     refs/main                            the commit, when it is main's
+ *   <cacheDir>/blobs/<xx>/<xet hash>       huggingface_hub's shared blob store (sharedBlobs.ts): a Xet
+ *                                          file once per cache, however many repos hold it
  *
  * Why `.partial` and not huggingface_hub's own `.incomplete`: hub resumes an `.incomplete` by appending
  * from its length, assuming every byte before that is written. A file written in parallel at offsets is
  * long long before it is whole, and hub would take it for nearly done and append after the holes.
  *
- * A file goes over several ranged connections at once (the hub's CDN answers ranges), each chunk written
- * at its offset; the ranges written are recorded beside it every few seconds and when stopped, so the
- * next call continues from there. A whole file is checked against its sha256 before it becomes a blob.
+ * A file the store already has is linked, not fetched. Otherwise it goes in windows over several
+ * connections at once, each written at its offset; the ranges written are recorded beside it every few
+ * seconds and when stopped, so the next call continues from there — over either transport:
+ *  - Xet (the default for a file the hub keeps in Xet): chunk by chunk (xet.ts), every chunk already in
+ *    the cache — of another quant of the repo, say — copied instead of fetched (xetDownload.ts);
+ *  - HTTPS: plain byte ranges of the CDN's file.
+ * A whole file is checked against its sha256 before it becomes a blob, then moved into the shared store.
  */
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, lstatSync, readdirSync, readlinkSync, rmdirSync, rmSync, statSync } from "node:fs";
@@ -27,8 +35,18 @@ import { createLogger } from "@declarative-ai/log";
 import { Agent } from "undici";
 import { partPaths, SHARD } from "./ggufFiles.js";
 import { cachedGgufsInSnapshot } from "./hfCache.js";
-import { authHeaders, checkRepoId, etagOf, quantsOf, readRepoFiles, repoFolderName, sameOrigin, type ListedQuant } from "./hub.js";
-import type { CachedGguf, DownloadProgress, DownloadQuantOptions, HubFile } from "./types.js";
+import { authHeaders, checkRepoId, etagOf, quantsOf, readRepoFiles, repoFolderName, sameOrigin, type ListedQuant, type RepoFiles } from "./hub.js";
+import {
+  publishBlobToSharedStore,
+  sharedBlobsEnabled,
+  sharedBlobTarget,
+  sweepSharedBlob,
+  symlinksSupported,
+  tryLinkFromSharedStore,
+} from "./sharedBlobs.js";
+import type { CachedGguf, DownloadedFiles, DownloadFilesOptions, DownloadProgress, DownloadQuantOptions, DownloadTransport, HubFile } from "./types.js";
+import { XetClient, XetUnavailable, type XetTerm } from "./xet.js";
+import { CHUNK_RECORD_SUFFIX, indexHeldFiles, ReuseFailed, runXetWindow, writeChunkRecord, XetChunkIndex, type ChunkSource } from "./xetDownload.js";
 
 const log = createLogger("engine.engines.download");
 
@@ -37,12 +55,20 @@ const MiB = 1024 * 1024;
 const WRITE_BYTES = 1 * MiB;
 const PROGRESS_EVERY_MS = 250;
 const SPEED_WINDOW_MS = 5000;
+const HTTPS_WINDOW = 64 * MiB;
+const XET_WINDOW = 32 * MiB;
 
 /** Seams for tests: none of them is needed to download. */
 export interface DownloadSeams {
   /** Makes the snapshot's link to its blob. Default: a relative file symlink. Where links cannot be made
    *  (Windows without Developer Mode: EPERM) the blob is moved into the snapshot instead, as huggingface_hub does. */
   link?: (target: string, linkPath: string) => Promise<void>;
+  /** Whether links can be made in the cache (so the shared blob store may be used). Default: tried once per cache folder. */
+  symlinks?: boolean;
+  /** The environment `HF_HUB_DISABLE_SHARED_BLOBS` and `HF_HUB_DISABLE_XET` are read from. Default `process.env`. */
+  env?: Record<string, string | undefined>;
+  /** Copy chunks already in the cache instead of fetching them (Xet). Default true. */
+  reuse?: boolean;
   /** Tries per chunk before the download fails. Default 5. */
   attempts?: number;
   /** The wait before the first retry; it doubles each time. Default 1000 ms. */
@@ -50,6 +76,8 @@ export interface DownloadSeams {
   /** How often the written ranges are recorded. Default 3000 ms. */
   flushIntervalMs?: number;
   now?: () => number;
+  /** The clock a Xet read token's expiry is judged by. Default `Date.now`. */
+  tokenNow?: () => number;
 }
 
 /** A half-open byte range [start, end). */
@@ -82,6 +110,15 @@ interface Job {
   resolving?: Promise<void>;
   dirty: boolean;
   finished: boolean;
+  transport: "xet" | "https";
+  /** Why it is not coming over Xet though it could have. */
+  note?: string;
+  /** Its terms, whole (Xet). */
+  terms?: XetTerm[];
+  /** Bytes Xet wrote of it in this call: a file Xet has written into does not fall back. */
+  xetWritten: number;
+  /** Its bytes as a source of chunks for its other windows and other files. */
+  self: ChunkSource;
 }
 
 interface Chunk {
@@ -109,30 +146,65 @@ const writing = new Set<string>();
 
 /**
  * Download a quant's parts, and its vision projector, into the cache. Returns it as `findCachedGgufs`
- * finds it. Anything already whole in the cache is not fetched again; a download stopped earlier
- * continues where it stopped.
+ * finds it. Anything already whole in the cache (or in the shared store) is not fetched again; a download
+ * stopped earlier continues where it stopped.
  */
 export async function downloadQuant(options: DownloadQuantOptions & DownloadSeams): Promise<CachedGguf> {
+  checkRepoId(options.repo);
+  options.signal?.throwIfAborted();
+  const listing = await readRepoFiles(options.repo, { ...options, ...(options.revision !== undefined ? { revision: options.revision } : {}) });
+  const quant = findQuant(quantsOf(listing.files, options.repo), options.quant, options.repo);
+  const files = quant.mmproj !== undefined ? [...quant.files, quant.mmproj] : [...quant.files];
+  const { snapshotDir } = await fetchInto(options, listing, files, quant.quant);
+  return cachedResult(quant, options.repo, listing.sha, snapshotDir);
+}
+
+/**
+ * Download files of a repo, by their paths in it, into the cache: the same layout, resume, transports,
+ * shared store and checks as `downloadQuant` — for what is not a GGUF quant (a speech model's `.bin`, a
+ * folder of files). Returns where each is: its snapshot entry.
+ */
+export async function downloadRepoFiles(options: DownloadFilesOptions & DownloadSeams): Promise<DownloadedFiles> {
+  checkRepoId(options.repo);
+  options.signal?.throwIfAborted();
+  const listing = await readRepoFiles(options.repo, { ...options, ...(options.revision !== undefined ? { revision: options.revision } : {}) });
+  const byPath = new Map(listing.files.map((f) => [f.path, f]));
+  const files: HubFile[] = [];
+  for (const p of options.paths) {
+    const file = byPath.get(p.replace(/^\/+/, ""));
+    if (file === undefined) throw new Error(`${options.repo} has no file "${p}" at ${listing.sha}`);
+    if (!files.includes(file)) files.push(file);
+  }
+  const { snapshotDir } = await fetchInto(options, listing, files, options.label ?? "");
+  return {
+    revision: listing.sha,
+    files: files.map((f) => ({ path: f.path, localPath: path.join(snapshotDir, ...f.path.split("/")), size: f.size })),
+  };
+}
+
+type FetchOptions = Omit<DownloadFilesOptions, "paths" | "label"> & DownloadSeams;
+
+/** Put `files` of the listed revision into the cache. */
+async function fetchInto(options: FetchOptions, listing: RepoFiles, files: HubFile[], label: string): Promise<{ snapshotDir: string }> {
   const { repo, cacheDir } = options;
-  checkRepoId(repo);
   const now = options.now ?? Date.now;
   const signal = options.signal;
-  signal?.throwIfAborted();
-
-  const listing = await readRepoFiles(repo, { ...options, ...(options.revision !== undefined ? { revision: options.revision } : {}) });
+  const env = options.env ?? process.env;
   const endpoint = listing.endpoint;
   const commit = listing.sha;
-  const quant = findQuant(quantsOf(listing.files, repo), options.quant, repo);
   const isMain = await isMainCommit(options, commit);
+  const mode: DownloadTransport = options.transport ?? "auto";
+  if (mode !== "auto" && mode !== "xet" && mode !== "https") throw new Error(`"${String(mode)}" is not a transport: auto, xet or https`);
 
   const repoDir = path.join(cacheDir, repoFolderName(repo));
   const blobsDir = path.join(repoDir, "blobs");
   const snapshotDir = path.join(repoDir, "snapshots", commit);
   await mkdir(blobsDir, { recursive: true });
+  const storeAllowed = sharedBlobsEnabled(env) && (options.symlinks ?? symlinksSupported(cacheDir));
 
-  const files = quant.mmproj !== undefined ? [...quant.files, quant.mmproj] : [...quant.files];
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   let receivedBytes = 0;
+  let reusedBytes = 0;
   let filesDone = 0;
   const filesTotal = files.length;
 
@@ -140,6 +212,7 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
   const samples: { at: number; bytes: number }[] = [];
   let sessionBytes = 0;
   let lastEmit = 0;
+  const jobOf = new Map<string, Job>();
   const emit = (file: string, phase: DownloadProgress["phase"], force = false) => {
     if (options.onProgress === undefined) return;
     const t = now();
@@ -150,9 +223,10 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
       const first = samples[0];
       if (first !== undefined && t > first.at) bytesPerSecond = Math.round(((sessionBytes - first.bytes) * 1000) / (t - first.at));
     }
+    const job = jobOf.get(file);
     options.onProgress({
       repo,
-      quant: quant.quant,
+      quant: label,
       file,
       phase,
       receivedBytes,
@@ -160,10 +234,14 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
       filesDone,
       filesTotal,
       ...(bytesPerSecond !== undefined ? { bytesPerSecond } : {}),
+      reusedBytes,
+      ...(job !== undefined && !job.finished ? { transport: job.transport } : {}),
+      ...(job?.note !== undefined ? { transportNote: job.note } : {}),
     });
   };
-  const received = (file: string, bytes: number) => {
+  const received = (file: string, bytes: number, reused = 0) => {
     receivedBytes += bytes;
+    reusedBytes += reused;
     sessionBytes += bytes;
     const t = now();
     samples.push({ at: t, bytes: sessionBytes });
@@ -172,7 +250,6 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
   };
 
   // --- what each file needs ---
-  const jobs: Job[] = [];
   const toFetch: Job[] = [];
   for (const file of files) {
     const etag = etagOf(file);
@@ -189,8 +266,10 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
       auth: false,
       dirty: false,
       finished: false,
+      transport: "https",
+      xetWritten: 0,
+      self: { path: `${blob}.partial` },
     };
-    jobs.push(job);
     if (sizeIs(job.snapshot, file.size)) {
       job.finished = true;
       receivedBytes += file.size;
@@ -200,7 +279,21 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
       job.finished = true;
       receivedBytes += file.size;
       filesDone++;
+    } else if (
+      storeAllowed &&
+      file.xetHash !== undefined &&
+      tryLinkFromSharedStore({ blobPath: blob, xetHash: file.xetHash, cacheDir, size: file.size })
+    ) {
+      // The shared store has it: a link, and nothing fetched.
+      await rm(job.partial, { force: true });
+      await rm(job.sidecar, { force: true });
+      await linkInto(job, false, options.link);
+      job.finished = true;
+      receivedBytes += file.size;
+      reusedBytes += file.size;
+      filesDone++;
     } else {
+      jobOf.set(file.path, job);
       toFetch.push(job);
     }
   }
@@ -218,6 +311,9 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
     failure ??= error;
     controller.abort(error);
   };
+  const fetchImpl = options.fetch ?? http1Fetch();
+  const index = new XetChunkIndex();
+  let client: XetClient | undefined;
 
   const flush = async () => {
     for (const job of toFetch) {
@@ -238,24 +334,29 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
   timer.unref?.();
 
   try {
-    // Resume what an earlier call left, and plan the rest in chunks, file by file so files finish in order.
-    const chunkBytes = Math.max(MiB, Math.floor(options.chunkBytes ?? 64 * MiB));
-    const queue: Chunk[] = [];
+    // Resume what an earlier call left.
     for (const job of toFetch) {
       job.done = await readSidecar(job, repo);
-      const have = covered(job.done);
-      receivedBytes += have;
+      receivedBytes += covered(job.done);
+    }
+    // Which files come over Xet: a read token first, then each file's terms (which also say what it is made of).
+    await chooseTransports();
+    emit(files[0]?.path ?? "", "download", true);
+
+    // Plan the rest in windows, file by file so files finish in order.
+    const queue: Chunk[] = [];
+    for (const job of toFetch) {
+      const windowBytes = Math.max(MiB, Math.floor(options.chunkBytes ?? (job.transport === "xet" ? XET_WINDOW : HTTPS_WINDOW)));
       for (const [start, end] of gaps(job.done, job.file.size)) {
-        for (let at = start; at < end; at += chunkBytes) {
-          queue.push({ job, start: at, end: Math.min(end, at + chunkBytes) });
+        for (let at = start; at < end; at += windowBytes) {
+          queue.push({ job, start: at, end: Math.min(end, at + windowBytes) });
           job.remaining++;
         }
       }
     }
-    emit(files[0]?.path ?? "", "download", true);
 
     // Resolving first: a gated repo says so before anything is written.
-    await Promise.all(toFetch.filter((j) => j.remaining > 0).map((job) => ensureResolved(job)));
+    await Promise.all(toFetch.filter((j) => j.remaining > 0 && j.transport === "https").map((job) => ensureResolved(job)));
 
     let finishing: Promise<void> = Promise.resolve();
     const finish = (job: Job) => {
@@ -286,6 +387,8 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
     const connections = Math.max(1, Math.floor(options.connections ?? 8));
     await Promise.all(Array.from({ length: Math.min(connections, Math.max(1, queue.length)) }, worker));
     await finishing;
+  } catch (error) {
+    if (!controller.signal.aborted) fail(error);
   } finally {
     clearInterval(timer);
     signal?.removeEventListener("abort", onOuterAbort);
@@ -309,7 +412,70 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
     await writeFile(path.join(repoDir, "refs", "main"), commit);
   }
   emit(files[files.length - 1]?.path ?? "", "link", true);
-  return cachedResult(quant, repo, commit, snapshotDir);
+  return { snapshotDir };
+
+  // --- choosing how each file comes ---
+
+  async function chooseTransports(): Promise<void> {
+    const xetOff = mode === "https" || (mode === "auto" && !sharedBlobsEnabledForXet(env));
+    const candidates = toFetch.filter((job) => gaps(job.done, job.file.size).length > 0);
+    if (mode === "xet") {
+      const none = candidates.find((job) => job.file.xetHash === undefined);
+      if (none !== undefined) throw new Error(`${none.file.path} of ${repo} is not kept in Xet: download it over HTTPS`);
+    }
+    const xetJobs = xetOff ? [] : candidates.filter((job) => job.file.xetHash !== undefined);
+    if (xetJobs.length === 0) return;
+    const fallBack = (job: Job, why: string) => {
+      job.transport = "https";
+      job.note = `Xet was not available (${why}); downloading over HTTPS`;
+      log.info("downloading over HTTPS instead of Xet", { repo, file: job.file.path, why });
+    };
+    client = new XetClient({
+      endpoint,
+      repo,
+      revision: commit,
+      ...(options.token !== undefined ? { token: options.token } : {}),
+      fetch: fetchImpl,
+      ...(options.tokenNow !== undefined ? { now: options.tokenNow } : {}),
+    });
+    try {
+      await client.access(controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
+      const status = error instanceof XetUnavailable ? error.status : undefined;
+      if (mode === "xet") {
+        if (status === 401 || status === 403) throw gatedError(repo, endpoint, options.token !== undefined);
+        throw error;
+      }
+      for (const job of xetJobs) fallBack(job, (error as Error).message);
+      return;
+    }
+    const wanted = new Set<string>();
+    for (const job of xetJobs) {
+      try {
+        const rec = await client.reconstruction(job.file.xetHash!, undefined, controller.signal);
+        const made = rec.terms.reduce((sum, t) => sum + t.length, 0);
+        if (made !== job.file.size) throw new Error(`its terms make ${made} bytes, the file is ${job.file.size}`);
+        job.terms = rec.terms;
+        job.transport = "xet";
+        for (const t of rec.terms) wanted.add(t.xorb);
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+        if (mode === "xet") throw error;
+        fallBack(job, (error as Error).message);
+      }
+    }
+    if (options.reuse === false || wanted.size === 0) return;
+    index.wanted = wanted;
+    const exclude = new Set(toFetch.map((j) => j.etag));
+    try {
+      const { held } = await indexHeldFiles({ index, client, repoDir, files: listing.files, exclude, signal: controller.signal });
+      if (held > 0) log.debug("reusing chunks of files already here", { repo, held });
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
+      log.debug("could not index the files already here", { repo, error: String(error) });
+    }
+  }
 
   // --- one file's pieces ---
 
@@ -325,7 +491,6 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
    * repo, followed on the hub; a 200 is a small file served by the hub itself.
    */
   async function resolve(job: Job): Promise<void> {
-    const fetchImpl = options.fetch ?? http1Fetch();
     let url = `${endpoint}/${repo}/resolve/${commit}/${job.file.path.split("/").map(encodeURIComponent).join("/")}`;
     for (let hop = 0; hop < 5; hop++) {
       const res = await fetchImpl(url, {
@@ -375,87 +540,149 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
     return job.opening;
   }
 
-  /** One chunk, written at its offset; retried with backoff from where it got to. */
+  /** One window, written at its offset; retried with backoff from where it got to. */
   async function runChunk(chunk: Chunk): Promise<void> {
     const { job } = chunk;
-    const fetchImpl = options.fetch ?? http1Fetch();
-    const attempts = Math.max(1, options.attempts ?? 5);
     const handle = await openPartial(job);
-    let pos = chunk.start;
+    const at = { pos: chunk.start };
     try {
-      for (let attempt = 1; pos < chunk.end; attempt++) {
-        controller.signal.throwIfAborted();
-        const before = pos;
-        try {
-          await ensureResolved(job);
-          const url = job.url!;
-          const res = await fetchImpl(url, {
-            headers: { ...(job.auth ? authHeaders(url, options, endpoint) : {}), range: `bytes=${pos}-${chunk.end - 1}` },
-            signal: controller.signal,
-          });
-          if (res.status === 401 || res.status === 403 || res.status === 410) {
-            void res.body?.cancel();
-            if (job.auth) throw new Fatal(gatedError(repo, endpoint, options.token !== undefined));
-            // The signed URL expired (they last about an hour; a big file takes longer): ask again.
-            job.url = undefined;
-            throw new Error(`the download link for ${job.file.path} answered HTTP ${res.status}`);
-          }
-          if (res.status === 200 && pos !== 0) {
-            void res.body?.cancel();
-            throw new Fatal(new Error(`the server for ${job.file.path} of ${repo} does not answer byte ranges`));
-          }
-          if (res.status !== 206 && res.status !== 200) {
-            void res.body?.cancel();
-            throw new Error(`downloading ${job.file.path} of ${repo} returned HTTP ${res.status}`);
-          }
-          if (res.body === null) throw new Error(`downloading ${job.file.path} returned no body`);
-          let pending: Uint8Array[] = [];
-          let pendingBytes = 0;
-          const write = async () => {
-            if (pendingBytes === 0) return;
-            const data = pending.length === 1 ? pending[0]! : Buffer.concat(pending, pendingBytes);
-            pending = [];
-            const bytes = pendingBytes;
-            pendingBytes = 0;
-            await writeAll(handle, data, pos);
-            pos += bytes;
-            received(job.file.path, bytes);
-          };
-          try {
-            for await (const piece of res.body as unknown as AsyncIterable<Uint8Array>) {
-              const room = chunk.end - pos - pendingBytes;
-              const take = piece.byteLength > room ? piece.subarray(0, room) : piece;
-              pending.push(take);
-              pendingBytes += take.byteLength;
-              if (pendingBytes >= WRITE_BYTES) await write();
-              if (pos + pendingBytes >= chunk.end) break;
-            }
-          } finally {
-            // What arrived before a break, an abort or a dropped connection is written and kept.
-            await write();
-          }
-          if (pos < chunk.end) throw new Error(`the connection for ${job.file.path} ended ${chunk.end - pos} bytes short`);
-        } catch (error) {
-          if (controller.signal.aborted) throw error;
-          if (error instanceof Fatal) throw error.error;
-          // A connection that got somewhere before it dropped starts the count again.
-          if (pos > before) attempt = 1;
-          if (attempt >= attempts) {
-            throw new Error(`downloading ${job.file.path} of ${repo} failed ${attempts} times: ${(error as Error).message ?? error}`);
-          }
-          log.debug("retrying a chunk", { file: job.file.path, at: pos, attempt, error: String(error) });
-          await sleep((options.retryDelayMs ?? 1000) * 2 ** (attempt - 1), controller.signal);
-        }
+      if (job.transport === "xet") {
+        const fellBack = await runXet(chunk, handle, at);
+        if (!fellBack) return;
       }
+      await runHttps(chunk, handle, at);
     } finally {
-      if (pos > chunk.start) {
-        job.done = addRange(job.done, [chunk.start, pos]);
+      if (at.pos > chunk.start) {
+        job.done = addRange(job.done, [chunk.start, at.pos]);
         job.dirty = true;
       }
     }
   }
 
-  /** A whole `.partial`: check it, make it the blob, link it into the snapshot. */
+  /** A window over Xet. True when it gave up before Xet wrote anything of the file, and HTTPS takes over. */
+  async function runXet(chunk: Chunk, handle: FileHandle, at: { pos: number }): Promise<boolean> {
+    const { job } = chunk;
+    const attempts = Math.max(1, options.attempts ?? 5);
+    for (let attempt = 1; at.pos < chunk.end; attempt++) {
+      controller.signal.throwIfAborted();
+      if (job.transport !== "xet") return true; // another window of it fell back meanwhile
+      const before = at.pos;
+      try {
+        await runXetWindow(
+          {
+            client: client!,
+            fetch: fetchImpl,
+            index,
+            self: job.self,
+            write: (offset, data) => writeAll(handle, data, offset),
+            advanced: (bytes, reused) => {
+              job.xetWritten += bytes;
+              received(job.file.path, bytes, reused);
+            },
+            reuse: options.reuse !== false,
+            signal: controller.signal,
+          },
+          job.file.xetHash!,
+          at,
+          chunk.end,
+        );
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+        if (error instanceof ReuseFailed) {
+          // A file here did not give what it should have: never ask it again, and try the window afresh.
+          log.debug("a file here could not give its chunks; fetching them instead", { file: job.file.path, error: error.message });
+          index.drop(error.sources);
+          attempt--;
+          continue;
+        }
+        if (at.pos > before) attempt = 1;
+        if (attempt >= attempts) {
+          if (mode === "auto" && job.xetWritten === 0) {
+            job.transport = "https";
+            job.note = `Xet failed before writing anything (${(error as Error).message ?? error}); downloading over HTTPS`;
+            log.info("downloading over HTTPS instead of Xet", { repo, file: job.file.path, error: String(error) });
+            return true;
+          }
+          throw new Error(`downloading ${job.file.path} of ${repo} over Xet failed ${attempts} times: ${(error as Error).message ?? error}`);
+        }
+        log.debug("retrying a Xet window", { file: job.file.path, at: at.pos, attempt, error: String(error) });
+        await sleep((options.retryDelayMs ?? 1000) * 2 ** (attempt - 1), controller.signal);
+      }
+    }
+    return false;
+  }
+
+  /** A window over plain HTTPS ranges. */
+  async function runHttps(chunk: Chunk, handle: FileHandle, at: { pos: number }): Promise<void> {
+    const { job } = chunk;
+    const attempts = Math.max(1, options.attempts ?? 5);
+    for (let attempt = 1; at.pos < chunk.end; attempt++) {
+      controller.signal.throwIfAborted();
+      const before = at.pos;
+      try {
+        await ensureResolved(job);
+        const url = job.url!;
+        const res = await fetchImpl(url, {
+          headers: { ...(job.auth ? authHeaders(url, options, endpoint) : {}), range: `bytes=${at.pos}-${chunk.end - 1}` },
+          signal: controller.signal,
+        });
+        if (res.status === 401 || res.status === 403 || res.status === 410) {
+          void res.body?.cancel();
+          if (job.auth) throw new Fatal(gatedError(repo, endpoint, options.token !== undefined));
+          // The signed URL expired (they last about an hour; a big file takes longer): ask again.
+          job.url = undefined;
+          throw new Error(`the download link for ${job.file.path} answered HTTP ${res.status}`);
+        }
+        if (res.status === 200 && at.pos !== 0) {
+          void res.body?.cancel();
+          throw new Fatal(new Error(`the server for ${job.file.path} of ${repo} does not answer byte ranges`));
+        }
+        if (res.status !== 206 && res.status !== 200) {
+          void res.body?.cancel();
+          throw new Error(`downloading ${job.file.path} of ${repo} returned HTTP ${res.status}`);
+        }
+        if (res.body === null) throw new Error(`downloading ${job.file.path} returned no body`);
+        let pending: Uint8Array[] = [];
+        let pendingBytes = 0;
+        const write = async () => {
+          if (pendingBytes === 0) return;
+          const data = pending.length === 1 ? pending[0]! : Buffer.concat(pending, pendingBytes);
+          pending = [];
+          const bytes = pendingBytes;
+          pendingBytes = 0;
+          await writeAll(handle, data, at.pos);
+          at.pos += bytes;
+          received(job.file.path, bytes);
+        };
+        try {
+          for await (const piece of res.body as unknown as AsyncIterable<Uint8Array>) {
+            const room = chunk.end - at.pos - pendingBytes;
+            const take = piece.byteLength > room ? piece.subarray(0, room) : piece;
+            pending.push(take);
+            pendingBytes += take.byteLength;
+            if (pendingBytes >= WRITE_BYTES) await write();
+            if (at.pos + pendingBytes >= chunk.end) break;
+          }
+        } finally {
+          // What arrived before a break, an abort or a dropped connection is written and kept.
+          await write();
+        }
+        if (at.pos < chunk.end) throw new Error(`the connection for ${job.file.path} ended ${chunk.end - at.pos} bytes short`);
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+        if (error instanceof Fatal) throw error.error;
+        // A connection that got somewhere before it dropped starts the count again.
+        if (at.pos > before) attempt = 1;
+        if (attempt >= attempts) {
+          throw new Error(`downloading ${job.file.path} of ${repo} failed ${attempts} times: ${(error as Error).message ?? error}`);
+        }
+        log.debug("retrying a chunk", { file: job.file.path, at: at.pos, attempt, error: String(error) });
+        await sleep((options.retryDelayMs ?? 1000) * 2 ** (attempt - 1), controller.signal);
+      }
+    }
+  }
+
+  /** A whole `.partial`: check it, make it the blob, share it, link it into the snapshot. */
   async function finalize(job: Job): Promise<void> {
     await job.handle?.close();
     job.handle = undefined;
@@ -466,7 +693,8 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
       const h = await open(job.partial, "r+");
       await h.truncate(job.file.size).finally(() => h.close());
     }
-    if (options.verify !== false) {
+    const verified = options.verify !== false;
+    if (verified) {
       emit(job.file.path, "verify", true);
       const actual = await hashFile(job.partial, job.file, controller.signal);
       const expected = job.file.sha256 ?? job.file.gitOid;
@@ -479,13 +707,25 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
       }
     }
     await renameWithRetry(job.partial, job.blob);
+    job.self.path = job.blob;
     await rm(job.sidecar, { force: true });
+    if (job.terms !== undefined && job.file.xetHash !== undefined) {
+      writeChunkRecord(job.blob, index.recordOf(job.file.xetHash, job.file.size, job.terms, job.file.sha256));
+    }
+    // Into huggingface_hub's shared store, as it does with what it downloads: only a checked file.
+    const shared =
+      storeAllowed && verified && job.file.xetHash !== undefined && publishBlobToSharedStore({ blobPath: job.blob, xetHash: job.file.xetHash, cacheDir, size: job.file.size });
     job.finished = true;
     emit(job.file.path, "link", true);
-    await linkInto(job, true, options.link);
+    await linkInto(job, !shared, options.link);
     filesDone++;
     emit(job.file.path, "link", true);
   }
+}
+
+/** `HF_HUB_DISABLE_XET` is not set. */
+function sharedBlobsEnabledForXet(env: Record<string, string | undefined>): boolean {
+  return !["1", "ON", "YES", "TRUE"].includes((env["HF_HUB_DISABLE_XET"] ?? "").toUpperCase());
 }
 
 /**
@@ -493,9 +733,11 @@ export async function downloadQuant(options: DownloadQuantOptions & DownloadSeam
  * same snapshot still uses it), its unfinished downloads, then every blob of the repo that no snapshot
  * links to any more, and the folders left empty — the repo's folder too when nothing is left in it.
  *
- * Nothing outside `<cacheDir>/models--<owner>--<name>` is touched, and no link is followed to delete:
- * Unsloth Studio keeps its blobs as links into a store of its own (`hub/blobs/<xx>/<hash>`), and those
- * links are removed, not what they point at. Returns the bytes freed (files deleted, not links).
+ * No link is followed to delete. A blob that is a link into huggingface_hub's shared store
+ * (`<cacheDir>/blobs/<xx>/<xet hash>`) is removed as a link; then the store file it read is collected as
+ * huggingface_hub collects it: its manifest rewritten to the links that still point at it, and the file
+ * deleted only when none does (another repo's link keeps it). Nothing else outside
+ * `<cacheDir>/models--<owner>--<name>` is touched. Returns the bytes freed (files deleted, not links).
  */
 export async function removeCachedGguf(gguf: CachedGguf, cacheDir: string): Promise<number> {
   checkRepoId(gguf.repo);
@@ -571,12 +813,23 @@ export async function removeCachedGguf(gguf: CachedGguf, cacheDir: string): Prom
     }
   };
   collect(path.join(repoDir, "snapshots"));
+  const stored = new Map<string, string>();
   for (const entry of safeReaddir(blobsDir)) {
     // Only finished blobs: a `.partial` or `.incomplete` is a download under way.
     if (!/^[0-9a-f]{40}$|^[0-9a-f]{64}$/i.test(entry.name)) continue;
     const full = path.join(blobsDir, entry.name);
-    if (!linked.has(sameKey(full))) unlink(full);
+    if (linked.has(sameKey(full))) continue;
+    // Which store file it reads, noted before the link goes: that file is the one to collect.
+    const target = sharedBlobTarget(full, cacheDir);
+    if (target !== undefined) stored.set(sameKey(target), target);
+    unlink(full);
   }
+  // Chunk records of blobs that are gone.
+  for (const entry of safeReaddir(blobsDir)) {
+    if (!entry.name.endsWith(CHUNK_RECORD_SUFFIX)) continue;
+    if (!existsSync(path.join(blobsDir, entry.name.slice(0, -CHUNK_RECORD_SUFFIX.length)))) unlink(path.join(blobsDir, entry.name));
+  }
+  for (const target of stored.values()) freed += sweepSharedBlob(target, cacheDir);
   removeEmptyDirs(blobsDir, repoDir);
 
   const left = (dir: string) => safeReaddir(dir).length > 0;
@@ -601,7 +854,9 @@ function findQuant(quants: ListedQuant[], wanted: string, repo: string): ListedQ
 }
 
 /** Whether `commit` is the one main is at, so `refs/main` may say so. */
-async function isMainCommit(options: DownloadQuantOptions, commit: string): Promise<boolean> {
+type MainOptions = Pick<DownloadFilesOptions, "repo" | "revision" | "endpoint" | "token" | "fetch">;
+
+async function isMainCommit(options: MainOptions, commit: string): Promise<boolean> {
   if (options.revision === undefined || options.revision === "main") return true;
   if (!/^[0-9a-f]{40}$/i.test(options.revision)) return false;
   try {
@@ -612,7 +867,7 @@ async function isMainCommit(options: DownloadQuantOptions, commit: string): Prom
   }
 }
 
-async function readMainSha(options: DownloadQuantOptions): Promise<string | undefined> {
+async function readMainSha(options: MainOptions): Promise<string | undefined> {
   const endpoint = (options.endpoint ?? "https://huggingface.co").replace(/\/+$/, "");
   const fetchImpl = options.fetch ?? globalThis.fetch;
   const url = `${endpoint}/api/models/${options.repo}/revision/main`;

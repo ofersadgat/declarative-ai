@@ -185,6 +185,7 @@ export async function readRepoFiles(repo: string, options: HubOptions & { revisi
         size,
         ...(lfsOid !== undefined ? { sha256: lfsOid.replace(/^sha256:/, "").toLowerCase() } : {}),
         ...(typeof entry["oid"] === "string" ? { gitOid: entry["oid"] } : {}),
+        ...(typeof entry["xetHash"] === "string" && /^[0-9a-f]{64}$/i.test(entry["xetHash"]) ? { xetHash: entry["xetHash"].toLowerCase() } : {}),
       });
     }
     next = nextLink(res.headers.get("link"));

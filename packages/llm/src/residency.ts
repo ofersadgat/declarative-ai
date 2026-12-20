@@ -104,8 +104,34 @@ export interface ResidencyOptions {
   probe?: PlacementProbe;
   /** Defaults to {@link REFUSE_DEGRADED}. */
   policy?: PlacementPolicy;
-  /** How many models may be loaded at once. Default 1 — the honest default for one GPU. */
+  /**
+   * How many models may be loaded at once. Default 1 — the honest default for one GPU — unless
+   * `memoryBytes` is given, when memory is the limit and this one is off unless set.
+   */
   maxResident?: number;
+  /**
+   * The memory the models may share, in bytes: a model is admitted when what is loaded plus what it
+   * needs fits under this, less `workingBytes`. Idle models are unloaded, least recently used first,
+   * to make room; a model that could never fit is refused rather than waited for. Absent ⇒ models are
+   * counted, not weighed (`maxResident`).
+   */
+  memoryBytes?: number;
+  /**
+   * Held back from `memoryBytes` for the work itself — activations, a picture being encoded, a
+   * decoder's buffers — which no model's own size includes. Default 0.
+   */
+  workingBytes?: number;
+  /**
+   * What a model needs when loaded, in bytes. Absent, or `undefined` for a model, the probe's
+   * prediction (`vramBytes + ramBytes`) is used, and with neither the model weighs nothing.
+   */
+  sizeOf?: (modelId: string) => number | undefined | Promise<number | undefined>;
+  /**
+   * Models this small (bytes) stay loaded once loaded: never unloaded to make room for another. For
+   * the small, often-used ones (a segmenter, a tagger) whose reload would cost more than they hold.
+   * Default 0: none.
+   */
+  keepLoadedBelowBytes?: number;
   /** Concurrent calls per resident model. Default 1; raising it costs KV cache at load time. */
   maxConcurrentPerModel?: number;
   /**
@@ -122,6 +148,8 @@ export interface ResidencyOptions {
 interface Resident {
   /** Calls currently holding this model. Evictable at exactly zero. */
   leases: number;
+  /** What it was admitted as needing, in bytes (0 when unweighed). */
+  bytes: number;
   /** Consecutive grants taken while others waited — reset when someone else gets a turn. */
   streak: number;
   /** Monotonic counter of the last grant, for least-recently-used eviction. */
@@ -167,6 +195,42 @@ export class ResidencyManager {
   /** Models currently loaded, for diagnostics and tests. */
   residentModels(): string[] {
     return [...this.resident.keys()];
+  }
+
+  /** The bytes the loaded models were admitted as needing. */
+  residentBytes(): number {
+    let sum = 0;
+    for (const entry of this.resident.values()) sum += entry.bytes;
+    return sum;
+  }
+
+  /** What a model needs, from `sizeOf` or the probe; cached until it is unloaded. */
+  private readonly sizes = new Map<string, number>();
+  private async bytesOf(modelId: string): Promise<number> {
+    const known = this.sizes.get(modelId);
+    if (known !== undefined) return known;
+    let bytes: number | undefined;
+    try {
+      bytes = await this.options.sizeOf?.(modelId);
+      if (bytes === undefined) {
+        const predicted = await this.options.probe?.predict(modelId);
+        if (predicted !== undefined) bytes = predicted.vramBytes + predicted.ramBytes;
+      }
+    } catch (err) {
+      log.warn("could not weigh a model; counting it as weightless", { modelId, error: String(err) });
+    }
+    const weighed = bytes !== undefined && Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+    this.sizes.set(modelId, weighed);
+    return weighed;
+  }
+
+  /** Unloads one resident model. */
+  private async evict(victim: string, pending: string): Promise<void> {
+    this.resident.delete(victim);
+    this.placements.delete(victim);
+    this.sizes.delete(victim);
+    log.debug("evicting an idle model to make room", { victim, for: pending });
+    await this.options.unload?.(victim);
   }
 
   /**
@@ -276,17 +340,35 @@ export class ResidencyManager {
     const pending = [...this.queues.keys()].find((id) => !this.resident.has(id));
     if (pending === undefined) return false;
 
-    const maxResident = this.options.maxResident ?? 1;
+    const memory = this.options.memoryBytes;
+    const maxResident = this.options.maxResident ?? (memory === undefined ? 1 : Infinity);
+    // The idle models that may go, least recently used first. A model with leases is in use and is
+    // never touched — no preemption — and a small one kept loaded is never unloaded for another.
+    const keepBelow = this.options.keepLoadedBelowBytes ?? 0;
+    const evictable = (): Array<[string, Resident]> =>
+      [...this.resident.entries()].filter(([, r]) => r.leases === 0 && !(r.bytes > 0 && r.bytes <= keepBelow)).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+
+    if (memory !== undefined) {
+      const room = memory - (this.options.workingBytes ?? 0);
+      const need = await this.bytesOf(pending);
+      if (need > room) {
+        // Waiting would be forever: nothing that could be unloaded makes this fit.
+        this.rejectAll(pending, new PlacementRefused(pending, `it needs ${need} bytes, and ${room} are allowed (${memory} less ${this.options.workingBytes ?? 0} held back for working space)`, undefined));
+        return true;
+      }
+      const idle = evictable();
+      const freeable = idle.reduce((sum, [, r]) => sum + r.bytes, 0);
+      // Unload nothing unless unloading can make it fit: busy models will be released, and pump again.
+      if (this.residentBytes() - freeable + need > room) return false;
+      while (this.residentBytes() + need > room) {
+        const [victim] = idle.shift()!;
+        await this.evict(victim, pending);
+      }
+    }
     if (this.resident.size >= maxResident) {
-      // Evict the least-recently-used IDLE model. A model with leases is in use and is never touched —
-      // no preemption — so a machine whose every resident model is busy simply waits.
-      const idle = [...this.resident.entries()].filter(([, r]) => r.leases === 0).sort((a, b) => a[1].lastUsed - b[1].lastUsed)[0];
+      const idle = evictable()[0];
       if (idle === undefined) return false; // everything is busy; a release will pump again
-      const [victim] = idle;
-      this.resident.delete(victim);
-      this.placements.delete(victim);
-      log.debug("evicting an idle model to make room", { victim, for: pending });
-      await this.options.unload?.(victim);
+      await this.evict(idle[0], pending);
     }
 
     // 3. Admit the model we just made room FOR — in the same step, deliberately.
@@ -328,7 +410,7 @@ export class ResidencyManager {
       }
     }
     this.placements.set(modelId, placement);
-    this.resident.set(modelId, { leases: 0, streak: 0, lastUsed: ++this.clock });
+    this.resident.set(modelId, { leases: 0, bytes: this.sizes.get(modelId) ?? 0, streak: 0, lastUsed: ++this.clock });
     return true;
   }
 
@@ -347,6 +429,7 @@ export class ResidencyManager {
     const ids = [...this.resident.keys()];
     this.resident.clear();
     this.placements.clear();
+    this.sizes.clear();
     // EVERY queue, not just the resident models'. A caller waiting on a model that was never loaded —
     // the common case, since waiting is exactly what happens when there is no room for it — has no
     // resident entry to be found by, and would otherwise wait forever on a manager that is gone. A hang

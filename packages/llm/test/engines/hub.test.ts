@@ -2,9 +2,9 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findCachedGgufs } from "../../src/engines/hfCache.js";
-import { hubEndpoint, hubToken, readHubRepo, searchHub } from "../../src/engines/hub.js";
+import { hubEndpoint, hubToken, readHubRepo, readRepoFiles, searchHub } from "../../src/engines/hub.js";
 import type { MachineInfo } from "../../src/engines/types.js";
-import { ENDPOINT, fakeHub, type FakeFile } from "./fakeHub.js";
+import { bytesOf, ENDPOINT, fakeHub, type FakeFile } from "./fakeHub.js";
 
 /**
  * Reading the hub: search, and a repo's files as quants, against a fake hub laid out like
@@ -210,5 +210,15 @@ describe("readHubRepo", () => {
     const info = await readHubRepo(REPO, { fetch: hub.fetch, cacheDirs: [], diskFree: async () => undefined });
     expect(info.gated).toBe("manual");
     expect(info.quants[0]!.quant).toBe("UD-IQ1_S");
+  });
+
+  it("lists every file with its size, sha256 and Xet hash (none for a file that is not in Xet)", async () => {
+    const hub = fakeHub({ repo: REPO, sha: SHA, files: [{ path: "README.md", bytes: bytesOf(100, 1), lfs: false }, { path: "a.gguf", bytes: bytesOf(5000, 2) }], xet: true });
+    const listed = await readRepoFiles(REPO, { fetch: hub.fetch });
+    expect(listed.sha).toBe(SHA);
+    const [readme, gguf] = listed.files;
+    expect(readme).toEqual({ path: "README.md", size: 100, gitOid: hub.files[0]!.oid });
+    expect(gguf).toMatchObject({ path: "a.gguf", size: 5000, sha256: hub.files[1]!.sha, xetHash: hub.xet!.xetHashOf.get(hub.files[1]!.sha) });
+    expect(gguf!.xetHash).toMatch(/^[0-9a-f]{64}$/);
   });
 });
