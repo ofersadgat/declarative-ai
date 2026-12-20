@@ -18,6 +18,7 @@
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { groupGgufs, pickProjector, quantOf } from "./ggufFiles.js";
 import type { CachedGguf, MachineInfo, ModelFit } from "./types.js";
 
 export interface FindCachedOptions {
@@ -55,6 +56,18 @@ export function huggingFaceCacheDirs(env: Record<string, string | undefined>, ho
     dirs.push(dir);
   }
   return dirs;
+}
+
+/**
+ * The cache folder huggingface_hub itself would write into — the first of {@link huggingFaceCacheDirs}
+ * candidates whether or not it exists yet: where a download goes on a machine that has never had one.
+ */
+export function huggingFaceCacheDir(env: Record<string, string | undefined>, home: string): string {
+  const hubCache = env["HF_HUB_CACHE"] ?? env["HUGGINGFACE_HUB_CACHE"];
+  if (hubCache) return hubCache;
+  if (env["HF_HOME"]) return path.join(env["HF_HOME"], "hub");
+  if (env["XDG_CACHE_HOME"]) return path.join(env["XDG_CACHE_HOME"], "huggingface", "hub");
+  return path.join(home, ".cache", "huggingface", "hub");
 }
 
 /** Every GGUF model in the cache, a split model's parts gathered into one. Never throws. */
@@ -113,7 +126,7 @@ function modelsInRepo(repoDir: string, repo: string): CachedGguf[] {
   const models: CachedGguf[] = [];
   const seen = new Set<string>();
   for (const revision of ordered) {
-    for (const model of modelsInSnapshot(path.join(snapshotsDir, revision), repo, revision)) {
+    for (const model of cachedGgufsInSnapshot(path.join(snapshotsDir, revision), repo, revision)) {
       const key = path.relative(path.join(snapshotsDir, revision), model.path).toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
@@ -123,39 +136,20 @@ function modelsInRepo(repoDir: string, repo: string): CachedGguf[] {
   return models;
 }
 
-/** A shard's name: `<stem>-00001-of-00005.gguf`. */
-const SHARD = /^(.*)-(\d{5})-of-(\d{5})\.gguf$/i;
-
-function modelsInSnapshot(snapshot: string, repo: string, revision: string): CachedGguf[] {
-  const ggufs = walk(snapshot, SNAPSHOT_DEPTH);
-  const projectors: string[] = [];
-  /** Keyed by folder + stem + part count; a plain file is its own group. */
-  const groups = new Map<string, { dir: string; stem: string; parts: number; present: Map<number, string> }>();
-  for (const file of ggufs) {
-    const name = path.basename(file);
-    const lower = name.toLowerCase();
-    if (lower.startsWith("mmproj")) {
-      projectors.push(file);
-      continue;
-    }
-    if (!isModelName(lower)) continue;
-    const dir = path.dirname(file);
-    const shard = SHARD.exec(name);
-    if (shard !== null) {
-      const parts = Number(shard[3]);
-      const key = `${dir}\u0000${shard[1]}\u0000${parts}`;
-      const group = groups.get(key) ?? { dir, stem: shard[1]!, parts, present: new Map() };
-      group.present.set(Number(shard[2]), file);
-      groups.set(key, group);
-    } else {
-      groups.set(`${file}\u0000single`, { dir, stem: name.replace(/\.gguf$/i, ""), parts: 1, present: new Map([[1, file]]) });
-    }
-  }
-
-  const mmproj = pickProjector(projectors);
-  const repoName = (repo.split("/").pop() ?? repo).replace(/-GGUF$/i, "");
+/**
+ * The models in one snapshot folder, as {@link findCachedGgufs} reports them: the grouping is
+ * ggufFiles.ts's, the same the hub reader uses, so a quant downloaded from a `HubRepo` listing is
+ * found here under the same quant, label and alias.
+ */
+export function cachedGgufsInSnapshot(snapshot: string, repo: string, revision: string): CachedGguf[] {
+  const toAbs = (rel: string) => path.join(snapshot, ...rel.split("/"));
+  const entries = walk(snapshot, SNAPSHOT_DEPTH).map((file) => ({ path: path.relative(snapshot, file).split(path.sep).join("/"), item: file }));
+  const { groups, projectors } = groupGgufs(entries, repo);
+  const mmproj = pickProjector(projectors)?.item;
   const models: CachedGguf[] = [];
-  for (const group of groups.values()) {
+  for (const group of groups) {
+    // Drafters and other extras are not models on their own; the projector is attached below.
+    if (group.kind !== "model") continue;
     const indexes: number[] = [];
     const files: string[] = [];
     let size = 0;
@@ -168,46 +162,39 @@ function modelsInSnapshot(snapshot: string, repo: string, revision: string): Cac
       files.push(file);
     }
     if (files.length === 0) continue;
-    const sharded = group.parts > 1 || SHARD.test(path.basename(files[0]!));
     // The FIRST part is what llama-server is given, even while it is the one still missing.
-    const first = sharded ? path.join(group.dir, `${group.stem}-${pad5(1)}-of-${pad5(group.parts)}.gguf`) : files[0]!;
     const complete = indexes.length === group.parts && indexes.every((n, i) => n === i + 1);
-    const quant = quantOf(path.basename(first)) ?? quantOf(path.basename(group.dir));
-    const label = quant !== undefined ? `${repoName} · ${quant}` : repoName;
-    const alias = safeId(quant !== undefined ? `${repoName}-${quant}` : group.stem);
+    const elsewhere = storeOutside(files[0]!, path.resolve(snapshot, "..", ".."));
     models.push({
       repo,
       revision,
-      ...(quant !== undefined ? { quant } : {}),
+      ...(group.quant !== undefined ? { quant: group.quant } : {}),
       files,
-      path: first,
+      path: toAbs(group.first),
       parts: group.parts,
       complete,
       sizeBytes: size,
       ...(mmproj !== undefined ? { mmproj } : {}),
-      label,
-      alias,
+      label: group.label,
+      alias: group.alias,
+      ...(elsewhere !== undefined ? { storedElsewhere: elsewhere } : {}),
     });
   }
   return models.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/** Not a model on its own: an importance matrix, a speculative-decoding drafter, an n-gram memory. */
-function isModelName(lower: string): boolean {
-  if (lower.includes("imatrix")) return false;
-  if (lower.startsWith("dspark-") || lower.includes("draft")) return false;
-  if (lower.includes("engram")) return false;
-  return true;
-}
-
-/** The projector to attach when a repo has several precisions of it: F16 (what llama.cpp's own docs
- *  use), then BF16, then whichever sorts first. */
-function pickProjector(files: string[]): string | undefined {
-  if (files.length === 0) return undefined;
-  const sorted = [...files].sort();
-  return (
-    sorted.find((f) => /[-_.]f16\.gguf$/i.test(f) && !/bf16\.gguf$/i.test(f)) ?? sorted.find((f) => /bf16\.gguf$/i.test(f)) ?? sorted[0]
-  );
+/** The folder a file's bytes really are in, when its links lead out of `repoDir` (Unsloth Studio's store). */
+function storeOutside(file: string, repoDir: string): string | undefined {
+  try {
+    const real = realpathSync(file);
+    const inside = path.relative(realpathSync(repoDir), real);
+    if (!inside.startsWith("..") && !path.isAbsolute(inside)) return undefined;
+    // Unsloth Studio shards its store by the hash's first two characters (`blobs/a9/<hash>`): the store is the folder above.
+    const folder = path.dirname(real);
+    return /^[0-9a-f]{2}$/i.test(path.basename(folder)) ? path.dirname(folder) : folder;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Every `.gguf` under `root`, `depth` folders down, links followed (they are how the cache works). */
@@ -234,15 +221,7 @@ function walk(root: string, depth: number): string[] {
   return out;
 }
 
-/** The quantization a file or folder name carries, upper-cased as llama.cpp writes it. */
-const QUANT =
-  /(?:^|[-_./\s])((?:UD-)?(?:IQ[1-4]_(?:XXS|XS|NL|S|M)|Q[2-8]_K_(?:XXL|XL|S|M|L)|Q[2-8]_K|Q[2-8]_[01]|TQ[12]_0|MXFP4_MOE|MXFP4|BF16|F16|F32))(?=$|[-_.\s])/i;
-
-/** `Q4_K_M`, `UD-IQ1_S`, `MXFP4_MOE`, `BF16` — read off a file or folder name; undefined when none. */
-export function quantOf(name: string): string | undefined {
-  const match = QUANT.exec(path.basename(name));
-  return match?.[1]?.toUpperCase();
-}
+export { quantOf };
 
 /** llama.cpp's own buffers beyond the weights: the KV cache at a modest context, compute scratch. */
 const RUNTIME_OVERHEAD = 1.5e9;
@@ -315,14 +294,6 @@ function bytesInWords(bytes: number): string {
   }
   if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
   return `${Math.round(bytes / 1e3)} KB`;
-}
-
-function safeId(name: string): string {
-  return name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-}
-
-function pad5(n: number): string {
-  return String(n).padStart(5, "0");
 }
 
 function fileSize(file: string): number | undefined {

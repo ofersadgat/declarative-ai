@@ -196,6 +196,12 @@ export interface CachedGguf {
   label: string;
   /** A model id that names it on a `local` route: `DeepSeek-V4.1-Flash-1017-UD-IQ1_S`. */
   alias: string;
+  /**
+   * Where its bytes really are, when that is outside its repo folder: Unsloth Studio links each blob on
+   * into a store of its own (`hub/blobs/<xx>/<xet hash>`), shared between repos. Removing such a model
+   * from the cache takes away only its links and frees nothing; the store is that program's to clean.
+   */
+  storedElsewhere?: string;
 }
 
 /** Whether a model fits, as the page says it: in the GPU, in memory beside it, or only read from disk as it runs. */
@@ -203,4 +209,116 @@ export interface ModelFit {
   where: "gpu" | "memory" | "disk";
   /** One line: "217 GB is more than this machine's 152 GB of memory and GPU memory together: it runs from disk, slowly". */
   says: string;
+}
+
+// --- Phase 2: Hugging Face's hub — finding a model, downloading a quant into the cache, removing one ---
+//
+// Everything goes through Hugging Face's own cache layout (`hub/models--<owner>--<name>/{blobs,
+// snapshots/<commit>,refs/main}`), so a model downloaded here is one huggingface_hub, Unsloth Studio,
+// llama.cpp's `-hf` and `findCachedGgufs` all see, and one they downloaded is one this sees. A download
+// is ranged HTTP over several connections at once, resumable, and checked against the file's sha256.
+// (Xet, the hub's chunked transport, is phase 4: its CDN answers plain ranges too, which is what this uses.)
+
+/** Where the hub is and who asks it. */
+export interface HubOptions {
+  /** `HF_ENDPOINT`, else `https://huggingface.co`. */
+  endpoint?: string;
+  /** A Hugging Face token (`hubToken`): needed for gated and private repos; never logged or put in a URL. */
+  token?: string;
+  fetch?: typeof fetch;
+}
+
+/** One search result. */
+export interface HubModelSummary {
+  /** `unsloth/Qwen3.8-Flash-Next-GGUF`. */
+  repo: string;
+  downloads: number;
+  likes: number;
+  /** ISO time it last changed. */
+  updatedAt?: string;
+  /** false; "auto" or "manual" when the repo's terms must be accepted on the hub (signed in) before a download. */
+  gated: false | "auto" | "manual";
+  /** `text-generation`, `image-text-to-text`… */
+  pipeline?: string;
+}
+
+/** One file of a repo, as the hub's tree lists it. */
+export interface HubFile {
+  /** Path in the repo: `UD-IQ1_S/DeepSeek-…-00001-of-00005.gguf`. */
+  path: string;
+  size: number;
+  /** The LFS sha256: the file's ETag, its blob's name in the cache, and what a download is checked against. */
+  sha256?: string;
+  /** The git blob id, for a file that is not in LFS (its ETag then). */
+  gitOid?: string;
+}
+
+/** One quant of a repo: what a person picks to download. */
+export interface HubQuant {
+  /** `UD-IQ1_S`, `Q4_K_M`; for an extra, the file's name without `.gguf`. */
+  quant: string;
+  /** `DeepSeek-V4.1-Flash-1017 · UD-IQ1_S`, as `CachedGguf.label` says it. */
+  label: string;
+  /** "model": a quant of the model itself. "extra": another GGUF in the repo (a drafter such as `mtp-…`, a lone projector), downloadable on its own. */
+  kind: "model" | "extra";
+  /** Every part, in order; the vision projector is NOT among them (see `mmproj`). */
+  files: HubFile[];
+  parts: number;
+  /** Every part, and the projector when there is one. */
+  sizeBytes: number;
+  /** The projector downloaded with it (the repo's `mmproj-F16.gguf`, else BF16, else F32, else the first), for a vision model. */
+  mmproj?: HubFile;
+  /** What the cache already holds of it, at this revision: none, some parts, or all. */
+  cached: "none" | "partial" | "complete";
+  /** Where it would run, when the machine is known. */
+  fit?: ModelFit;
+}
+
+export interface HubRepo {
+  repo: string;
+  /** The commit `main` is at: what a download pins, and the snapshot folder it lands in. */
+  revision: string;
+  gated: false | "auto" | "manual";
+  pipeline?: string;
+  license?: string;
+  /** `https://huggingface.co/<repo>`: where its card is, and where gated terms are accepted. */
+  url: string;
+  /** Model quants first, smallest first; then extras. */
+  quants: HubQuant[];
+  /** Free bytes on the drive the cache is on, when it could be read. */
+  diskFreeBytes?: number;
+}
+
+export interface DownloadProgress {
+  repo: string;
+  quant: string;
+  /** The file being worked on (its repo path). */
+  file: string;
+  /** "download": bytes coming in. "verify": its sha256 being checked. "link": put into the snapshot. */
+  phase: "download" | "verify" | "link";
+  /** Across the whole quant, every file. */
+  receivedBytes: number;
+  totalBytes: number;
+  filesDone: number;
+  filesTotal: number;
+  /** Over the last few seconds, while downloading. */
+  bytesPerSecond?: number;
+}
+
+export interface DownloadQuantOptions extends HubOptions {
+  repo: string;
+  /** A commit (`HubRepo.revision`). Absent: `main` now. */
+  revision?: string;
+  /** `HubQuant.quant`. */
+  quant: string;
+  /** The `hub` folder to download into: `huggingFaceCacheDirs(env, home)[0]`. */
+  cacheDir: string;
+  /** Connections at once, across the quant's files. Default 8. */
+  connections?: number;
+  /** Bytes per ranged request. Default 64 MiB. */
+  chunkBytes?: number;
+  /** Check each file's sha256 after it is whole. Default true. */
+  verify?: boolean;
+  onProgress?: (progress: DownloadProgress) => void;
+  signal?: AbortSignal;
 }

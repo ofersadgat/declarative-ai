@@ -56,6 +56,12 @@ Beyond the router, the local half of this package is:
   and remembers which serves; `findEngines` finds the `llama-server`s other programs put here (Unsloth
   Studio's, with the CUDA runtime folder it needs ahead of the PATH; the PATH; Homebrew; winget);
   `findCachedGgufs` gathers the GGUFs already in Hugging Face's cache, a split model's parts as one;
+  `searchHub` / `readHubRepo` find GGUF repos on Hugging Face's hub and list a repo's quants (parts
+  gathered, the vision projector attached, drafters as extras) with what the cache already holds of each
+  and where each would run; `downloadQuant` fetches one into that cache in huggingface_hub's own layout
+  (ranged, over several connections, resumable, sha256-checked; a gated repo says where to accept its
+  terms), and `removeCachedGguf` takes one out again without touching anything outside its repo's folder;
+  `hubToken` finds the token `hf auth login` left;
   `localRouteFor` is the `local` route that serves one, its placement left to llama.cpp's own `--fit`.
 
 ## Documentation
