@@ -99,11 +99,13 @@ describe("probeEngine", () => {
 
   it("puts pathDirs ahead of the PATH under the key the environment already uses", async () => {
     const calls: { command: string; args: readonly string[]; env?: Record<string, string> }[] = [];
-    await probeEngine("x", { run: scripted({ calls }), pathDirs: ["D:/cuda"] });
+    // A folder as this platform writes one: "D:/cuda" would split at its own colon on Linux.
+    const cuda = process.platform === "win32" ? "D:/cuda" : "/opt/cuda/bin";
+    await probeEngine("x", { run: scripted({ calls }), pathDirs: [cuda] });
     const env = calls[0]!.env!;
     const keys = Object.keys(env).filter((k) => k.toUpperCase() === "PATH");
     expect(keys).toHaveLength(1);
-    expect(env[keys[0]!]!.split(path.delimiter)[0]).toBe("D:/cuda");
+    expect(env[keys[0]!]!.split(path.delimiter)[0]).toBe(cuda);
   });
 });
 

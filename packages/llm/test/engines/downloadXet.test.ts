@@ -184,7 +184,7 @@ describe("downloadQuant over Xet", () => {
       await downloadQuant({ ...base(hub), quant: "Q4_K_S", transport: secondWay, onProgress: (p) => progress.push(p) });
       expect(same(snap(S), A)).toBe(true);
       expect(progress[0]!.receivedBytes).toBeGreaterThanOrEqual(MiB);
-      expect(progress.some((p) => p.transport === secondWay)).toBe(true);
+      expect({ resumedAs: secondWay, transports: [...new Set(progress.map((p) => `${p.phase}:${p.transport ?? "-"}:${p.transportNote ?? ""}`))] }).toMatchObject({ transports: expect.arrayContaining([expect.stringContaining(`:${secondWay}:`)]) });
       const fetched = secondWay === "https" ? hub.cdnBytes : hub.xet!.xorbBytes;
       expect(fetched).toBeLessThan(A.length * 0.75);
     }

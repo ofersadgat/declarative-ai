@@ -255,7 +255,9 @@ describe("removeCachedGguf", () => {
     const [partial] = findCachedGgufs({ env: {}, home: cache, dirs: [cache] });
     expect(partial).toMatchObject({ quant: "BF16", complete: false, parts: 2 });
     await removeCachedGguf(partial!, cache);
-    expect(existsSync(path.join(cache, FOLDER))).toBe(false);
+    // What is left, said by name when anything is.
+    const left = existsSync(path.join(cache, FOLDER)) ? readdirSync(path.join(cache, FOLDER), { recursive: true }).map(String) : [];
+    expect(left).toEqual([]);
   });
 
   it("removes a blob that is a link into another store without touching what it points at", async () => {

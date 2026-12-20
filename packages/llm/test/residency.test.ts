@@ -258,3 +258,74 @@ describe("close", () => {
     held.release();
   });
 });
+
+describe("by memory", () => {
+  const GB = 1e9;
+  const sizes = (byModel: Record<string, number>) => (modelId: string) => byModel[modelId];
+
+  it("keeps as many models loaded as fit in the bytes allowed, less the working space held back", async () => {
+    const unload = vi.fn(() => Promise.resolve());
+    const m = new ResidencyManager({ memoryBytes: 24 * GB, workingBytes: 4 * GB, sizeOf: sizes({ a: 8 * GB, b: 8 * GB, c: 8 * GB }), unload });
+    (await m.acquire("a")).release();
+    (await m.acquire("b")).release();
+    // a and b are 16 of the 20 allowed: c needs 8 more, so the least recently used goes.
+    expect(m.residentModels().sort()).toEqual(["a", "b"]);
+    expect(m.residentBytes()).toBe(16 * GB);
+    await m.acquire("c");
+    expect(unload).toHaveBeenCalledTimes(1);
+    expect(unload).toHaveBeenCalledWith("a");
+    expect(m.residentModels().sort()).toEqual(["b", "c"]);
+  });
+
+  it("is not limited by count when it has a memory limit", async () => {
+    const m = new ResidencyManager({ memoryBytes: 10 * GB, sizeOf: () => 1 * GB });
+    for (const id of ["a", "b", "c", "d", "e"]) (await m.acquire(id)).release();
+    expect(m.residentModels()).toHaveLength(5);
+  });
+
+  it("waits for a busy model rather than unloading it, and unloads nothing that wouldn't make room", async () => {
+    const unload = vi.fn(() => Promise.resolve());
+    const m = new ResidencyManager({ memoryBytes: 20 * GB, sizeOf: sizes({ big: 12 * GB, small: 2 * GB, other: 12 * GB }), unload });
+    const busy = await m.acquire("big");
+    (await m.acquire("small")).release();
+    let got = false;
+    void m.acquire("other").then(() => (got = true));
+    await settle();
+    // Unloading the idle small one would free 2 of the 4 more needed: so nothing goes yet.
+    expect(got).toBe(false);
+    expect(unload).not.toHaveBeenCalled();
+    busy.release();
+    await settle();
+    expect(got).toBe(true);
+    expect(unload).toHaveBeenCalledWith("big");
+    expect(unload).not.toHaveBeenCalledWith("small");
+  });
+
+  it("refuses a model that could never fit, rather than waiting forever", async () => {
+    const m = new ResidencyManager({ memoryBytes: 16 * GB, workingBytes: 2 * GB, sizeOf: sizes({ huge: 15 * GB }) });
+    await expect(m.acquire("huge")).rejects.toThrow(/needs 15000000000 bytes, and 14000000000 are allowed/);
+    await expect(m.acquire("huge")).rejects.toBeInstanceOf(PlacementRefused);
+  });
+
+  it("keeps small models loaded: they are never unloaded for another", async () => {
+    const unload = vi.fn(() => Promise.resolve());
+    const m = new ResidencyManager({ memoryBytes: 12 * GB, keepLoadedBelowBytes: 1 * GB, sizeOf: sizes({ segmenter: 0.4 * GB, a: 10 * GB, b: 10 * GB }), unload });
+    (await m.acquire("segmenter")).release();
+    (await m.acquire("a")).release();
+    (await m.acquire("b")).release();
+    // The big ones took turns; the small one stayed, though it was the least recently used.
+    expect(unload).toHaveBeenCalledWith("a");
+    expect(unload).not.toHaveBeenCalledWith("segmenter");
+    expect(m.residentModels().sort()).toEqual(["b", "segmenter"]);
+  });
+
+  it("weighs a model by the probe's prediction when it isn't told its size", async () => {
+    const unload = vi.fn(() => Promise.resolve());
+    const m = new ResidencyManager({ memoryBytes: 18 * GB, probe: probeOf({ a: placement({ vramBytes: 8 * GB, ramBytes: 1 * GB }), b: placement({ vramBytes: 8 * GB, ramBytes: 1 * GB }), c: placement({ vramBytes: 8 * GB, ramBytes: 1 * GB }) }), unload });
+    (await m.acquire("a")).release();
+    (await m.acquire("b")).release();
+    expect(m.residentBytes()).toBe(18 * GB);
+    await m.acquire("c");
+    expect(unload).toHaveBeenCalledWith("a");
+  });
+});

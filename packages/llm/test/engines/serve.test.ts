@@ -85,8 +85,10 @@ describe("engineFlags", () => {
 describe("pathEnv", () => {
   it("puts the folders first and keeps the key the environment already spells", () => {
     const sep = process.platform === "win32" ? ";" : ":";
-    expect(pathEnv(["/a", "/b"], { PATH: "/usr/bin" })).toEqual({ PATH: `/a${sep}/b${sep}/usr/bin` });
-    expect(pathEnv(["/a"], {})).toEqual({ PATH: "/a" });
+    // On Linux the folders go ahead of LD_LIBRARY_PATH too, where a server's shared libraries are found.
+    const libs = (value: string) => (process.platform === "linux" ? { LD_LIBRARY_PATH: value } : {});
+    expect(pathEnv(["/a", "/b"], { PATH: "/usr/bin" })).toEqual({ PATH: `/a${sep}/b${sep}/usr/bin`, ...libs("/a:/b") });
+    expect(pathEnv(["/a"], {})).toEqual({ PATH: "/a", ...libs("/a") });
     if (process.platform === "win32") expect(pathEnv(["C:\\x"], { Path: "C:\\Windows" })).toEqual({ Path: "C:\\x;C:\\Windows" });
   });
 });
