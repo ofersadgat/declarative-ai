@@ -6,6 +6,7 @@
  *
  *   <directory>/
  *     in-use.json                          which engine serves: one of these, or one found elsewhere
+ *     profiles.json                        how each model is served (a ServeProfile per model path)
  *     ggml-org-b13526-windows-x64-cpu/     one build, unpacked as it was published
  *       engine.json                        { build, server, installedAt } — what makes it "installed"
  *       llama-server.exe …
@@ -37,9 +38,10 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
+import { readFile, rename, rm, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createLogger } from "@declarative-ai/log";
-import type { EngineAsset, EngineBuild, EngineInUse, EngineProgress, InstalledEngine } from "./types.js";
+import type { EngineAsset, EngineBuild, EngineInUse, EngineProgress, InstalledEngine, ServeProfile } from "./types.js";
 
 const log = createLogger("engine.engines.store");
 
@@ -62,6 +64,7 @@ interface EngineRecord {
 
 const RECORD = "engine.json";
 const IN_USE = "in-use.json";
+const PROFILES = "profiles.json";
 const DOWNLOADS = ".downloads";
 const SERVER_NAMES = new Set(["llama-server", "llama-server.exe"]);
 /** Upstream Windows zips are flat; Linux and macOS tarballs carry a top folder (`llama-b13526/`), and
@@ -102,6 +105,8 @@ export function tarExtract(archive: string, into: string, signal?: AbortSignal):
 
 export class EngineStore {
   private readonly inFlight = new Map<string, Promise<InstalledEngine>>();
+  /** Profile writes, one after another: two at once would each read the file and the second would undo the first. */
+  private profileWrites: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: EngineStoreOptions) {}
 
@@ -162,6 +167,66 @@ export class EngineStore {
     rmSync(dir, { recursive: true, force: true });
     if (current?.kind === "store" && current.id === id) this.clearUse();
     log.debug("engine removed", { id });
+  }
+
+  /** How the model at `modelPath` was last chosen to be served, or undefined when it never was. */
+  async profileOf(modelPath: string): Promise<ServeProfile | undefined> {
+    return (await this.readProfiles())[profileKey(modelPath)];
+  }
+
+  /** Every remembered profile, by model path (normalised: resolved, and lower-cased on Windows). */
+  async profiles(): Promise<Record<string, ServeProfile>> {
+    return this.readProfiles();
+  }
+
+  /**
+   * Remember how the model at `modelPath` is served; an empty profile (nothing set) forgets it. The file
+   * is written whole to a temporary name and renamed over the old one, so a crash mid-write leaves the
+   * old file, never half of a new one.
+   */
+  rememberProfile(modelPath: string, profile: ServeProfile): Promise<void> {
+    const write = this.profileWrites.then(async () => {
+      const all = await this.readProfiles();
+      const key = profileKey(modelPath);
+      const clean = JSON.parse(JSON.stringify(profile ?? {})) as ServeProfile;
+      if (Object.keys(clean).length === 0) delete all[key];
+      else all[key] = clean;
+      await mkdir(this.options.directory, { recursive: true });
+      const file = path.join(this.options.directory, PROFILES);
+      const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+      await writeFile(temp, `${JSON.stringify(all, null, 2)}
+`);
+      try {
+        await renameWithRetry(temp, file);
+      } catch (error) {
+        await rm(temp, { force: true });
+        throw error;
+      }
+    });
+    this.profileWrites = write.catch(() => undefined);
+    return write;
+  }
+
+  private async readProfiles(): Promise<Record<string, ServeProfile>> {
+    let text: string;
+    try {
+      text = await readFile(path.join(this.options.directory, PROFILES), "utf8");
+    } catch {
+      return {};
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      log.warn("profiles.json is not JSON; reading it as empty", { error: String(error) });
+      return {};
+    }
+    const out: Record<string, ServeProfile> = {};
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return out;
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "object" && value !== null && !Array.isArray(value)) out[profileKey(key)] = value as ServeProfile;
+    }
+    return out;
   }
 
   /**
@@ -382,6 +447,12 @@ export class EngineStore {
   }
 }
 
+/** A model path as profiles.json keys it: resolved, and on Windows (whose paths ignore case) lower-cased. */
+export function profileKey(modelPath: string): string {
+  const resolved = path.resolve(modelPath);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
 /** `${source}-${tag}-${os}-${arch}-${flavor}`, with anything a filesystem might object to made a dash. */
 export function folderNameFor(build: EngineBuild): string {
   return safeName(`${build.source}-${build.tag}-${build.os}-${build.arch}-${build.flavor}`);
@@ -420,7 +491,7 @@ function findServer(root: string): string | undefined {
 async function renameWithRetry(from: string, to: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
-      renameSync(from, to);
+      await rename(from, to);
       return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;

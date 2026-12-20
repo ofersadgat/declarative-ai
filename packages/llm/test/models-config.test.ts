@@ -52,4 +52,19 @@ describe("the models block", () => {
     );
     expect(() => parseModelsConfig({ routes: { local: { baseURL: "x", serve: { command: "s", path: [3] } } } })).toThrow(/serve\.path must be an array of strings/);
   });
+
+  it("a local route's serve block keeps its profile as written, and the router is not handed it", () => {
+    const profile = { contextSize: 32768, kvCacheType: "q8_0", placement: { mode: "manual", gpuLayers: "all", cpuMoeLayers: 30 }, draft: { model: "C:/hf/dspark.gguf" }, future: [1, "x"] };
+    const serve = { command: "llama-server", args: ["-m", "m.gguf", "-c", "32768"], readyTimeoutMs: 1_200_000, profile };
+    const models = parseModelsConfig({ routes: { local: { baseURL: "http://127.0.0.1:8123/v1", serve } } });
+    expect(models.routes?.["local"]?.serve).toEqual(serve);
+    // Round trip: what is parsed, written out and parsed again is the same.
+    expect(parseModelsConfig(JSON.parse(JSON.stringify(models)))).toEqual(models);
+    const routed = (modelRouterOptions(models).local as { serve?: Record<string, unknown> } | undefined)?.serve;
+    expect(routed).toEqual({ command: "llama-server", args: ["-m", "m.gguf", "-c", "32768"], readyTimeoutMs: 1_200_000 });
+    expect(() => parseModelsConfig({ routes: { local: { baseURL: "x", serve: { command: "s", profile: "big" } } } })).toThrow(
+      "config.models.routes.local.serve.profile must be an object",
+    );
+    expect(() => parseModelsConfig({ routes: { local: { baseURL: "x", serve: { command: "s", profile: [] } } } })).toThrow(/serve\.profile must be an object/);
+  });
 });

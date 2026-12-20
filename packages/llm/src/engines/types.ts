@@ -202,6 +202,8 @@ export interface CachedGguf {
    * from the cache takes away only its links and frees nothing; the store is that program's to clean.
    */
   storedElsewhere?: string;
+  /** Drafters for speculative decoding in the same snapshot (`dspark-…gguf`, `mtp-…gguf`): paths, smallest first. */
+  drafters?: string[];
 }
 
 /** Whether a model fits, as the page says it: in the GPU, in memory beside it, or only read from disk as it runs. */
@@ -321,4 +323,79 @@ export interface DownloadQuantOptions extends HubOptions {
   verify?: boolean;
   onProgress?: (progress: DownloadProgress) => void;
   signal?: AbortSignal;
+}
+
+// --- Phase 3: how a model is served — a typed launch profile, the engine's own choices, the model's shape ---
+//
+// A `ServeProfile` is what a person chooses; `servingArgs` turns it into `llama-server` arguments for the
+// binary at hand (an option it does not list is left out; `--load-mode` where it has it, `--mlock` /
+// `--no-mmap` where it is older). Nothing chosen is the phase-1 default: `--fit on` places the weights and
+// picks the context from the memory free at start. The profile is remembered per model by the app's
+// EngineStore (`profileOf` / `rememberProfile`), so serving a model again brings its choices back, and it
+// is written beside the args in the route's `serve` block (`serve.profile`), so the page shows what runs.
+
+export interface ServeProfile {
+  /** Tokens of context. Absent: --fit chooses (the model's own when it fits). */
+  contextSize?: number;
+  /** The KV cache's type, K and V alike (`f16`, `q8_0`, `q4_0`…; the engine's `values["--cache-type-k"]`). Absent: f16. */
+  kvCacheType?: string;
+  /**
+   * Where the weights go. "fit" (the default): llama.cpp measures and places them, leaving `fitTargetMiB`
+   * free on each GPU (its default 1024). "manual": `gpuLayers` on the GPU (`-ngl`, "all" or a number) and,
+   * for a mixture-of-experts model, the experts of the first `cpuMoeLayers` layers kept in system memory
+   * (`--n-cpu-moe`, or `--cpu-moe` for "all") — --fit off.
+   */
+  placement?: { mode: "fit"; fitTargetMiB?: number } | { mode: "manual"; gpuLayers?: number | "all"; cpuMoeLayers?: number | "all" };
+  flashAttention?: "on" | "off" | "auto";
+  /** `--load-mode`: "mmap" (read from disk as needed), "mlock"/"mmap+mlock" (kept in memory), "none" (read wholly at start), "dio" (direct I/O). Absent: the engine's auto. */
+  loadMode?: string;
+  /** Server slots (`-np`): requests answered at once; the context is shared among them. Absent: auto. */
+  parallel?: number;
+  /** CPU threads (`-t`). Absent: llama.cpp's choice. */
+  threads?: number;
+  batchSize?: number;
+  ubatchSize?: number;
+  /** Serve the vision projector beside it when it has one. Default true. */
+  vision?: boolean;
+  /** Speculative decoding with a drafter (a `CachedGguf.drafters` path): `-md <model> --spec-type <type>`. */
+  draft?: { model: string; type?: string; maxTokens?: number };
+  /** Anything else, verbatim, after everything above. */
+  extraArgs?: string[];
+}
+
+/** What one `llama-server` accepts: its options, and the values it lists for the ones that take a choice. */
+export interface EngineCapabilities {
+  /** Every option token `--help` lists (`--fit`, `-ncmoe`…). */
+  flags: string[];
+  /** For `--cache-type-k`, `--load-mode`, `--spec-type`, `--flash-attn`: the values `--help` lists. */
+  values: Record<string, string[]>;
+}
+
+/** A GGUF's shape, read from its header: what the options page needs to say what a choice costs. */
+export interface GgufInfo {
+  /** `deepseek2`, `qwen3moe`, `llama`… */
+  architecture: string;
+  name?: string;
+  /** The context it was trained for (`<arch>.context_length`). */
+  contextLength?: number;
+  blockCount?: number;
+  embeddingLength?: number;
+  headCount?: number;
+  headCountKv?: number;
+  keyLength?: number;
+  valueLength?: number;
+  /** MLA (DeepSeek): the compressed KV rank and the rope part, which set its cache size instead of heads × dims. */
+  kvLoraRank?: number;
+  ropeDimensionCount?: number;
+  expertCount?: number;
+  expertUsedCount?: number;
+  /** Sliding-window attention's window, where some layers use it (their cache is the window, not the context). */
+  slidingWindow?: number;
+  /** A vision projector rather than a language model (`clip`). */
+  projector?: boolean;
+  /**
+   * Its cache is smaller than heads × dims × context: compressed per layer, shared between layers
+   * (DeepSeek V4's `compress_ratios`, `kv_source_layers`) or windowed. `kvCacheBytes` is then the most it could take.
+   */
+  compactCache?: boolean;
 }

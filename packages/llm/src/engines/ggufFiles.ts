@@ -138,9 +138,15 @@ export function joinRepo(dir: string, name: string): string {
   return dir === "" ? name : `${dir}/${name}`;
 }
 
-/** Not a quant of the model: a speculative-decoding drafter (`dspark-…`, `mtp-…`, `…draft…`), an n-gram memory. */
+/** A speculative-decoding drafter (`dspark-…`, `mtp-…`, `…draft…`), by its file name. */
+export function isDrafterName(name: string): boolean {
+  const lower = baseName(name).toLowerCase();
+  return lower.startsWith("dspark-") || lower.startsWith("mtp-") || lower.includes("draft");
+}
+
+/** Not a quant of the model: a speculative-decoding drafter, an n-gram memory. */
 function isExtraName(lower: string): boolean {
-  if (lower.startsWith("dspark-") || lower.startsWith("mtp-") || lower.includes("draft")) return true;
+  if (isDrafterName(lower)) return true;
   if (lower.includes("engram")) return true;
   return false;
 }

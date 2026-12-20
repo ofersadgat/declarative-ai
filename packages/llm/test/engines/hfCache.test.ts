@@ -38,7 +38,7 @@ function deepseek(cache: string, parts: number[] = [1, 2, 3, 4, 5]): string {
 }
 
 describe("findCachedGgufs", () => {
-  it("gathers a split model into one, attaches its projector, and leaves out drafters and companions", () => {
+  it("gathers a split model into one, attaches its projector and drafters, and leaves out companions", () => {
     const snap = deepseek(root);
     const models = findCachedGgufs({ env: {}, home: root, dirs: [root] });
     expect(models).toEqual([
@@ -54,7 +54,22 @@ describe("findCachedGgufs", () => {
         mmproj: path.join(snap, "mmproj-F16.gguf"),
         label: "DeepSeek-V4.1-Flash-1017 · UD-IQ1_S",
         alias: "DeepSeek-V4.1-Flash-1017-UD-IQ1_S",
+        drafters: [path.join(snap, "dspark-DeepSeek-V4.1-Flash-1017-Q8_0.gguf")],
       },
+    ]);
+  });
+
+  it("lists every whole drafter in the snapshot, smallest first, and none that is missing a part", () => {
+    const snap = deepseek(root);
+    put(path.join(snap, "mtp-DeepSeek-V4.1-Flash-1017-BF16.gguf"), 5);
+    put(path.join(snap, "big", "DeepSeek-draft-Q8_0-00001-of-00002.gguf"), 50);
+    put(path.join(snap, "big", "DeepSeek-draft-Q8_0-00002-of-00002.gguf"), 50);
+    put(path.join(snap, "half", "DeepSeek-draft-F16-00002-of-00002.gguf"), 50);
+    const [model] = findCachedGgufs({ env: {}, home: root, dirs: [root] });
+    expect(model!.drafters).toEqual([
+      path.join(snap, "mtp-DeepSeek-V4.1-Flash-1017-BF16.gguf"),
+      path.join(snap, "dspark-DeepSeek-V4.1-Flash-1017-Q8_0.gguf"),
+      path.join(snap, "big", "DeepSeek-draft-Q8_0-00001-of-00002.gguf"),
     ]);
   });
 

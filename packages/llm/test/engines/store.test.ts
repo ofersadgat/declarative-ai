@@ -289,6 +289,42 @@ describe("choosing, removing and pruning", () => {
   });
 });
 
+describe("serve profiles", () => {
+  it("remembers a profile per model, finds it by any spelling of its path, and forgets it when emptied", async () => {
+    const store = storeOf();
+    const model = path.join(dir, "hf", "DeepSeek-00001-of-00005.gguf");
+    expect(await store.profileOf(model)).toBeUndefined();
+    expect(await store.profiles()).toEqual({});
+    await store.rememberProfile(model, { contextSize: 32768, kvCacheType: "q8_0", draft: { model: "d.gguf", type: undefined } as never });
+    const spelled = process.platform === "win32" ? model.toUpperCase() : path.join(dir, "hf", ".", "DeepSeek-00001-of-00005.gguf");
+    expect(await store.profileOf(spelled)).toEqual({ contextSize: 32768, kvCacheType: "q8_0", draft: { model: "d.gguf" } });
+    // Another store on the same folder reads what this one wrote.
+    expect(await new EngineStore({ directory: dir }).profileOf(model)).toEqual({ contextSize: 32768, kvCacheType: "q8_0", draft: { model: "d.gguf" } });
+    await store.rememberProfile(path.join(dir, "hf", "Qwen.gguf"), { parallel: 2 });
+    expect(Object.values(await store.profiles())).toHaveLength(2);
+    await store.rememberProfile(spelled, {});
+    expect(await store.profileOf(model)).toBeUndefined();
+    expect(Object.values(await store.profiles())).toEqual([{ parallel: 2 }]);
+    // Written whole and renamed into place: no temporary file is left.
+    expect(readdirSync(dir).filter((f) => f.startsWith("profiles.json"))).toEqual(["profiles.json"]);
+  });
+
+  it("keeps every one of several profiles remembered at once", async () => {
+    const store = storeOf();
+    await Promise.all(Array.from({ length: 8 }, (_, i) => store.rememberProfile(path.join(dir, `m${i}.gguf`), { threads: i + 1 })));
+    expect(Object.values(await store.profiles()).map((p) => p.threads).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it("reads a broken profiles.json as none, and an entry that is not an object as absent", async () => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "profiles.json"), "{ not json");
+    expect(await storeOf().profiles()).toEqual({});
+    writeFileSync(path.join(dir, "profiles.json"), JSON.stringify({ [path.join(dir, "a.gguf")]: 3, [path.join(dir, "b.gguf")]: { parallel: 1 } }));
+    expect(await storeOf().profileOf(path.join(dir, "a.gguf"))).toBeUndefined();
+    expect(await storeOf().profileOf(path.join(dir, "b.gguf"))).toEqual({ parallel: 1 });
+  });
+});
+
 describe("tarExtract", () => {
   it("unpacks an archive the system's tar made", async () => {
     const src = path.join(dir, "src");

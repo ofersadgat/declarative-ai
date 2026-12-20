@@ -50,6 +50,11 @@ export interface LocalServerSpec {
   /** Polled until it answers. Defaults to `${baseURL}/models`. */
   readyUrl?: string;
   readyTimeoutMs?: number;
+  /**
+   * How the arguments were chosen (an engines `ServeProfile`), kept beside them so a page can show and
+   * edit what runs. Kept as it is written, unchecked; the router never reads it.
+   */
+  profile?: Record<string, unknown>;
 }
 
 export interface EmbeddedWeights {
@@ -235,6 +240,7 @@ export function parseRouteSettings(value: unknown, key: string, where = `config.
       if (typeof serve["readyTimeoutMs"] !== "number") throw new Error(`${where}.serve.readyTimeoutMs must be a number`);
       spec.readyTimeoutMs = serve["readyTimeoutMs"];
     }
+    if (serve["profile"] !== undefined) spec.profile = plainObject(serve["profile"], `${where}.serve.profile`);
     route.serve = spec;
   }
   if (raw["weights"] !== undefined) {

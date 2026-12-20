@@ -14,11 +14,11 @@
  * A model split into parts (`…-00001-of-00005.gguf`) is ONE model here: llama-server is handed the first
  * part and finds the rest, and a part that is missing makes the whole thing unusable, which `complete`
  * says. GGUFs that are not models on their own — vision projectors, importance matrices, speculative
- * drafters — are left out, the projector attached to the models beside it.
+ * drafters — are left out, the projector and the drafters (`drafters`) attached to the models beside them.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { groupGgufs, pickProjector, quantOf } from "./ggufFiles.js";
+import { groupGgufs, isDrafterName, pickProjector, quantOf, type GgufGroup } from "./ggufFiles.js";
 import type { CachedGguf, MachineInfo, ModelFit } from "./types.js";
 
 export interface FindCachedOptions {
@@ -146,6 +146,7 @@ export function cachedGgufsInSnapshot(snapshot: string, repo: string, revision: 
   const entries = walk(snapshot, SNAPSHOT_DEPTH).map((file) => ({ path: path.relative(snapshot, file).split(path.sep).join("/"), item: file }));
   const { groups, projectors } = groupGgufs(entries, repo);
   const mmproj = pickProjector(projectors)?.item;
+  const drafters = draftersIn(groups);
   const models: CachedGguf[] = [];
   for (const group of groups) {
     // Drafters and other extras are not models on their own; the projector is attached below.
@@ -178,9 +179,34 @@ export function cachedGgufsInSnapshot(snapshot: string, repo: string, revision: 
       label: group.label,
       alias: group.alias,
       ...(elsewhere !== undefined ? { storedElsewhere: elsewhere } : {}),
+      ...(drafters.length > 0 ? { drafters: [...drafters] } : {}),
     });
   }
   return models.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * The drafters among a snapshot's extras (`dspark-…`, `mtp-…`): the first part's path of each whose
+ * parts are all there, smallest first.
+ */
+function draftersIn(groups: GgufGroup<string>[]): string[] {
+  const found: { path: string; size: number }[] = [];
+  for (const group of groups) {
+    if (group.kind !== "extra" || !isDrafterName(group.first)) continue;
+    let size = 0;
+    let whole = true;
+    for (let n = 1; n <= group.parts; n++) {
+      const file = group.present.get(n);
+      const bytes = file !== undefined ? fileSize(file) : undefined;
+      if (bytes === undefined) {
+        whole = false;
+        break;
+      }
+      size += bytes;
+    }
+    if (whole) found.push({ path: group.present.get(1)!, size });
+  }
+  return found.sort((a, b) => a.size - b.size || a.path.localeCompare(b.path)).map((d) => d.path);
 }
 
 /** The folder a file's bytes really are in, when its links lead out of `repoDir` (Unsloth Studio's store). */
