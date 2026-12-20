@@ -45,6 +45,8 @@ export interface LocalServerSpec {
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  /** Folders put ahead of the PATH the server is started with: where a build finds a CUDA runtime it does not bundle. */
+  path?: string[];
   /** Polled until it answers. Defaults to `${baseURL}/models`. */
   readyUrl?: string;
   readyTimeoutMs?: number;
@@ -221,6 +223,10 @@ export function parseRouteSettings(value: unknown, key: string, where = `config.
       spec.args = serve["args"] as string[];
     }
     if (serve["env"] !== undefined) spec.env = stringMap(serve["env"], `${where}.serve.env`);
+    if (serve["path"] !== undefined) {
+      if (!Array.isArray(serve["path"]) || serve["path"].some((a) => typeof a !== "string")) throw new Error(`${where}.serve.path must be an array of strings`);
+      spec.path = serve["path"] as string[];
+    }
     if (serve["readyUrl"] !== undefined) {
       if (typeof serve["readyUrl"] !== "string") throw new Error(`${where}.serve.readyUrl must be a string`);
       spec.readyUrl = serve["readyUrl"];
@@ -325,6 +331,7 @@ export function modelRouterOptions(models: ModelsConfig = {}, secret?: SecretLoo
               command: local.serve.command,
               ...(local.serve.args !== undefined ? { args: local.serve.args } : {}),
               ...(local.serve.env !== undefined ? { env: local.serve.env } : {}),
+              ...(local.serve.path !== undefined ? { path: local.serve.path } : {}),
               ...(local.serve.readyUrl !== undefined ? { readyUrl: local.serve.readyUrl } : {}),
               ...(local.serve.readyTimeoutMs !== undefined ? { readyTimeoutMs: local.serve.readyTimeoutMs } : {}),
             },

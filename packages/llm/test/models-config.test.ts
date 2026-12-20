@@ -41,4 +41,15 @@ describe("the models block", () => {
     expect(embedded("other")).toBeUndefined();
     expect(modelRouterOptions({ routes: { openai: { baseURL: "https://gw/v1" } } }).openAiBaseURL).toBe("https://gw/v1");
   });
+
+  it("a local route's serve block takes the folders put ahead of the server's PATH, and hands them to the router", () => {
+    const serve = { command: "C:/engines/llama-server.exe", args: ["-m", "m.gguf"], path: ["C:/torch/lib", "C:/cuda/bin"], readyTimeoutMs: 1_200_000 };
+    const models = parseModelsConfig({ routes: { local: { baseURL: "http://127.0.0.1:8123/v1", serve } } });
+    expect(models.routes?.["local"]?.serve).toEqual(serve);
+    expect((modelRouterOptions(models).local as { serve?: unknown } | undefined)?.serve).toEqual(serve);
+    expect(() => parseModelsConfig({ routes: { local: { baseURL: "x", serve: { command: "s", path: "C:/torch/lib" } } } })).toThrow(
+      "config.models.routes.local.serve.path must be an array of strings",
+    );
+    expect(() => parseModelsConfig({ routes: { local: { baseURL: "x", serve: { command: "s", path: [3] } } } })).toThrow(/serve\.path must be an array of strings/);
+  });
 });

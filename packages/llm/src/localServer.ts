@@ -42,6 +42,13 @@ export interface ManagedServerSpec {
   /** Extra environment for the child, merged over the parent's. */
   env?: Record<string, string>;
   /**
+   * Folders put ahead of the PATH the server is started with. A `llama-server` built against a CUDA
+   * runtime it does not bundle (Unsloth's) finds that runtime's DLLs on the PATH, and without them it
+   * starts anyway and silently runs on the CPU; this says where they are without touching the parent's
+   * PATH. Applied by the default launcher; a custom `spawn` applies it itself (see {@link pathEnv}).
+   */
+  path?: readonly string[];
+  /**
    * URL polled until it answers, to decide BOTH "is one already running" and "has ours finished
    * booting". Defaults to `${baseURL}/models` — the OpenAI-compatible model list, which every server
    * this route targets implements and which needs no request body.
@@ -59,12 +66,35 @@ export interface ManagedServerSpec {
   spawn?: SpawnServer;
 }
 
+/**
+ * The PATH entry a child started with `dirs` ahead of `env`'s PATH gets — `{ PATH: "<dirs>;<PATH>" }` —
+ * to merge over the child's environment.
+ *
+ * Windows spells the variable `Path`, and an environment copied out of `process.env` keeps that
+ * spelling; writing `PATH` beside it would hand the child two variables and leave which one wins to
+ * the C runtime. So the key that is there is the key that is written.
+ *
+ * On Linux the dynamic loader finds shared libraries by LD_LIBRARY_PATH, not PATH, so the folders go
+ * there too: a CUDA runtime on the PATH alone would be found by nothing.
+ */
+export function pathEnv(dirs: readonly string[], env: Record<string, string | undefined> = process.env): Record<string, string> {
+  const win = process.platform === "win32";
+  const key = (win ? Object.keys(env).find((k) => k.toUpperCase() === "PATH") : undefined) ?? "PATH";
+  const ahead = (current: string | undefined, separator: string): string => [...dirs, ...(current !== undefined && current.length > 0 ? [current] : [])].join(separator);
+  return {
+    [key]: ahead(env[key], win ? ";" : ":"),
+    ...(process.platform === "linux" ? { LD_LIBRARY_PATH: ahead(env["LD_LIBRARY_PATH"], ":") } : {}),
+  };
+}
+
 /** Default `spawn`, importing `node:child_process` lazily so importing this module never requires it. */
 async function nodeSpawn(spec: ManagedServerSpec): Promise<ServerProcess> {
   const { spawn } = await import("node:child_process");
+  const env: Record<string, string | undefined> = { ...process.env, ...spec.env };
+  if (spec.path !== undefined && spec.path.length > 0) Object.assign(env, pathEnv(spec.path, env));
   const child = spawn(spec.command, [...(spec.args ?? [])], {
     ...(spec.cwd !== undefined ? { cwd: spec.cwd } : {}),
-    env: { ...process.env, ...spec.env },
+    env,
     // stdio is IGNORED, not piped. An unread pipe fills at ~64 KB and the child then blocks forever on
     // write — a server logging every request would wedge itself. Its diagnostics are not our channel.
     stdio: "ignore",
@@ -83,15 +113,22 @@ async function nodeSpawn(spec: ManagedServerSpec): Promise<ServerProcess> {
   return { kill: () => void child.kill(), exited };
 }
 
-/** True iff the endpoint answers at all. Any HTTP status counts — a 404 from a server that does not
- *  implement `/models` still proves something is listening, which is the question being asked. */
-async function probe(url: string, fetchImpl: FetchFunction, timeoutMs: number): Promise<boolean> {
+/**
+ * Whether the endpoint is up: `absent` when nothing answers, `loading` when it answers 503, `ready` for
+ * any other status — a 404 from a server that does not implement `/models` still proves something is
+ * listening, which is the question being asked.
+ *
+ * 503 is its own answer because `llama-server` opens its port at once and answers 503 "Loading model"
+ * to everything until the weights are in: a 200 GB memory-mapped model takes minutes. Counted as up,
+ * the first call went out at the start of that and came back 503, from a server that was fine.
+ */
+async function probe(url: string, fetchImpl: FetchFunction, timeoutMs: number): Promise<"ready" | "loading" | "absent"> {
   try {
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
     void res.body?.cancel();
-    return true;
+    return res.status === 503 ? "loading" : "ready";
   } catch {
-    return false;
+    return "absent";
   }
 }
 
@@ -128,23 +165,31 @@ export class ManagedServer {
 
   private async boot(): Promise<void> {
     const pollMs = this.spec.pollIntervalMs ?? 250;
-    // ADOPT an already-running server rather than fighting it for the port.
-    if (await probe(this.readyUrl, this.fetchImpl, pollMs * 4)) {
-      log.debug("adopted a server that was already running", { readyUrl: this.readyUrl });
-      return;
+    const deadline = Date.now() + (this.spec.readyTimeoutMs ?? 60_000);
+    // ADOPT an already-running server rather than fighting it for the port — and one still loading its
+    // model is adopted too, and waited for: starting a second would only lose the port to it.
+    const already = await probe(this.readyUrl, this.fetchImpl, pollMs * 4);
+    if (already !== "absent") {
+      log.debug("adopted a server that was already running", { readyUrl: this.readyUrl, loading: already === "loading" });
+      while (Date.now() < deadline) {
+        const now = await probe(this.readyUrl, this.fetchImpl, pollMs * 4);
+        if (now === "ready") return;
+        if (now === "absent") break; // it went away while loading: start our own below
+        await sleep(pollMs);
+      }
+      if (Date.now() >= deadline) throw new Error(`the server at ${this.readyUrl} was still loading after ${this.spec.readyTimeoutMs ?? 60_000}ms`);
     }
 
     const proc = await (this.spec.spawn ?? nodeSpawn)(this.spec);
     this.owned = proc;
     log.debug("spawned managed server", { command: this.spec.command, readyUrl: this.readyUrl });
 
-    const deadline = Date.now() + (this.spec.readyTimeoutMs ?? 60_000);
     let exited = false;
     void proc.exited.then(() => {
       exited = true;
     });
     while (Date.now() < deadline) {
-      if (await probe(this.readyUrl, this.fetchImpl, pollMs * 4)) return;
+      if ((await probe(this.readyUrl, this.fetchImpl, pollMs * 4)) === "ready") return;
       if (exited) break; // it died; polling until the deadline would just delay the real message
       await sleep(pollMs);
     }

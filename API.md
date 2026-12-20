@@ -2129,6 +2129,7 @@ class ManagedServer {
 }
 interface ManagedServerSpec {
   command: string; args?; cwd?; env?;
+  path?;               // folders put ahead of the PATH the child starts with (Unsloth's CUDA builds find their runtime there)
   readyUrl?;            // default `${baseURL}/models` — every server on this route implements it
   readyTimeoutMs?;      // default 60s: a server memory-mapping a large model answers slowly
   pollIntervalMs?; stopTimeoutMs?;

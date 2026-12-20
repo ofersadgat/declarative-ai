@@ -65,6 +65,48 @@ describe("ManagedServer", () => {
     }
   });
 
+  it("waits out a server answering 503 while it loads its model, adopted or spawned", async () => {
+    // llama-server opens its port at once and answers 503 "Loading model" until the weights are in.
+    // Seen for real: a 233 GB model, and the first call came back 503 from a server that was fine.
+    let loading = 3;
+    const server = createServer((_req, res) => {
+      res.writeHead(loading-- > 0 ? 503 : 200, { "content-type": "application/json" });
+      res.end("{}");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    try {
+      let spawned = 0;
+      const managed = new ManagedServer(fast({ spawn: () => (spawned++, fakeProcess()) }), baseURL);
+      await managed.ensureReady();
+      expect(loading).toBeLessThan(0);
+      // Still loading is still somebody's server: adopted and waited for, never raced for its port.
+      expect(spawned).toBe(0);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+
+  it("a spawned server is ready only once it stops answering 503", async () => {
+    let up = false;
+    let loading = 3;
+    const server = createServer((_req, res) => {
+      if (!up) return void res.socket?.destroy();
+      res.writeHead(loading-- > 0 ? 503 : 200, { "content-type": "application/json" });
+      res.end("{}");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    try {
+      const managed = new ManagedServer(fast({ spawn: () => ((up = true), fakeProcess()) }), baseURL);
+      await managed.ensureReady();
+      expect(loading).toBeLessThan(0);
+      await managed.close();
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+
   it("spawns when nothing answers, then polls until it does", async () => {
     const { server, baseURL } = await listening();
     let hidden = true;
@@ -152,6 +194,27 @@ describe("ManagedServer", () => {
     await managed.close();
     // The port is free again, which is the observable proof the child is gone.
     await expect(fetch(`http://127.0.0.1:${port}/v1/models`, { signal: AbortSignal.timeout(2_000) })).rejects.toThrow();
+  }, 30_000);
+
+  it("starts the REAL child with `path` ahead of its PATH, and the PATH still after it", async () => {
+    // The child answers with the PATH it was given: the observable proof that a build's runtime folder
+    // (Unsloth's CUDA DLLs) is where the loader looks first, and that the parent's PATH was kept.
+    const port = 34_518;
+    const dir = process.platform === "win32" ? "C:\\engine-runtime-test" : "/engine-runtime-test";
+    const script = `require("http").createServer((q,s)=>{s.writeHead(200);s.end(process.env.PATH)}).listen(${port},"127.0.0.1")`;
+    const managed = new ManagedServer(
+      { command: process.execPath, args: ["-e", script], path: [dir], pollIntervalMs: 50, readyTimeoutMs: 20_000 },
+      `http://127.0.0.1:${port}/v1`,
+    );
+    try {
+      await managed.ensureReady();
+      const childPath = await (await fetch(`http://127.0.0.1:${port}/v1/models`)).text();
+      const delimiter = process.platform === "win32" ? ";" : ":";
+      expect(childPath.startsWith(`${dir}${delimiter}`)).toBe(true);
+      expect(childPath.length).toBeGreaterThan(dir.length + 1);
+    } finally {
+      await managed.close();
+    }
   }, 30_000);
 });
 

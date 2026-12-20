@@ -48,6 +48,15 @@ Beyond the router, the local half of this package is:
   context, quantization), over a range request, so an 18 GB model can be catalogued in about a second
   without downloading it. Its zero rates are a claim: local inference is free, and a row saying so is
   what lets `costSource` report `"table"` rather than `"unknown"`.
+- **`@declarative-ai/llm/engines`** — llama.cpp engines on this machine, node only. `detectMachine` reads the
+  GPUs (nvidia-smi: memory, compute capability, the CUDA the driver supports) and the memory beside them;
+  `listEngineBuilds` / `chooseEngineBuilds` read the prebuilt `llama-server` builds off ggml-org's and
+  Unsloth's GitHub releases and rank the ones that run here, each saying why; `EngineStore` installs one
+  (resumable, sha256-checked, a CUDA build's runtime unpacked beside it) into a directory the caller names
+  and remembers which serves; `findEngines` finds the `llama-server`s other programs put here (Unsloth
+  Studio's, with the CUDA runtime folder it needs ahead of the PATH; the PATH; Homebrew; winget);
+  `findCachedGgufs` gathers the GGUFs already in Hugging Face's cache, a split model's parts as one;
+  `localRouteFor` is the `local` route that serves one, its placement left to llama.cpp's own `--fit`.
 
 ## Documentation
 

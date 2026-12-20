@@ -42,6 +42,10 @@
       "types": "./dist/models-config.d.ts",
       "default": "./dist/models-config.js"
     },
+    "./engines": {
+      "types": "./dist/engines/index.d.ts",
+      "default": "./dist/engines/index.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
