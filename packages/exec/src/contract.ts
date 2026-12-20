@@ -132,6 +132,8 @@ export type ExecEvent =
   | { type: "command_request"; command: string; parsed?: JsonValue } // process units
   | { type: "command_result"; decision: "allowed" | "blocked" | "approved" | "denied" }
   | { type: "output_partial"; text: string }
+  /** A value a function has so far, through {@link ExecServices.partial}: whole, each time, never a piece of one. */
+  | { type: "value_partial"; value: JsonValue }
   /**
    * A reasoning delta, while the model is still thinking.
    *
@@ -480,6 +482,13 @@ export interface ExecServices {
   toolCallId?: string;
   /** Cancellation for the operation in flight. */
   abortSignal?: AbortSignal;
+  /**
+   * Hands over a value the operation has so far — a preview, a first result of several — while it
+   * goes on. A host function's way to show work in progress, as a prompt's `output_partial` shows
+   * text: the host sees it as it comes, and the run records only the value the function returns.
+   * Present only where something can hear it.
+   */
+  partial?: (value: JsonValue) => void;
 }
 
 /** The dispatch site a request is made from — see {@link ExecServices.scope}. */

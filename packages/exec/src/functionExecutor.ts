@@ -26,6 +26,7 @@ import type {
   RegisteredFunction,
   ResolvedValue,
   FunctionResult,
+  JsonValue,
 } from "@declarative-ai/ops";
 import { RUNTIME_CAPABILITIES, failureOf, isOk, runFunction } from "@declarative-ai/ops";
 import type { ExecHandle, ExecMetrics, ExecServices, Executor, ExecResult } from "./contract.js";
@@ -137,7 +138,12 @@ export class FunctionExecutor<M extends ExecMetrics = ExecMetrics> implements Ex
     // signal is run-scoped and would otherwise accumulate one listener per operation.
     const abort = new AbortController();
     const unlink = linkAbort(abort, ctx.abortSignal);
-    const work = this.runFunction(fn, resolved.values, { ...ctx, abortSignal: abort.signal }, startMs);
+    // A partial value goes out on the handle's events, which close when it settles: one sent after that is dropped.
+    let settled = false;
+    const partial = (value: JsonValue): void => {
+      if (!settled) events.push({ type: "value_partial", value });
+    };
+    const work = this.runFunction(fn, resolved.values, { ...ctx, abortSignal: abort.signal, partial }, startMs);
     const result = raceWork(work, undefined, abort.signal)
       .then((outcome) =>
         outcome.status === "done"
@@ -148,6 +154,7 @@ export class FunctionExecutor<M extends ExecMetrics = ExecMetrics> implements Ex
       )
       .catch((e: unknown) => ({ metrics: { ...this.metrics.empty(), startMs, durationMs: 0 }, error: failureOf(e) }) as ExecResult<ResolvedValue, M>)
       .finally(() => {
+        settled = true;
         unlink();
         events.close();
       });

@@ -348,6 +348,18 @@ export interface OperationPartial {
   text: string;
 }
 
+/**
+ * A value a function has so far (`ExecServices.partial`): a preview, a first result of several. Whole
+ * each time, never a piece; the run records only the value the function returns.
+ */
+export interface FunctionPartial {
+  instanceId: string;
+  stateId: string;
+  /** The registered function's name. */
+  function: string;
+  value: JsonValue;
+}
+
 export interface EngineConfig {
   bundle: WorkflowBundle;
   /**
@@ -423,6 +435,12 @@ export interface EngineConfig {
    * it lands, and a piece of it is only how it looked on the way. Absent, nothing reads the stream.
    */
   onPartial?: (partial: OperationPartial) => void;
+  /**
+   * What each function hands over while it runs ({@link FunctionPartial}), from a state's own function
+   * operation or a script's call. A tap like `onPartial`: never journaled, never able to change the run.
+   * Absent, nothing reads them (the handle's events are bounded, so none pile up).
+   */
+  onFunctionPartial?: (partial: FunctionPartial) => void;
   /** Tool-call permissions (DESIGN §5.1, "Permissions: two orthogonal axes"). `approve` collects a human decision on `ask`
    *  (the interactive gate); absent ⇒ a state's tools run UNGUARDED. `baseline` is the workflow-wide default
    *  policy; `process` is the host-owned overlay carrying `always` decisions across runs in one process;
@@ -1553,6 +1571,25 @@ export class WorkflowEngine {
         if (event.type !== "output_partial" || typeof event.text !== "string" || event.text.length === 0) continue;
         try {
           this.config.onPartial?.({ instanceId: instance.id, stateId: instance.stateId, ...(index !== undefined ? { index } : {}), text: event.text });
+        } catch {
+          // An observer's bug is the observer's.
+        }
+      }
+    } catch {
+      // A stream already taken, or one that broke: the answer still lands through `result`.
+    }
+  }
+
+  /**
+   * Hand each value a function has so far to `onFunctionPartial` as it arrives — the handle's events'
+   * one consumer, as `tapPartials` is a prompt's. A listener that throws changes nothing.
+   */
+  private async tapValues(handle: { events: AsyncIterable<{ type: string; value?: JsonValue }> }, instance: Instance, name: string): Promise<void> {
+    try {
+      for await (const event of handle.events) {
+        if (event.type !== "value_partial" || event.value === undefined) continue;
+        try {
+          this.config.onFunctionPartial?.({ instanceId: instance.id, stateId: instance.stateId, function: name, value: event.value });
         } catch {
           // An observer's bug is the observer's.
         }
@@ -6405,6 +6442,7 @@ export class WorkflowEngine {
       const release = op.kind === "function" ? this.varSpace.hold(Object.values(literal.values)) : () => undefined;
       try {
         const handle = within(() => this.operations.start(rendered, services));
+        if (op.kind === "function" && this.config.onFunctionPartial !== undefined) void this.tapValues(handle, instance, op.functionRef);
         onHandle?.(handle);
         outcome = await handle.result;
       } finally {
@@ -6897,7 +6935,9 @@ export class WorkflowEngine {
     const release = this.varSpace.hold([...Object.values(opInputs), ...[...(instance.callReads?.get(index ?? -1)?.keys() ?? [])].map((key) => this.valueOfKey(key))]);
     let outcome: Awaited<ReturnType<Executor<ExecServices, WorkflowMetrics>["start"]>["result"]>;
     try {
-      outcome = await this.functionHost(instance, `${op.functionRef}@${scope.sequence}`)(() => this.operations.start(dispatched, services)).result;
+      const handle = this.functionHost(instance, `${op.functionRef}@${scope.sequence}`)(() => this.operations.start(dispatched, services));
+      if (this.config.onFunctionPartial !== undefined) void this.tapValues(handle, instance, op.functionRef);
+      outcome = await handle.result;
     } finally {
       release();
     }

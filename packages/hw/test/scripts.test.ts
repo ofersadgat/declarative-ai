@@ -40,7 +40,7 @@ async function run(
   source: string,
   inputs: Record<string, JsonValue>,
   script: Script,
-  options: { extra?: Record<string, string>; loaded?: LoadedInstance; functions?: Record<string, (inputs: Record<string, unknown>) => JsonValue> } = {},
+  options: { extra?: Record<string, string>; loaded?: LoadedInstance; functions?: Record<string, (inputs: Record<string, unknown>) => JsonValue>; transpiled?: Map<string, string> } = {},
 ) {
   const extra = options.extra ?? {};
   const compiled = await compile(source, extra);
@@ -67,7 +67,7 @@ async function run(
     sessions,
     validator: new SchemaValidator(),
     persistence,
-    scripts: { vfs: vfsOf({ [`${ROOT}/s.ts`]: source, ...extra }), requirePath: [ROOT] },
+    scripts: { vfs: vfsOf({ [`${ROOT}/s.ts`]: source, ...extra }), requirePath: [ROOT], ...(options.transpiled !== undefined ? { transpiled: options.transpiled } : {}) },
   } as never);
   const result = options.loaded !== undefined ? await engine.loadRun(options.loaded) : await engine.run({ inputs });
   const events = persistence.events.map(({ event }) => event);
@@ -232,6 +232,32 @@ describe("running a compiled script", () => {
     const { calls } = await run(SWEEP, { ref: "main" }, sweepModel);
     const refute = calls.find((c) => textOf(c).startsWith("Refute"))!;
     expect(refute.op.output.schema).toMatchObject({ type: "object", properties: { refuted: { type: "boolean" } } });
+  });
+
+  it("shares transpiled code across engines when the host hands them one cache", async () => {
+    // A host that makes an engine per run (an editor's tools) transpiles each file once, not each run.
+    const source = `import { twice } from "./lib";
+export default async function f(n: number): Promise<number> { return twice(n); }`;
+    const extra = { [`${ROOT}/lib.ts`]: "export const twice = (n: number): number => n * 2;" };
+    class Counting extends Map<string, string> {
+      hits = 0;
+      override get(key: string): string | undefined {
+        const found = super.get(key);
+        if (found !== undefined) this.hits++;
+        return found;
+      }
+    }
+    const transpiled = new Counting();
+    const first = await run(source, { n: 2 }, () => ok("unused"), { extra, transpiled });
+    expect(first.result.outputs).toEqual({ result: 4 });
+    const filled = transpiled.size;
+    expect(filled).toBeGreaterThan(0);
+    expect(transpiled.hits).toBe(0);
+    const second = await run(source, { n: 5 }, () => ok("unused"), { extra, transpiled });
+    expect(second.result.outputs).toEqual({ result: 10 });
+    // Nothing new to transpile: every file came from the cache.
+    expect(transpiled.size).toBe(filled);
+    expect(transpiled.hits).toBeGreaterThan(0);
   });
 
   it("sends a prompt verbatim — braces in it are text, not a template", async () => {

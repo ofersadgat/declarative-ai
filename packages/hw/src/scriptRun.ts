@@ -36,6 +36,11 @@ export interface ScriptModuleOptions {
    * configuration "an agent" means on this host. Policy, so the host's to say.
    */
   agent?: OperationFields;
+  /**
+   * Transpiled code by content hash, for a host that runs the same scripts in many engines (one engine
+   * per run): shared, each file is transpiled once for all of them. Absent ⇒ one cache per engine.
+   */
+  transpiled?: Map<string, string>;
   /** The most calls one instance's code may make — Claude's runaway backstop. Default 1000. */
   maxCalls?: number;
 }
@@ -89,10 +94,12 @@ const DETERMINISM_GLOBALS: Readonly<Record<string, unknown>> = {
 const NO_FILES: Vfs = { list: () => [], read: () => undefined };
 
 export class ScriptSegments {
-  /** Transpiled code by content hash, shared across every load. */
-  private readonly transpiled = new Map<string, string>();
+  /** Transpiled code by content hash, shared across every load (and every engine given the same map). */
+  private readonly transpiled: Map<string, string>;
 
-  constructor(private readonly options: ScriptModuleOptions = {}) {}
+  constructor(private readonly options: ScriptModuleOptions = {}) {
+    this.transpiled = options.transpiled ?? new Map<string, string>();
+  }
 
   /**
    * Prepare and run a segment's module, returning its entry function. The module is EXECUTED afresh
