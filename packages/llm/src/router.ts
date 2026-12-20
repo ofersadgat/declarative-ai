@@ -7,6 +7,7 @@ import { createLogger } from "@declarative-ai/log";
 import { installLongTimeoutDispatcher } from "./dispatcher.js";
 import { ManagedServer, readyGatedFetch, type ManagedServerSpec } from "./localServer.js";
 import { EmbeddedModelStore, embeddedLanguageModel, type EmbeddedModelResolver } from "./embedded.js";
+import { forLlamaServer } from "./llamaServer.js";
 
 const log = createLogger("engine.providers.router");
 
@@ -189,6 +190,47 @@ export interface ModelRouter {
    * because a remote model has no local memory to free.
    */
   unloadModel?(modelId: string): Promise<void>;
+  /**
+   * What the SERVER behind a model accepts, where that is known and differs from what its route
+   * assumes — today only a `local` route served by `llama-server` (see {@link LocalServerConfig.server}).
+   * `undefined`: nothing is known beyond the route, and a call shapes itself from the route alone.
+   *
+   * Asked by the call before it resolves the model, because the schema profile its structured output is
+   * adapted to hangs on it (`profileForModelId`). Optional, so a router written before it existed
+   * answers "nothing known".
+   */
+  transportOf?(modelId: string): ModelTransport | undefined;
+}
+
+/**
+ * What one server does with a structured-output request, as {@link ModelRouter.transportOf} reports it.
+ *
+ * It is a property of the PROCESS answering, not of the weights: the same GGUF behind `llama-server`
+ * gets grammar-constrained `json_schema` decoding, and behind a bare completion shim gets nothing.
+ */
+export interface ModelTransport {
+  /**
+   * `response_format: {type: "json_schema", json_schema: {schema}}` is honoured: the schema is compiled
+   * into the decoder's grammar. `llama-server` does exactly this (its `json_schema` → GBNF converter,
+   * the same one in-process llama.cpp uses), so a local route in front of one is adapted to
+   * `LLAMACPP_GRAMMAR` and sent the schema, instead of the bare `{type: "json_object"}` an unknown
+   * server is sent.
+   */
+  jsonSchema: boolean;
+}
+
+/**
+ * Is this local server `llama-server`? Said outright by {@link LocalServerConfig.server}, else read off
+ * a managed route's `serve.command` — the executable's own name, `llama-server` or `llama-server.exe`,
+ * wherever it lives (Unsloth Studio's build, a release zip, a source build). An ATTACHED server with no
+ * `server` named is not guessed at: nothing on the wire says which program answers a port.
+ */
+export function isLlamaServer(server: LocalServerConfig): boolean {
+  if (server.server !== undefined) return server.server === "llama-server";
+  const command = server.serve?.command;
+  if (command === undefined) return false;
+  const name = command.split(/[\\/]/).pop() ?? command;
+  return /^llama-server(\.exe)?$/i.test(name);
 }
 
 export interface ModelRouterOptions {
@@ -284,6 +326,14 @@ export interface LocalServerConfig {
    * another.
    */
   supportsStructuredOutputs?: boolean;
+  /**
+   * Which program serves this endpoint, where it changes what may be sent: `"llama-server"` (llama.cpp's
+   * server) honours `response_format: json_schema` (see {@link ModelTransport}), and refuses it beside
+   * tools the model may call, so a structured step that offers tools is asked in two parts there
+   * (`llamaServer.ts`). Absent: read off `serve.command` for a managed server ({@link isLlamaServer}), and
+   * an attached one is treated as an unknown OpenAI-compatible server, as it always was.
+   */
+  server?: "llama-server";
   /**
    * Ask for usage on streamed responses (`stream_options.include_usage`). Default `true`.
    *
@@ -421,7 +471,10 @@ export function createModelRouter(options: ModelRouterOptions = {}): ModelRouter
             `(set ModelRouterOptions.local to a { baseURL } or a resolver returning one)`,
         );
       }
-      return localProvider(server, opts.strictStructuredOutput ?? false)(providerId);
+      const model = localProvider(server, opts.strictStructuredOutput ?? false)(providerId);
+      // `llama-server` refuses a `response_format` beside tools the model may call, which the AI SDK
+      // sends on every step of a structured tool loop: its steps are asked in two parts (`llamaServer.ts`).
+      return isLlamaServer(server) ? forLlamaServer(model) : model;
     }
     if (route === "embedded") {
       // Refused explicitly rather than falling through to the OpenRouter branch below, which would send
@@ -471,6 +524,15 @@ export function createModelRouter(options: ModelRouterOptions = {}): ModelRouter
     // Route-based (§5.1): the explicit `{route}/…` prefix decides native-vs-OpenRouter, so a claude model
     // reached via `openrouter/anthropic/claude-…` is correctly treated as non-native (route "openrouter").
     isAnthropic: (modelId: string) => parseModelRoute(modelId).route === "anthropic",
+    transportOf: (modelId: string): ModelTransport | undefined => {
+      const { route, providerId } = parseModelRoute(modelId);
+      if (route !== "local") return undefined;
+      const server = typeof options.local === "function" ? options.local(providerId) : options.local;
+      if (server === undefined || !isLlamaServer(server)) return undefined;
+      // `supportsStructuredOutputs: false` still caps it: a person who said this server takes no
+      // json_schema is believed over the program's name.
+      return { jsonSchema: server.supportsStructuredOutputs ?? true };
+    },
     unloadModel: async (modelId: string): Promise<void> => {
       const { route, providerId } = parseModelRoute(modelId);
       if (route !== "embedded") return; // nothing local to free

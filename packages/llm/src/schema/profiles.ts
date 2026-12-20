@@ -1,5 +1,5 @@
 import { ModelInfo } from "../model-catalog.js";
-import { isAnthropicModel, parseModelRoute } from "../router.js";
+import { isAnthropicModel, parseModelRoute, type ModelTransport } from "../router.js";
 import type { ProviderSchemaProfile } from "./profile.js";
 
 /**
@@ -340,12 +340,19 @@ export function profileIdForCaps(modelId: string, structuredOutput: "schema" | "
  * site, §6.1) must adapt the schema and derive the wire mode BEFORE it resolves the model object. An
  * Anthropic model reached via OpenRouter has a non-`claude-` id and a `"schema"` tier, so it correctly
  * resolves to the OpenRouter strict dialect, not the native SDK profile.
+ *
+ * `transport` is what the router knows of the SERVER behind the model ({@link ModelTransport}), for the
+ * one route whose dialect is the server's rather than the model's: a `local` model served by a program
+ * that honours `json_schema` (`llama-server`) is adapted to {@link LLAMACPP_GRAMMAR} — the same
+ * converter in-process llama.cpp uses — and so is sent its schema, constrained, rather than the bare
+ * json_object an unknown server gets. A recorded catalog row still wins.
  */
-export function profileForModelId(modelId: string): ProviderSchemaProfile {
+export function profileForModelId(modelId: string, transport?: ModelTransport): ProviderSchemaProfile {
   const catalog = ModelInfo.instance;
   const recorded = catalog.schemaProfile(modelId);
   if (recorded) return recorded;
   const { route, providerId } = parseModelRoute(modelId);
+  if (route === "local" && transport?.jsonSchema === true) return LLAMACPP_GRAMMAR;
   // A LOCAL route is decided by its ROUTE, before the capability derivation runs. `profileForCaps`
   // reasons about an OpenRouter-style tier, and a locally-served model has none recorded — so it
   // would fall to that function's "unknown" arm and resolve to OPENROUTER_STRICT,

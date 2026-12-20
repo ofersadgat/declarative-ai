@@ -112,7 +112,12 @@ async function runCall<T>(def: LlmCallDefinition<T>, env: CallDeps, timeoutArg?:
   // Adapt the schema for the provider transport, then resolve the model with the MATCHING strict flag —
   // so a schema that fits the constrained decoder gets `strict`, one that doesn't is sent as a
   // json_object hint, and a text-tier model gets no `response_format` at all.
-  const profile = def.schema ? (env.schemaProfile ?? profileForModelId)(def.model) : undefined;
+  //
+  // What the router knows of the SERVER is asked first, because on the `local` route the dialect is the
+  // server's rather than the model's: `llama-server` honours `json_schema`, so a model it serves is
+  // adapted to llama.cpp's grammar and sent its schema (see `ModelRouter.transportOf`).
+  const transport = env.modelRouter.transportOf?.(def.model);
+  const profile = def.schema ? (env.schemaProfile ? env.schemaProfile(def.model) : profileForModelId(def.model, transport)) : undefined;
   const adapt = def.schema && profile ? adaptSchemaCached(def.schema, profile) : undefined;
   // The residency knobs ride along to the router because they decide what the call costs in MEMORY, the
   // way the strict flag decides what it costs in schema fidelity. Inert for a remote model; for a local
