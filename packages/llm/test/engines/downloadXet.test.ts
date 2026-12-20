@@ -46,6 +46,11 @@ const repoFiles = (): FakeFile[] => [
   { path: M, bytes: B },
 ];
 const hubOf = (repo = REPO) => fakeHub({ repo, sha: SHA, files: repoFiles(), xet: { xorbChunks: 32 } });
+/** A clock that moves a second each time it is read. */
+const ticking = () => {
+  let t = 0;
+  return () => (t += 1000);
+};
 const base = (hub: ReturnType<typeof fakeHub>, repo = REPO) => ({ repo, cacheDir: cache, fetch: hub.fetch, chunkBytes: MiB, retryDelayMs: 1, env: {} });
 const snap = (p: string, folder = FOLDER) => path.join(cache, folder, "snapshots", SHA, p);
 const same = (file: string, bytes: Uint8Array) => Buffer.compare(readFileSync(file), Buffer.from(bytes)) === 0;
@@ -170,6 +175,9 @@ describe("downloadQuant over Xet", () => {
           quant: "Q4_K_S",
           transport: firstWay,
           connections: 1,
+          // Progress is said at most every 250 ms by the clock: one that moves a second a reading says
+          // every step, so the stop lands where the test means it to however fast this machine is.
+          now: ticking(),
           chunkBytes: MiB,
           signal: controller.signal,
           onProgress: (p) => {

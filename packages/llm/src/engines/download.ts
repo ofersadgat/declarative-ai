@@ -775,13 +775,22 @@ export async function removeCachedGguf(gguf: CachedGguf, cacheDir: string): Prom
       : [firstRel];
   const partFiles = new Set([...parts.map((p) => path.join(snapshotDir, ...p.split("/"))), ...gguf.files.map((f) => path.resolve(f))]);
 
-  // Unfinished downloads of its parts, by what their resume records say they are.
+  // Unfinished downloads of its parts, by what their resume records say they are — and of the vision
+  // projector downloaded with it (beside its parts, or at the repo's top), when no other model in the
+  // snapshot is left to use one: a projector stopped partway is not in the snapshot yet, so `mmproj`
+  // cannot name it.
+  const others = cachedGgufsInSnapshot(snapshotDir, gguf.repo, gguf.revision).filter((m) => path.resolve(m.path) !== path.resolve(gguf.path));
+  const projector = (p: string) => {
+    const slash = p.lastIndexOf("/");
+    const folder = slash < 0 ? "" : p.slice(0, slash);
+    return others.length === 0 && /^mmproj.*\.gguf$/i.test(p.slice(slash + 1)) && (folder === "" || folder === dir);
+  };
   const blobsDir = path.join(repoDir, "blobs");
   for (const entry of safeReaddir(blobsDir)) {
     if (!entry.name.endsWith(".partial.json")) continue;
     try {
       const record = JSON.parse(await readFile(path.join(blobsDir, entry.name), "utf8")) as Sidecar;
-      if (record.revision === gguf.revision && parts.includes(record.path)) {
+      if (record.revision === gguf.revision && (parts.includes(record.path) || projector(record.path))) {
         unlink(path.join(blobsDir, entry.name.slice(0, -".json".length)));
         unlink(path.join(blobsDir, entry.name));
       }
@@ -791,10 +800,7 @@ export async function removeCachedGguf(gguf: CachedGguf, cacheDir: string): Prom
   }
 
   for (const file of partFiles) unlink(file);
-  if (gguf.mmproj !== undefined) {
-    const others = cachedGgufsInSnapshot(snapshotDir, gguf.repo, gguf.revision).filter((m) => path.resolve(m.path) !== path.resolve(gguf.path));
-    if (others.length === 0) unlink(gguf.mmproj);
-  }
+  if (gguf.mmproj !== undefined && others.length === 0) unlink(gguf.mmproj);
   removeEmptyDirs(snapshotDir, path.join(repoDir, "snapshots"));
 
   // Blobs no snapshot links to any more. A snapshot link is read, not followed past the repo's blobs.

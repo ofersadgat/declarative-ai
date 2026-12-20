@@ -33,6 +33,11 @@ const repoFiles = (): FakeFile[] => [
   { path: "mmproj-BF16.gguf", bytes: bytesOf(1.25 * MiB, 5) },
 ];
 
+/** A clock that moves a second each time it is read. */
+const ticking = () => {
+  let t = 0;
+  return () => (t += 1000);
+};
 const base = (hub: ReturnType<typeof fakeHub>) => ({ repo: REPO, cacheDir: cache, fetch: hub.fetch, chunkBytes: MiB, retryDelayMs: 1 });
 const snap = (...p: string[]) => path.join(cache, FOLDER, "snapshots", SHA, ...p);
 const blob = (hub: ReturnType<typeof fakeHub>, p: string) => path.join(cache, FOLDER, "blobs", hub.files.find((f) => f.path === p)!.sha);
@@ -248,12 +253,19 @@ describe("removeCachedGguf", () => {
       quant: "BF16",
       connections: 1,
       signal: controller.signal,
+      // Progress is said at most every 250 ms by the clock: one that moves a second a reading says
+      // every step, so the stop lands where the test means it to however fast this machine is.
+      now: ticking(),
       onProgress: (p) => {
         if (p.filesDone >= 1 && p.receivedBytes > 3.5 * MiB + 64 * 1024) controller.abort();
       },
     }).catch(() => undefined);
     const [partial] = findCachedGgufs({ env: {}, home: cache, dirs: [cache] });
     expect(partial).toMatchObject({ quant: "BF16", complete: false, parts: 2 });
+    // The vision projector downloaded with it, stopped partway too: not in the snapshot, so only its record names it.
+    const projector = "e".repeat(64);
+    writeFileSync(path.join(cache, FOLDER, "blobs", `${projector}.partial`), Buffer.alloc(10));
+    writeFileSync(path.join(cache, FOLDER, "blobs", `${projector}.partial.json`), JSON.stringify({ repo: REPO, revision: SHA, path: "mmproj-F16.gguf", etag: projector, size: 20, done: [[0, 10]] }));
     await removeCachedGguf(partial!, cache);
     // What is left, said by name when anything is.
     const left = existsSync(path.join(cache, FOLDER)) ? readdirSync(path.join(cache, FOLDER), { recursive: true }).map(String) : [];
