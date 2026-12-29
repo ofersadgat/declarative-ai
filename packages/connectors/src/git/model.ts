@@ -637,6 +637,8 @@ export interface OpenRequestRow {
   updatedAt: string;
   /** Its source branch is in another project (a fork). */
   fork: boolean;
+  /** What people have said on it, where the forge's list says so (GitLab's user notes; GitHub's list does not). */
+  comments?: number;
 }
 
 /** A line of a request's diff to comment on. A line both sides have is named on both. */

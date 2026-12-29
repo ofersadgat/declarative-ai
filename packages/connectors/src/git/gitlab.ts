@@ -713,6 +713,7 @@ export class GitLabProvider implements ForgeProvider, ForgeReviews {
       draft: mr["draft"] === true,
       updatedAt: asText(mr["updated_at"]),
       fork: mr["source_project_id"] !== mr["target_project_id"],
+      ...(typeof mr["user_notes_count"] === "number" ? { comments: mr["user_notes_count"] } : {}),
     }));
   }
 
