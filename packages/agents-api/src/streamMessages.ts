@@ -130,6 +130,9 @@ export function agentFinishReason(msg: Record<string, unknown>): string | undefi
       return "tool-calls";
     case "refusal":
       return "content-filter";
+    // The conversation left no room for the rest of the reply: compacting helps, asking again does not.
+    case "model_context_window_exceeded":
+      return "context-full";
     case null:
     case undefined:
       // `subtype: "success"` with nothing more specific: the loop finished on its own terms.

@@ -55,6 +55,7 @@ describe("agentFinishReason — why the run ended, in the vocabulary a provider 
 
   it("maps a truncated turn to `length`, not to `stop`", () => {
     expect(agentFinishReason({ subtype: "success", stop_reason: "max_tokens" })).toBe("length");
+    expect(agentFinishReason({ subtype: "success", stop_reason: "model_context_window_exceeded" })).toBe("context-full");
   });
 
   it("lets the agent's OWN loop limits win over the last turn's stop_reason", () => {
