@@ -103,6 +103,12 @@ export interface ModelInfoInterface extends Partial<RateSet> {
   /** Short chip label (the `model` with any `vendor/` prefix dropped). */
   label?: string;
   /**
+   * The model's name as its source writes it — `Claude Opus 5.6`, `GPT-6.3 Astra Pro` — without whose it
+   * is or how it is served (`Anthropic: … (batch)`). Absent ⇒ the source gives none; {@link
+   * ModelInfo.naming} then has the name another route gives the same model, or reads the id.
+   */
+  name?: string;
+  /**
    * Provider-NEUTRAL model id, the SAME across every serving route for one underlying model — so the
    * native `claude-opus-4-8` row and the OpenRouter `anthropic/claude-opus-4.8` row share
    * `canonicalId: "claude-opus-4-8"`. Derived by {@link canonicalIdFor} (drop any `vendor/` prefix,
@@ -290,6 +296,64 @@ export function deriveIdentity(row: ModelInfoInterface): ModelInfoInterface {
   };
 }
 
+/** What a model is called, and the parts a picker sorts it by — see {@link ModelInfo.naming}. */
+export interface ModelNaming {
+  /** In full, as its maker writes it: `Claude Opus 5.6`, `GPT-6.3 Astra`. */
+  name: string;
+  /** Without the word all of its maker's models begin with, where the rest stands alone: `Opus 5.6`. */
+  short: string;
+  /** The line of models it is one of: `Opus`, `Astra`, `Gemini`. */
+  family: string;
+  /** Which of the family: `5.6`, `6.3 Pro`, `3.8 Flash`; `latest` for an id that follows the newest. */
+  version: string;
+  /** The id follows the newest of its family rather than naming one model. */
+  latest: boolean;
+  /** Another serving of the same model: `batch`, `tee`, `1m`. */
+  variant?: string;
+  /** For an alias (`default`, `opus`): the model it runs now. */
+  runs?: { short: string; version: string };
+}
+
+/** The serving an id asks for: OpenRouter's `:batch`, claude's `[1m]`. A local `llama3.3:70b` is a size, not a serving. */
+function servingOf(route: string, model: string): { model: string; variant?: string } {
+  const cut = (route === "openrouter" ? /^(.+):([a-z0-9-]+)$/i : /^(.+)\[([a-z0-9-]+)\]$/i).exec(model);
+  return cut === null ? { model } : { model: cut[1]!, variant: cut[2]!.toLowerCase() };
+}
+
+/** An id read as a name, for a model no source names: as it is written, but for Anthropic's, which are written one way — `claude-opus-4-8` is `Claude Opus 4.8`. */
+function nameFromId(maker: string, id: string): string {
+  const bare = bareModel(id).replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/, "");
+  if (maker !== "Anthropic") return bare;
+  return bare.replace(/(\d)-(?=\d)/g, "$1.").replace(/(\d)\.0$/, "$1").replace(/-/g, " ").replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+/**
+ * A name in its parts. The first word is the family and the rest the version (`Gemini` · `3.8 Flash`),
+ * but for the two makers who sell tiers under one brand: Anthropic's and OpenAI's family is the tier's
+ * word, before the number or after it (`Claude Opus 5.6`, `Claude 3.5 Sonnet`, `GPT-6.3 Astra Pro`). The
+ * shape of the name says which word that is, so a tier is a family the day it is first listed.
+ */
+export function namingFromName(name: string, maker: string): ModelNaming {
+  // A hyphen joins words (`GPT-5.3-Codex`), and is part of a date (`2024-08-06`).
+  const words = name.split(/\s+|-(?=[a-z])|(?<=[a-z])-/i).filter((word) => word.length > 0);
+  // `Qwen3.8 27B`, `llama3.3:70b`: the number is not part of the word.
+  const glued = /^([a-z]{2,})(\d.*)$/i.exec(words[0] ?? "");
+  if (glued !== null) words.splice(0, 1, glued[1]!, glued[2]!);
+  const [brand = name, ...rest] = words;
+  const latest = /^latest$/i.test(words[words.length - 1] ?? "") && words.length > 1;
+  const whole = (family: string, version: string, short = name): ModelNaming => ({ name, short, family, version: /^latest$/i.test(version) ? "latest" : version || family, latest });
+  if (maker === "OpenAI" && /^o\d/.test(brand)) return whole("o series", name);
+  if (maker === "Anthropic" || maker === "OpenAI") {
+    // Pro is a way of running a tier, not a tier.
+    const at = rest.findIndex((word) => !/\d/.test(word) && !/^(pro|latest)$/i.test(word));
+    if (at >= 0) {
+      const version = rest.filter((_, i) => i !== at).join(" ").replace(/^latest$/i, "latest");
+      return whole(rest[at]!, version, maker === "Anthropic" ? `${rest[at]!} ${version}`.trim() : name);
+    }
+  }
+  return whole(brand, rest.join(" "));
+}
+
 /** OpenRouter/native vendor slug → display name ("meta-llama" → "Meta", "x-ai" → "xAI"). */
 const VENDOR_NAMES: Record<string, string> = {
   anthropic: "Anthropic",
@@ -313,7 +377,8 @@ const VENDOR_NAMES: Record<string, string> = {
  */
 export function displayProviderFor(model: string): string {
   if (model.includes("/")) {
-    const vendor = model.slice(0, model.indexOf("/")).toLowerCase();
+    // `~anthropic/claude-opus-latest`: OpenRouter's own aliases, under their maker with a tilde.
+    const vendor = model.slice(0, model.indexOf("/")).toLowerCase().replace(/^~/, "");
     return VENDOR_NAMES[vendor] ?? vendor.charAt(0).toUpperCase() + vendor.slice(1);
   }
   if (model.startsWith("claude")) return "Anthropic";
@@ -683,6 +748,7 @@ export class ModelInfo<const Rows extends readonly ModelInfoInterface[] = readon
   upsert(row: ModelInfoInterface): void {
     this.rows.set(keyForModel(row), row);
     this.donors = undefined;
+    this.names = undefined;
   }
 
   /** Bulk upsert — e.g. hydrate from a store at startup. */
@@ -693,6 +759,7 @@ export class ModelInfo<const Rows extends readonly ModelInfoInterface[] = readon
   remove(model: ModelKeyOf<Rows>): void {
     this.rows.delete(model);
     this.donors = undefined;
+    this.names = undefined;
   }
 
   /** Priced rows by canonical id, best donor first — built on first use after a change. */
@@ -778,6 +845,53 @@ export class ModelInfo<const Rows extends readonly ModelInfoInterface[] = readon
       if (best === undefined || rank(candidate.route) < rank(best.route)) best = candidate;
     }
     return best ?? row;
+  }
+
+  /** The name a source gives each model, by canonical id, its own maker's before a relay's — built on first use after a change. */
+  private names: Map<string, ModelInfoInterface> | undefined;
+
+  /**
+   * What `model` is called, and its family and version ({@link ModelNaming}): by its own row's name, else
+   * the name another route gives the same model — an agent lists `claude-opus-5-6`, and the API's row says
+   * `Claude Opus 5.6` — else read from the id. An alias (a row whose {@link ModelInfoInterface.canonicalId}
+   * is another model's) is the `latest` of the family it runs, and says what that is now.
+   */
+  naming(model: string): ModelNaming {
+    const row = this.rows.get(model as ModelKeyOf<Rows>);
+    const slash = model.indexOf("/");
+    const route = row?.route ?? (slash > 0 ? model.slice(0, slash) : "");
+    const id = row?.model ?? (slash > 0 ? model.slice(slash + 1) : model);
+    const own = servingOf(route, id);
+    const maker = row?.provider ?? displayProviderFor(id);
+    const variant = own.variant !== undefined ? { variant: own.variant } : {};
+    // An alias's row names the model it runs.
+    const alias = row?.canonicalId !== undefined && row.canonicalId !== canonicalIdFor(id) ? row.canonicalId : undefined;
+    const named = (): ModelNaming => {
+      if (row?.name !== undefined) return namingFromName(row.name, maker);
+      this.names ??= this.indexNames();
+      const donor = route === "local" || route === "embedded" ? undefined : this.names.get(alias ?? canonicalIdFor(own.model));
+      return namingFromName(donor?.name ?? nameFromId(maker, alias ?? own.model), donor?.provider ?? maker);
+    };
+    const naming = named();
+    if (alias !== undefined) {
+      return { ...naming, name: `${naming.family} latest`, short: `${naming.family} latest`, version: "latest", latest: true, ...variant, runs: { short: naming.short, version: naming.version } };
+    }
+    // An alias whose agent does not say what it runs (`sonnet`, from an older claude) still follows its family.
+    if (maker === "Anthropic" && /^[a-z]+$/i.test(own.model)) return { ...naming, name: `${naming.family} latest`, short: `${naming.family} latest`, version: "latest", latest: true, ...variant };
+    return { ...naming, ...variant };
+  }
+
+  private indexNames(): Map<string, ModelInfoInterface> {
+    const rank = (route: string): number => (route === "anthropic" || route === "openai" ? 0 : route === "openrouter" ? 1 : 2);
+    const best = new Map<string, ModelInfoInterface>();
+    for (const row of this.rows.values()) {
+      const id = row.canonicalId ?? canonicalIdFor(row.model);
+      // An alias's name is its own, not the model's.
+      if (row.name === undefined || id !== canonicalIdFor(row.model) || row.route === "local" || row.route === "embedded") continue;
+      const held = best.get(id);
+      if (held === undefined || rank(row.route) < rank(held.route)) best.set(id, row);
+    }
+    return best;
   }
 
   /** The structured-output tier the model's endpoint offers, when recorded. */

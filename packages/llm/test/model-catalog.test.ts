@@ -10,6 +10,7 @@ import {
   ModelInfo,
   parametersFromNames,
   structuredOutputFromNames,
+  namingFromName,
 } from "../src/model-catalog.js";
 import type { ProviderSchemaProfile } from "../src/schema/index.js";
 
@@ -342,6 +343,51 @@ describe("model identity derivation (canonical id / display)", () => {
     const parameters = parametersFromNames(["temperature"]);
     const fed = deriveIdentity({ route: "openrouter", model: "x/y", inputPerMillion: 1, outputPerMillion: 1, parameters });
     expect(fed.parameters).toEqual(parameters);
+  });
+});
+
+describe("what a model is called", () => {
+  it.each([
+    ["Claude Opus 5.6", "Anthropic", "Opus", "5.6", "Opus 5.6"],
+    ["Claude 3.5 Sonnet", "Anthropic", "Sonnet", "3.5", "Sonnet 3.5"],
+    ["Claude Opus Latest", "Anthropic", "Opus", "latest", "Opus latest"],
+    ["GPT-6.3 Astra Pro", "OpenAI", "Astra", "6.3 Pro", "GPT-6.3 Astra Pro"],
+    ["GPT-5.4 Pro", "OpenAI", "GPT", "5.4 Pro", "GPT-5.4 Pro"],
+    ["GPT-5.1-Codex-Max", "OpenAI", "Codex", "5.1 Max", "GPT-5.1-Codex-Max"],
+    ["GPT-4o (2024-08-06)", "OpenAI", "GPT", "4o (2024-08-06)", "GPT-4o (2024-08-06)"],
+    ["o3 Mini", "OpenAI", "o series", "o3 Mini", "o3 Mini"],
+    ["Gemini 3.8 Flash", "Google", "Gemini", "3.8 Flash", "Gemini 3.8 Flash"],
+    ["Qwen3.8 27B", "Qwen", "Qwen", "3.8 27B", "Qwen3.8 27B"],
+    ["Kimi Latest", "Moonshotai", "Kimi", "latest", "Kimi Latest"],
+    ["Summarize", "Scaledown", "Summarize", "Summarize", "Summarize"],
+  ])("%s", (name, maker, family, version, short) => {
+    expect(namingFromName(name, maker)).toMatchObject({ name, family, version, short });
+  });
+
+  const table = new ModelInfo([
+    { route: "openrouter", model: "anthropic/claude-opus-5.6", name: "Claude Opus 5.6", provider: "Anthropic" },
+    { route: "openrouter", model: "anthropic/claude-opus-5.6:batch", name: "Claude Opus 5.6", provider: "Anthropic" },
+    { route: "claude-cli", model: "opus", canonicalId: "claude-opus-5-6", provider: "Anthropic" },
+    { route: "claude-cli", model: "claude-opus-5-6[1m]", canonicalId: "claude-opus-5-6", provider: "Anthropic" },
+    { route: "claude-cli", model: "sonnet", canonicalId: "sonnet", provider: "Anthropic" },
+    { route: "local", model: "llama3.3:70b" },
+  ]);
+
+  it("is the name another route gives it, where its own gives none", () => {
+    expect(table.naming("claude-cli/claude-opus-5-6[1m]")).toMatchObject({ name: "Claude Opus 5.6", variant: "1m" });
+    expect(table.naming("openrouter/anthropic/claude-opus-5.6:batch")).toMatchObject({ short: "Opus 5.6", variant: "batch" });
+    // No row at all: claude runs any of the API's models by id.
+    expect(table.naming("claude-cli/claude-opus-5-6")).toMatchObject({ short: "Opus 5.6", latest: false });
+  });
+
+  it("for an alias is the latest of its family, and what that is now", () => {
+    expect(table.naming("claude-cli/opus")).toEqual({ name: "Opus latest", short: "Opus latest", family: "Opus", version: "latest", latest: true, runs: { short: "Opus 5.6", version: "5.6" } });
+    expect(table.naming("claude-cli/sonnet")).toMatchObject({ family: "Sonnet", version: "latest", latest: true });
+  });
+
+  it("is read from the id where nobody names it", () => {
+    expect(table.naming("anthropic/claude-opus-4-20250514")).toMatchObject({ name: "Claude Opus 4", version: "4" });
+    expect(table.naming("local/llama3.3:70b")).toMatchObject({ name: "llama3.3:70b", family: "llama", version: "3.3:70b" });
   });
 });
 

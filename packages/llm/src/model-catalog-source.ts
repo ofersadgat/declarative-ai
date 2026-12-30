@@ -78,6 +78,13 @@ function perMillion(v: unknown): number | undefined {
   return Math.round(n * 1_000_000 * 1_000_000) / 1_000_000;
 }
 
+/** `Anthropic: Claude Opus 5.6 (batch)` → `Claude Opus 5.6`: whose it is and how it is served are said by the id. */
+function openRouterName(id: string, raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const name = raw.replace(/^[^:]+:\s+/, "").replace(id.includes(":") ? /\s*\([^()]*\)\s*$/ : /\s+$/, "").replace(/\s+/g, " ").trim();
+  return name.length > 0 ? name : undefined;
+}
+
 /**
  * Parse OpenRouter's `/api/v1/models` (machine-readable, authoritative for OpenRouter routing).
  * Pricing is PER-TOKEN strings; `-1` means dynamic/unavailable (dropped). Rows are keyed by the
@@ -102,6 +109,7 @@ export function parseOpenRouterModels(json: string): ModelInfoInterface[] {
   for (const m of data) {
     const model = m as {
       id?: unknown;
+      name?: unknown;
       pricing?: Record<string, unknown> & { overrides?: unknown };
       created?: unknown;
       context_length?: unknown;
@@ -127,6 +135,8 @@ export function parseOpenRouterModels(json: string): ModelInfoInterface[] {
       label: id.includes("/") ? id.slice(id.indexOf("/") + 1) : id,
       source: "openrouter-models",
     };
+    const name = openRouterName(id, model.name);
+    if (name !== undefined) row.name = name;
     const read = perMillion(pricing.input_cache_read);
     const write = perMillion(pricing.input_cache_write);
     const write1h = perMillion(pricing.input_cache_write_1h);
@@ -348,6 +358,7 @@ export function parseAnthropicModels(json: string): { rows: ModelInfoInterface[]
       model: m.id,
       provider: "Anthropic",
       label: m.id,
+      ...(typeof m.display_name === "string" && m.display_name.length > 0 ? { name: m.display_name } : {}),
       source: "anthropic-models",
       ...(Number.isFinite(created) ? { releasedAt: Math.floor(created / 1000) } : {}),
       ...(typeof m.max_input_tokens === "number" && m.max_input_tokens > 0 ? { contextLength: m.max_input_tokens } : {}),

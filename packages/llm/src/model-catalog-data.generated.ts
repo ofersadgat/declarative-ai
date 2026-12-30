@@ -134,7 +134,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1780790400,
     "contextLength": 1000000,
-    "maxOutputTokens": 128000
+    "maxOutputTokens": 128000,
+    "name": "Claude Fable 5"
   },
   {
     "route": "anthropic",
@@ -208,7 +209,78 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-fable-5-1"
+    "canonicalId": "claude-fable-5-1",
+    "name": "Claude Fable 5.1"
+  },
+  {
+    "route": "anthropic",
+    "model": "claude-fable-5-2",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "Anthropic",
+    "label": "claude-fable-5-2",
+    "source": "openrouter-models",
+    "name": "Claude Fable 5.2",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 10,
+    "cacheWrite1hPerMillion": 16,
+    "releasedAt": 1794253781,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-fable-5-2"
   },
   {
     "route": "anthropic",
@@ -333,7 +405,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1760486400,
     "contextLength": 200000,
-    "maxOutputTokens": 64000
+    "maxOutputTokens": 64000,
+    "name": "Claude Haiku 4.5"
   },
   {
     "route": "anthropic",
@@ -399,6 +472,81 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-haiku-4-5"
+  },
+  {
+    "route": "anthropic",
+    "model": "claude-haiku-5-5",
+    "inputPerMillion": 0.1,
+    "outputPerMillion": 0.5,
+    "provider": "Anthropic",
+    "label": "claude-haiku-5-5",
+    "source": "openrouter-models",
+    "name": "Claude Haiku 5.5",
+    "cacheReadPerMillion": 0.01,
+    "cacheWritePerMillion": 0.125,
+    "cacheWrite1hPerMillion": 0.2,
+    "longContext": {
+      "thresholdTokens": 100000,
+      "inputPerMillion": 0.5,
+      "outputPerMillion": 2.5,
+      "cacheReadPerMillion": 0.05,
+      "cacheWritePerMillion": 0.625
+    },
+    "releasedAt": 1791397883,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-haiku-5-5"
   },
   {
     "route": "anthropic",
@@ -476,7 +624,151 @@ export const GENERATED_MODELS = [
       "output": [
         "text"
       ]
-    }
+    },
+    "name": "Claude Mythos 5",
+    "releasedAt": 1793287254,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000
+  },
+  {
+    "route": "anthropic",
+    "model": "claude-mythos-5-1",
+    "inputPerMillion": 10,
+    "outputPerMillion": 50,
+    "provider": "Anthropic",
+    "label": "claude-mythos-5-1",
+    "source": "openrouter-models",
+    "name": "Claude Mythos 5.1",
+    "cacheReadPerMillion": 0.25,
+    "cacheWritePerMillion": 12.5,
+    "cacheWrite1hPerMillion": 20,
+    "releasedAt": 1793287252,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-mythos-5-1"
+  },
+  {
+    "route": "anthropic",
+    "model": "claude-mythos-5-2",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "Anthropic",
+    "label": "claude-mythos-5-2",
+    "source": "openrouter-models",
+    "name": "Claude Mythos 5.2",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 10,
+    "cacheWrite1hPerMillion": 16,
+    "releasedAt": 1794189415,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-mythos-5-2"
   },
   {
     "route": "anthropic",
@@ -710,7 +1002,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1754411591,
     "contextLength": 200000,
-    "maxOutputTokens": 32000
+    "maxOutputTokens": 32000,
+    "name": "Claude Opus 4.1"
   },
   {
     "route": "anthropic",
@@ -787,7 +1080,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1763942400,
     "contextLength": 200000,
-    "maxOutputTokens": 64000
+    "maxOutputTokens": 64000,
+    "name": "Claude Opus 4.5"
   },
   {
     "route": "anthropic",
@@ -937,7 +1231,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1770163200,
     "contextLength": 1000000,
-    "maxOutputTokens": 128000
+    "maxOutputTokens": 128000,
+    "name": "Claude Opus 4.6"
   },
   {
     "route": "anthropic",
@@ -998,7 +1293,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1776124800,
     "contextLength": 1000000,
-    "maxOutputTokens": 128000
+    "maxOutputTokens": 128000,
+    "name": "Claude Opus 4.7"
   },
   {
     "route": "anthropic",
@@ -1059,7 +1355,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1779926400,
     "contextLength": 1000000,
-    "maxOutputTokens": 128000
+    "maxOutputTokens": 128000,
+    "name": "Claude Opus 4.8"
   },
   {
     "route": "anthropic",
@@ -1133,7 +1430,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-5"
+    "canonicalId": "claude-opus-5",
+    "name": "Claude Opus 5"
   },
   {
     "route": "anthropic",
@@ -1207,7 +1505,78 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-5-5"
+    "canonicalId": "claude-opus-5-5",
+    "name": "Claude Opus 5.5"
+  },
+  {
+    "route": "anthropic",
+    "model": "claude-opus-5-6",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "Anthropic",
+    "label": "claude-opus-5-6",
+    "source": "openrouter-models",
+    "name": "Claude Opus 5.6",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 5,
+    "cacheWrite1hPerMillion": 8,
+    "releasedAt": 1797877359,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-opus-5-6"
   },
   {
     "route": "anthropic",
@@ -1521,7 +1890,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1759104000,
     "contextLength": 1000000,
-    "maxOutputTokens": 64000
+    "maxOutputTokens": 64000,
+    "name": "Claude Sonnet 4.5"
   },
   {
     "route": "anthropic",
@@ -1664,7 +2034,8 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1771286400,
     "contextLength": 1000000,
-    "maxOutputTokens": 128000
+    "maxOutputTokens": 128000,
+    "name": "Claude Sonnet 4.6"
   },
   {
     "route": "anthropic",
@@ -1812,7 +2183,148 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1782691200,
     "contextLength": 1000000,
-    "maxOutputTokens": 128000
+    "maxOutputTokens": 128000,
+    "name": "Claude Sonnet 5"
+  },
+  {
+    "route": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "Anthropic",
+    "label": "claude-sonnet-5-5",
+    "source": "openrouter-models",
+    "name": "Claude Sonnet 5.5",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "cacheWrite1hPerMillion": 4,
+    "releasedAt": 1790618686,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-sonnet-5-5"
+  },
+  {
+    "route": "anthropic",
+    "model": "claude-sonnet-5-6",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "Anthropic",
+    "label": "claude-sonnet-5-6",
+    "source": "openrouter-models",
+    "name": "Claude Sonnet 5.6",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "cacheWrite1hPerMillion": 4,
+    "releasedAt": 1797877358,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-sonnet-5-6"
   },
   {
     "route": "openai",
@@ -2217,7 +2729,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4-1",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4.1"
   },
   {
     "route": "openai",
@@ -2269,7 +2782,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4-1-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4.1 Mini"
   },
   {
     "route": "openai",
@@ -2279,7 +2793,7 @@ export const GENERATED_MODELS = [
     "provider": "OpenAI",
     "label": "gpt-4.1-nano",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.025,
+    "cacheReadPerMillion": 0.03,
     "releasedAt": 1744651369,
     "contextLength": 1047576,
     "maxOutputTokens": 32768,
@@ -2321,7 +2835,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4-1-nano",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4.1 Nano"
   },
   {
     "route": "openai",
@@ -2385,7 +2900,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o"
   },
   {
     "route": "openai",
@@ -2446,7 +2962,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-4o"
+    "canonicalId": "gpt-4o",
+    "name": "GPT-4o (2024-05-13)"
   },
   {
     "route": "openai",
@@ -2510,7 +3027,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o (2024-08-06)"
   },
   {
     "route": "openai",
@@ -2574,7 +3092,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o (2024-11-20)"
   },
   {
     "route": "openai",
@@ -2638,7 +3157,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o-mini"
   },
   {
     "route": "openai",
@@ -2702,7 +3222,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o-mini (2024-07-18)"
   },
   {
     "route": "openai",
@@ -2763,7 +3284,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5"
   },
   {
     "route": "openai",
@@ -2858,7 +3380,7 @@ export const GENERATED_MODELS = [
     "provider": "OpenAI",
     "label": "gpt-5-mini",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.025,
+    "cacheReadPerMillion": 0.03,
     "releasedAt": 1754587407,
     "contextLength": 400000,
     "maxOutputTokens": 128000,
@@ -2909,7 +3431,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5 Mini"
   },
   {
     "route": "openai",
@@ -2919,7 +3442,7 @@ export const GENERATED_MODELS = [
     "provider": "OpenAI",
     "label": "gpt-5-nano",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.005,
+    "cacheReadPerMillion": 0.01,
     "releasedAt": 1754587402,
     "contextLength": 400000,
     "maxOutputTokens": 128000,
@@ -2970,7 +3493,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-nano",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5 Nano"
   },
   {
     "route": "openai",
@@ -3083,7 +3607,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1"
   },
   {
     "route": "openai",
@@ -3142,7 +3667,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1-codex",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1-Codex"
   },
   {
     "route": "openai",
@@ -3202,7 +3728,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1-codex-max",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1-Codex-Max"
   },
   {
     "route": "openai",
@@ -3258,7 +3785,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1-codex-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1-Codex-Mini"
   },
   {
     "route": "openai",
@@ -3317,7 +3845,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.2"
   },
   {
     "route": "openai",
@@ -3360,7 +3889,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-2-chat",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.2 Chat"
   },
   {
     "route": "openai",
@@ -3420,7 +3950,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-2-codex",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.2-Codex"
   },
   {
     "route": "openai",
@@ -3477,7 +4008,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-2-pro"
+    "canonicalId": "gpt-5-2-pro",
+    "name": "GPT-5.2 Pro"
   },
   {
     "route": "openai",
@@ -3536,7 +4068,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-3-codex",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.3-Codex"
   },
   {
     "route": "openai",
@@ -3601,7 +4134,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4"
   },
   {
     "route": "openai",
@@ -3671,7 +4205,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4-image-2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4 Image 2"
   },
   {
     "route": "openai",
@@ -3730,7 +4265,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4 Mini"
   },
   {
     "route": "openai",
@@ -3789,7 +4325,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4-nano",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4 Nano"
   },
   {
     "route": "openai",
@@ -3851,7 +4388,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-4-pro"
+    "canonicalId": "gpt-5-4-pro",
+    "name": "GPT-5.4 Pro"
   },
   {
     "route": "openai",
@@ -3916,7 +4454,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-5",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.5"
   },
   {
     "route": "openai",
@@ -3978,7 +4517,74 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-5-pro"
+    "canonicalId": "gpt-5-5-pro",
+    "name": "GPT-5.5 Pro"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-5.6-cyber",
+    "inputPerMillion": 12.5,
+    "outputPerMillion": 75,
+    "provider": "OpenAI",
+    "label": "gpt-5.6-cyber",
+    "source": "openrouter-models",
+    "name": "GPT-5.6 Cyber",
+    "cacheReadPerMillion": 1.25,
+    "cacheWritePerMillion": 15.625,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 25,
+      "outputPerMillion": 112.5,
+      "cacheReadPerMillion": 2.5,
+      "cacheWritePerMillion": 31.25
+    },
+    "releasedAt": 1793287256,
+    "contextLength": 400000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-5-6-cyber"
   },
   {
     "route": "openai",
@@ -4044,7 +4650,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-6-luna"
+    "canonicalId": "gpt-5-6-luna",
+    "name": "GPT-5.6 Luna"
   },
   {
     "route": "openai",
@@ -4110,24 +4717,25 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-6-luna-pro"
+    "canonicalId": "gpt-5-6-luna-pro",
+    "name": "GPT-5.6 Luna Pro"
   },
   {
     "route": "openai",
     "model": "gpt-5.6-sol",
-    "inputPerMillion": 2,
-    "outputPerMillion": 10,
+    "inputPerMillion": 5.5,
+    "outputPerMillion": 33,
     "provider": "OpenAI",
     "label": "gpt-5.6-sol",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.2,
-    "cacheWritePerMillion": 2.5,
+    "cacheReadPerMillion": 0.55,
+    "cacheWritePerMillion": 6.875,
     "longContext": {
       "thresholdTokens": 272000,
-      "inputPerMillion": 4,
-      "outputPerMillion": 15,
-      "cacheReadPerMillion": 0.4,
-      "cacheWritePerMillion": 5
+      "inputPerMillion": 11,
+      "outputPerMillion": 49.5,
+      "cacheReadPerMillion": 1.1,
+      "cacheWritePerMillion": 13.75
     },
     "releasedAt": 1783590850,
     "contextLength": 1050000,
@@ -4176,24 +4784,25 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-6-sol"
+    "canonicalId": "gpt-5-6-sol",
+    "name": "GPT-5.6 Sol"
   },
   {
     "route": "openai",
     "model": "gpt-5.6-sol-pro",
-    "inputPerMillion": 2,
-    "outputPerMillion": 10,
+    "inputPerMillion": 5,
+    "outputPerMillion": 30,
     "provider": "OpenAI",
     "label": "gpt-5.6-sol-pro",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.2,
-    "cacheWritePerMillion": 2.5,
+    "cacheReadPerMillion": 0.5,
+    "cacheWritePerMillion": 6.25,
     "longContext": {
       "thresholdTokens": 272000,
-      "inputPerMillion": 4,
-      "outputPerMillion": 15,
-      "cacheReadPerMillion": 0.4,
-      "cacheWritePerMillion": 5
+      "inputPerMillion": 10,
+      "outputPerMillion": 45,
+      "cacheReadPerMillion": 1,
+      "cacheWritePerMillion": 12.5
     },
     "releasedAt": 1783590854,
     "contextLength": 1050000,
@@ -4242,7 +4851,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-6-sol-pro"
+    "canonicalId": "gpt-5-6-sol-pro",
+    "name": "GPT-5.6 Sol Pro"
   },
   {
     "route": "openai",
@@ -4308,7 +4918,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-6-terra"
+    "canonicalId": "gpt-5-6-terra",
+    "name": "GPT-5.6 Terra"
   },
   {
     "route": "openai",
@@ -4374,7 +4985,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-6-terra-pro"
+    "canonicalId": "gpt-5-6-terra-pro",
+    "name": "GPT-5.6 Terra Pro"
   },
   {
     "route": "openai",
@@ -4442,7 +5054,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-astra"
+    "canonicalId": "gpt-6-astra",
+    "name": "GPT-6 Astra"
   },
   {
     "route": "openai",
@@ -4510,7 +5123,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-astra-pro"
+    "canonicalId": "gpt-6-astra-pro",
+    "name": "GPT-6 Astra Pro"
   },
   {
     "route": "openai",
@@ -4576,7 +5190,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-luna"
+    "canonicalId": "gpt-6-luna",
+    "name": "GPT-6 Luna"
   },
   {
     "route": "openai",
@@ -4642,7 +5257,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-luna-pro"
+    "canonicalId": "gpt-6-luna-pro",
+    "name": "GPT-6 Luna Pro"
   },
   {
     "route": "openai",
@@ -4708,7 +5324,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-sol"
+    "canonicalId": "gpt-6-sol",
+    "name": "GPT-6 Sol"
   },
   {
     "route": "openai",
@@ -4774,7 +5391,693 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-sol-pro"
+    "canonicalId": "gpt-6-sol-pro",
+    "name": "GPT-6 Sol Pro"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.1-sol",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-sol",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Sol",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 15,
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 5
+    },
+    "releasedAt": 1790702882,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-sol"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.1-sol-pro",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-sol-pro",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Sol Pro",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 15,
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 5
+    },
+    "releasedAt": 1790702886,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-sol-pro"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.1-terra",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-terra",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Terra",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
+    },
+    "releasedAt": 1793038409,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-terra"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.1-terra-pro",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-terra-pro",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Terra Pro",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
+    },
+    "releasedAt": 1793038556,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-terra-pro"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.2-astra",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-astra",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Astra",
+    "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 10,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 16,
+      "outputPerMillion": 60,
+      "cacheReadPerMillion": 0.8,
+      "cacheWritePerMillion": 20
+    },
+    "releasedAt": 1794938423,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-astra"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.2-astra-pro",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-astra-pro",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Astra Pro",
+    "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 10,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 16,
+      "outputPerMillion": 60,
+      "cacheReadPerMillion": 0.8,
+      "cacheWritePerMillion": 20
+    },
+    "releasedAt": 1794938432,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-astra-pro"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.2-cyber",
+    "inputPerMillion": 40,
+    "outputPerMillion": 200,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-cyber",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Cyber",
+    "cacheReadPerMillion": 2,
+    "cacheWritePerMillion": 50,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 80,
+      "outputPerMillion": 300,
+      "cacheReadPerMillion": 4,
+      "cacheWritePerMillion": 100
+    },
+    "releasedAt": 1797888342,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-cyber"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.2-sol",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-sol",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Sol",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 15,
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 5
+    },
+    "releasedAt": 1794938371,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-sol"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.2-sol-pro",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-sol-pro",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Sol Pro",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 15,
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 5
+    },
+    "releasedAt": 1794938409,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-sol-pro"
+  },
+  {
+    "route": "openai",
+    "model": "gpt-6.3-astra",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "OpenAI",
+    "label": "gpt-6.3-astra",
+    "source": "openrouter-models",
+    "name": "GPT-6.3 Astra",
+    "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 10,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 16,
+      "outputPerMillion": 60,
+      "cacheReadPerMillion": 0.8,
+      "cacheWritePerMillion": 20
+    },
+    "releasedAt": 1796996550,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-3-astra"
   },
   {
     "route": "openai",
@@ -4835,7 +6138,8 @@ export const GENERATED_MODELS = [
         "audio"
       ]
     },
-    "canonicalId": "gpt-audio"
+    "canonicalId": "gpt-audio",
+    "name": "GPT Audio"
   },
   {
     "route": "openai",
@@ -4896,7 +6200,8 @@ export const GENERATED_MODELS = [
         "audio"
       ]
     },
-    "canonicalId": "gpt-audio-mini"
+    "canonicalId": "gpt-audio-mini",
+    "name": "GPT Audio Mini"
   },
   {
     "route": "openai",
@@ -4939,13 +6244,14 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-chat-latest",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT Chat Latest"
   },
   {
     "route": "openai",
     "model": "gpt-oss-120b",
-    "inputPerMillion": 0.15,
-    "outputPerMillion": 0.6,
+    "inputPerMillion": 0.09,
+    "outputPerMillion": 0.36,
     "provider": "OpenAI",
     "label": "gpt-oss-120b",
     "source": "openrouter-models",
@@ -5022,7 +6328,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-oss-120b",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "gpt-oss-120b"
   },
   {
     "route": "openai",
@@ -5107,12 +6414,12 @@ export const GENERATED_MODELS = [
   {
     "route": "openai",
     "model": "gpt-oss-safeguard-20b",
-    "inputPerMillion": 0.075,
-    "outputPerMillion": 0.3,
+    "inputPerMillion": 0.17,
+    "outputPerMillion": 0.36,
     "provider": "OpenAI",
     "label": "gpt-oss-safeguard-20b",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.0375,
+    "cacheReadPerMillion": 0.09,
     "releasedAt": 1761752836,
     "contextLength": 131072,
     "maxOutputTokens": 65536,
@@ -5180,7 +6487,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-oss-safeguard-20b",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "gpt-oss-safeguard-20b"
   },
   {
     "route": "openai",
@@ -5663,13 +6971,13 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "~anthropic/claude-fable-latest",
-    "inputPerMillion": 10,
-    "outputPerMillion": 50,
-    "provider": "~anthropic",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "Anthropic",
     "label": "claude-fable-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.25,
-    "cacheWritePerMillion": 12.5,
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 10,
     "releasedAt": 1781029944,
     "parameters": {
       "type": "object",
@@ -5727,18 +7035,19 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-fable-latest",
-    "cacheWrite1hPerMillion": 20
+    "cacheWrite1hPerMillion": 16,
+    "name": "Claude Fable Latest"
   },
   {
     "route": "openrouter",
     "model": "~anthropic/claude-haiku-latest",
-    "inputPerMillion": 1,
-    "outputPerMillion": 5,
-    "provider": "~anthropic",
+    "inputPerMillion": 0.1,
+    "outputPerMillion": 0.5,
+    "provider": "Anthropic",
     "label": "claude-haiku-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.1,
-    "cacheWritePerMillion": 1.25,
+    "cacheReadPerMillion": 0.01,
+    "cacheWritePerMillion": 0.125,
     "releasedAt": 1777318492,
     "parameters": {
       "type": "object",
@@ -5747,7 +7056,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 64000
+          "maximum": 128000
         },
         "stopSequences": {
           "type": "array",
@@ -5755,37 +7064,22 @@ export const GENERATED_MODELS = [
             "type": "string"
           }
         },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
         "toolChoice": {},
         "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "topP": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
         "reasoning": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "effort": {
-              "type": "string",
-              "examples": [
+              "enum": [
                 "none",
-                "minimal",
                 "low",
                 "medium",
                 "high",
                 "xhigh",
-                "max",
-                "ultra"
-              ]
+                "max"
+              ],
+              "default": "medium"
             },
             "budgetTokens": {
               "type": "integer",
@@ -5796,8 +7090,8 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 200000,
-    "maxOutputTokens": 64000,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
     "modalities": {
       "input": [
         "text",
@@ -5809,14 +7103,22 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-haiku-latest",
-    "cacheWrite1hPerMillion": 2
+    "cacheWrite1hPerMillion": 0.2,
+    "name": "Claude Haiku Latest",
+    "longContext": {
+      "thresholdTokens": 100000,
+      "inputPerMillion": 0.5,
+      "outputPerMillion": 2.5,
+      "cacheReadPerMillion": 0.05,
+      "cacheWritePerMillion": 0.625
+    }
   },
   {
     "route": "openrouter",
     "model": "~anthropic/claude-opus-latest",
     "inputPerMillion": 4,
     "outputPerMillion": 20,
-    "provider": "~anthropic",
+    "provider": "Anthropic",
     "label": "claude-opus-latest",
     "source": "openrouter-models",
     "cacheReadPerMillion": 0.2,
@@ -5837,10 +7139,6 @@ export const GENERATED_MODELS = [
             "type": "string"
           }
         },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
         "toolChoice": {},
         "tools": {},
         "reasoning": {
@@ -5855,7 +7153,7 @@ export const GENERATED_MODELS = [
                 "xhigh",
                 "max"
               ],
-              "default": "high"
+              "default": "medium"
             },
             "budgetTokens": {
               "type": "integer",
@@ -5882,17 +7180,18 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-opus-latest",
-    "cacheWrite1hPerMillion": 8
+    "cacheWrite1hPerMillion": 8,
+    "name": "Claude Opus Latest"
   },
   {
     "route": "openrouter",
     "model": "~anthropic/claude-sonnet-latest",
     "inputPerMillion": 2,
     "outputPerMillion": 10,
-    "provider": "~anthropic",
+    "provider": "Anthropic",
     "label": "claude-sonnet-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.2,
+    "cacheReadPerMillion": 0.1,
     "cacheWritePerMillion": 2.5,
     "releasedAt": 1777318368,
     "parameters": {
@@ -5924,7 +7223,7 @@ export const GENERATED_MODELS = [
                 "xhigh",
                 "max"
               ],
-              "default": "high"
+              "default": "medium"
             },
             "budgetTokens": {
               "type": "integer",
@@ -5932,7 +7231,10 @@ export const GENERATED_MODELS = [
             }
           }
         }
-      }
+      },
+      "required": [
+        "reasoning"
+      ]
     },
     "structuredOutput": "schema",
     "contextLength": 1000000,
@@ -5948,20 +7250,21 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-sonnet-latest",
-    "cacheWrite1hPerMillion": 4
+    "cacheWrite1hPerMillion": 4,
+    "name": "Claude Sonnet Latest"
   },
   {
     "route": "openrouter",
     "model": "~deepseek/deepseek-flash-latest",
-    "inputPerMillion": 0.04,
-    "outputPerMillion": 1,
-    "provider": "~deepseek",
+    "inputPerMillion": 0.15,
+    "outputPerMillion": 0.6,
+    "provider": "DeepSeek",
     "label": "deepseek-flash-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.01,
+    "cacheReadPerMillion": 0.003,
     "releasedAt": 1789399150,
     "contextLength": 1048576,
-    "maxOutputTokens": 943718,
+    "maxOutputTokens": 393216,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -5972,7 +7275,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 943718
+          "maximum": 393216
         },
         "presencePenalty": {
           "type": "number"
@@ -6007,6 +7310,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -6033,17 +7337,105 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-flash-latest",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek Flash Latest"
+  },
+  {
+    "route": "openrouter",
+    "model": "~deepseek/deepseek-flash-latest:tee",
+    "inputPerMillion": 0.21,
+    "outputPerMillion": 1.1,
+    "provider": "DeepSeek",
+    "label": "deepseek-flash-latest:tee",
+    "source": "openrouter-models",
+    "name": "DeepSeek Flash Latest",
+    "cacheReadPerMillion": 0.0021,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1789399150,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-flash-latest:tee"
   },
   {
     "route": "openrouter",
     "model": "~deepseek/deepseek-pro-latest",
-    "inputPerMillion": 0.3894,
-    "outputPerMillion": 1.1682,
-    "provider": "~deepseek",
+    "inputPerMillion": 1.32,
+    "outputPerMillion": 3.96,
+    "provider": "DeepSeek",
     "label": "deepseek-pro-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.01239,
+    "cacheReadPerMillion": 0.044,
     "releasedAt": 1789399174,
     "contextLength": 1048576,
     "maxOutputTokens": 393216,
@@ -6092,6 +7484,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -6117,20 +7510,21 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-pro-latest",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek Pro Latest"
   },
   {
     "route": "openrouter",
     "model": "~deepseek/deepseek-v4-flash-latest",
-    "inputPerMillion": 0.03,
-    "outputPerMillion": 0.32,
-    "provider": "~deepseek",
+    "inputPerMillion": 0.06,
+    "outputPerMillion": 0.18,
+    "provider": "DeepSeek",
     "label": "deepseek-v4-flash-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.016,
+    "cacheReadPerMillion": 0.015,
     "releasedAt": 1785606009,
-    "contextLength": 1310720,
-    "maxOutputTokens": 943718,
+    "contextLength": 1048576,
+    "maxOutputTokens": 384000,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -6141,7 +7535,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 943718
+          "maximum": 384000
         },
         "presencePenalty": {
           "type": "number"
@@ -6176,6 +7570,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -6201,18 +7596,101 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-v4-flash-latest",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V4 Flash Latest"
+  },
+  {
+    "route": "openrouter",
+    "model": "~google/gemini-carbon-latest",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "Google",
+    "label": "gemini-carbon-latest",
+    "source": "openrouter-models",
+    "name": "Gemini Carbon Latest",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796076156,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-carbon-latest"
   },
   {
     "route": "openrouter",
     "model": "~google/gemini-flash-latest",
-    "inputPerMillion": 0.75,
-    "outputPerMillion": 3.75,
-    "provider": "~google",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 7.5,
+    "provider": "Google",
     "label": "gemini-flash-latest",
     "source": "openrouter-models",
     "cacheReadPerMillion": 0.075,
-    "cacheWritePerMillion": 0.041667,
+    "cacheWritePerMillion": 0,
     "releasedAt": 1777318398,
     "parameters": {
       "type": "object",
@@ -6249,9 +7727,11 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "minimal",
                 "low",
                 "medium",
-                "high"
+                "high",
+                "xhigh"
               ],
               "default": "medium"
             },
@@ -6271,29 +7751,35 @@ export const GENERATED_MODELS = [
     "maxOutputTokens": 65536,
     "modalities": {
       "input": [
-        "text",
-        "image",
-        "video",
+        "audio",
         "file",
-        "audio"
+        "image",
+        "text",
+        "video"
       ],
       "output": [
         "text"
       ]
     },
-    "canonicalId": "gemini-flash-latest"
+    "canonicalId": "gemini-flash-latest",
+    "name": "Gemini Flash Latest",
+    "cacheWrite1hPerMillion": 0
   },
   {
     "route": "openrouter",
-    "model": "~google/gemini-pro-latest",
-    "inputPerMillion": 2,
-    "outputPerMillion": 12,
-    "provider": "~google",
-    "label": "gemini-pro-latest",
+    "model": "~google/gemini-helium-latest",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 7.5,
+    "provider": "Google",
+    "label": "gemini-helium-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.2,
-    "cacheWritePerMillion": 0.375,
-    "releasedAt": 1777318451,
+    "name": "Gemini Helium Latest",
+    "cacheReadPerMillion": 0.075,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797612338,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -6302,6 +7788,169 @@ export const GENERATED_MODELS = [
           "type": "integer",
           "minimum": 1,
           "maximum": 65536
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-helium-latest"
+  },
+  {
+    "route": "openrouter",
+    "model": "~google/gemini-neon-latest",
+    "inputPerMillion": 3,
+    "outputPerMillion": 15,
+    "provider": "Google",
+    "label": "gemini-neon-latest",
+    "source": "openrouter-models",
+    "name": "Gemini Neon Latest",
+    "cacheReadPerMillion": 0.15,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796075579,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-neon-latest"
+  },
+  {
+    "route": "openrouter",
+    "model": "~google/gemini-pro-latest",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "Google",
+    "label": "gemini-pro-latest",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 0,
+    "releasedAt": 1777318451,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
         },
         "seed": {
           "type": "integer"
@@ -6348,7 +7997,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 1048576,
-    "maxOutputTokens": 65536,
+    "maxOutputTokens": 943718,
     "modalities": {
       "input": [
         "audio",
@@ -6367,17 +8016,19 @@ export const GENERATED_MODELS = [
       "inputPerMillion": 4,
       "outputPerMillion": 18,
       "cacheReadPerMillion": 0.4
-    }
+    },
+    "name": "Gemini Pro Latest",
+    "cacheWrite1hPerMillion": 0
   },
   {
     "route": "openrouter",
     "model": "~moonshotai/kimi-latest",
-    "inputPerMillion": 0.8845,
-    "outputPerMillion": 10.5346,
-    "provider": "~moonshotai",
+    "inputPerMillion": 0.192,
+    "outputPerMillion": 15.9,
+    "provider": "Moonshotai",
     "label": "kimi-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.3,
+    "cacheReadPerMillion": 0.182,
     "releasedAt": 1777318428,
     "parameters": {
       "type": "object",
@@ -6424,6 +8075,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -6453,24 +8105,201 @@ export const GENERATED_MODELS = [
     "canonicalId": "kimi-latest",
     "maxOutputTokens": 943718,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Kimi Latest"
+  },
+  {
+    "route": "openrouter",
+    "model": "~moonshotai/kimi-pro-latest",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 8,
+    "provider": "Moonshotai",
+    "label": "kimi-pro-latest",
+    "source": "openrouter-models",
+    "name": "Kimi Pro Latest",
+    "cacheReadPerMillion": 0.15,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796047803,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "kimi-pro-latest"
+  },
+  {
+    "route": "openrouter",
+    "model": "~moonshotai/kimi-pro-latest:tee",
+    "inputPerMillion": 2.7,
+    "outputPerMillion": 13.5,
+    "provider": "Moonshotai",
+    "label": "kimi-pro-latest:tee",
+    "source": "openrouter-models",
+    "name": "Kimi Pro Latest",
+    "cacheReadPerMillion": 0.27,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796047803,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65535,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "kimi-pro-latest:tee"
   },
   {
     "route": "openrouter",
     "model": "~openai/gpt-astra-latest",
-    "inputPerMillion": 10,
-    "outputPerMillion": 50,
-    "provider": "~openai",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "OpenAI",
     "label": "gpt-astra-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 1,
-    "cacheWritePerMillion": 12.5,
+    "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 10,
     "longContext": {
       "thresholdTokens": 272000,
-      "inputPerMillion": 20,
-      "outputPerMillion": 75,
-      "cacheReadPerMillion": 2,
-      "cacheWritePerMillion": 25
+      "inputPerMillion": 16,
+      "outputPerMillion": 60,
+      "cacheReadPerMillion": 0.8,
+      "cacheWritePerMillion": 20
     },
     "releasedAt": 1789130932,
     "contextLength": 1050000,
@@ -6519,13 +8348,15 @@ export const GENERATED_MODELS = [
       "input": [
         "file",
         "image",
-        "text"
+        "text",
+        "audio"
       ],
       "output": [
         "text"
       ]
     },
-    "canonicalId": "gpt-astra-latest"
+    "canonicalId": "gpt-astra-latest",
+    "name": "GPT Astra Latest"
   },
   {
     "route": "openrouter",
@@ -6597,7 +8428,7 @@ export const GENERATED_MODELS = [
     "model": "~openai/gpt-luna-latest",
     "inputPerMillion": 0.1,
     "outputPerMillion": 0.5,
-    "provider": "~openai",
+    "provider": "OpenAI",
     "label": "gpt-luna-latest",
     "source": "openrouter-models",
     "cacheReadPerMillion": 0.01,
@@ -6660,14 +8491,15 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-luna-latest"
+    "canonicalId": "gpt-luna-latest",
+    "name": "GPT Luna Latest"
   },
   {
     "route": "openrouter",
     "model": "~openai/gpt-mini-latest",
     "inputPerMillion": 0.75,
     "outputPerMillion": 4.5,
-    "provider": "~openai",
+    "provider": "OpenAI",
     "label": "gpt-mini-latest",
     "source": "openrouter-models",
     "cacheReadPerMillion": 0.075,
@@ -6723,23 +8555,24 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-mini-latest",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT Mini Latest"
   },
   {
     "route": "openrouter",
     "model": "~openai/gpt-sol-latest",
     "inputPerMillion": 2,
     "outputPerMillion": 10,
-    "provider": "~openai",
+    "provider": "OpenAI",
     "label": "gpt-sol-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.2,
+    "cacheReadPerMillion": 0.1,
     "cacheWritePerMillion": 2.5,
     "longContext": {
       "thresholdTokens": 272000,
       "inputPerMillion": 4,
       "outputPerMillion": 15,
-      "cacheReadPerMillion": 0.4,
+      "cacheReadPerMillion": 0.2,
       "cacheWritePerMillion": 5
     },
     "releasedAt": 1789130928,
@@ -6765,7 +8598,6 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
-                "none",
                 "low",
                 "medium",
                 "high",
@@ -6780,7 +8612,10 @@ export const GENERATED_MODELS = [
             }
           }
         }
-      }
+      },
+      "required": [
+        "reasoning"
+      ]
     },
     "structuredOutput": "schema",
     "modalities": {
@@ -6793,24 +8628,25 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-sol-latest"
+    "canonicalId": "gpt-sol-latest",
+    "name": "GPT Sol Latest"
   },
   {
     "route": "openrouter",
     "model": "~openai/gpt-terra-latest",
-    "inputPerMillion": 2,
-    "outputPerMillion": 12,
-    "provider": "~openai",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
     "label": "gpt-terra-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.2,
-    "cacheWritePerMillion": 2.5,
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
     "longContext": {
       "thresholdTokens": 272000,
-      "inputPerMillion": 4,
-      "outputPerMillion": 18,
-      "cacheReadPerMillion": 0.4,
-      "cacheWritePerMillion": 5
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
     },
     "releasedAt": 1789130925,
     "contextLength": 1050000,
@@ -6863,17 +8699,18 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-terra-latest"
+    "canonicalId": "gpt-terra-latest",
+    "name": "GPT Terra Latest"
   },
   {
     "route": "openrouter",
     "model": "~x-ai/grok-latest",
-    "inputPerMillion": 1.6,
-    "outputPerMillion": 4.8,
-    "provider": "~x-ai",
+    "inputPerMillion": 2,
+    "outputPerMillion": 6,
+    "provider": "xAI",
     "label": "grok-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.4,
+    "cacheReadPerMillion": 0.5,
     "releasedAt": 1783519360,
     "parameters": {
       "type": "object",
@@ -6887,12 +8724,22 @@ export const GENERATED_MODELS = [
         "seed": {
           "type": "integer"
         },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "temperature": {
           "type": "number",
           "minimum": 0
         },
         "toolChoice": {},
         "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
         "topP": {
           "type": "number",
           "minimum": 0,
@@ -6937,26 +8784,27 @@ export const GENERATED_MODELS = [
     "canonicalId": "grok-latest",
     "longContext": {
       "thresholdTokens": 200000,
-      "inputPerMillion": 3.2,
-      "outputPerMillion": 9.6,
-      "cacheReadPerMillion": 0.8
+      "inputPerMillion": 4,
+      "outputPerMillion": 12,
+      "cacheReadPerMillion": 1
     },
     "maxOutputTokens": 450000,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Grok Latest"
   },
   {
     "route": "openrouter",
     "model": "~z-ai/glm-flash-latest",
-    "inputPerMillion": 0.045,
-    "outputPerMillion": 0.14,
-    "provider": "~z-ai",
+    "inputPerMillion": 0.075,
+    "outputPerMillion": 0.25,
+    "provider": "Z-ai",
     "label": "glm-flash-latest",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.01,
+    "cacheReadPerMillion": 0.015,
     "releasedAt": 1787817633,
-    "contextLength": 1310720,
-    "maxOutputTokens": 128000,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -6967,7 +8815,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 128000
+          "maximum": 943718
         },
         "presencePenalty": {
           "type": "number"
@@ -7032,20 +8880,24 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-flash-latest",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM Flash Latest"
   },
   {
     "route": "openrouter",
-    "model": "~z-ai/glm-latest",
-    "inputPerMillion": 0.5614,
-    "outputPerMillion": 1.7644,
-    "provider": "~z-ai",
-    "label": "glm-latest",
+    "model": "~z-ai/glm-flash-latest:tee",
+    "inputPerMillion": 0.08,
+    "outputPerMillion": 0.5,
+    "provider": "Z-ai",
+    "label": "glm-flash-latest:tee",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.10426,
-    "releasedAt": 1787151053,
-    "contextLength": 1310720,
-    "maxOutputTokens": 131072,
+    "name": "GLM Flash Latest",
+    "cacheReadPerMillion": 0.012,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1787817633,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -7056,7 +8908,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 131072
+          "maximum": 943718
         },
         "presencePenalty": {
           "type": "number"
@@ -7111,7 +8963,96 @@ export const GENERATED_MODELS = [
     "structuredOutput": "schema",
     "modalities": {
       "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
         "text"
+      ]
+    },
+    "canonicalId": "glm-flash-latest:tee"
+  },
+  {
+    "route": "openrouter",
+    "model": "~z-ai/glm-latest",
+    "inputPerMillion": 1.4,
+    "outputPerMillion": 4.4,
+    "provider": "Z-ai",
+    "label": "glm-latest",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.26,
+    "releasedAt": 1787151053,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
       ],
       "output": [
         "text"
@@ -7119,7 +9060,68 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-latest",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM Latest"
+  },
+  {
+    "route": "openrouter",
+    "model": "~z-ai/glm-latest:tee",
+    "inputPerMillion": 1.8,
+    "outputPerMillion": 5.75,
+    "provider": "Z-ai",
+    "label": "glm-latest:tee",
+    "source": "openrouter-models",
+    "name": "GLM Latest",
+    "cacheReadPerMillion": 0.45,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1787151053,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glm-latest:tee"
   },
   {
     "route": "openrouter",
@@ -7242,7 +9244,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "aion-2-0",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Aion-2.0"
   },
   {
     "route": "openrouter",
@@ -7315,7 +9318,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "aion-3-0",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Aion-3.0"
   },
   {
     "route": "openrouter",
@@ -7388,7 +9392,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "aion-3-0-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Aion-3.0-Mini"
   },
   {
     "route": "openrouter",
@@ -7456,7 +9461,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "aion-3-5",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Aion 3.5"
   },
   {
     "route": "openrouter",
@@ -7524,7 +9530,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "aion-3-5-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Aion 3.5 Mini"
   },
   {
     "route": "openrouter",
@@ -7566,7 +9573,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "aion-rp-llama-3-1-8b"
+    "canonicalId": "aion-rp-llama-3-1-8b",
+    "name": "Aion-RP 1.0 (8B)"
   },
   {
     "route": "openrouter",
@@ -7654,9 +9662,288 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "amazon/ergo-1.0",
+    "inputPerMillion": 1,
+    "outputPerMillion": 3,
+    "provider": "Amazon",
+    "label": "ergo-1.0",
+    "source": "openrouter-models",
+    "name": "Amazon Ergo",
+    "cacheReadPerMillion": 0.03,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796147413,
+    "contextLength": 1048576,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ergo-1-0"
+  },
+  {
+    "route": "openrouter",
+    "model": "amazon/ergo-1.0:batch",
+    "inputPerMillion": 0.496,
+    "outputPerMillion": 1.451,
+    "provider": "Amazon",
+    "label": "ergo-1.0:batch",
+    "source": "openrouter-models",
+    "name": "Amazon Ergo",
+    "cacheReadPerMillion": 0.015,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796147413,
+    "contextLength": 1048576,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ergo-1-0:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "amazon/ergo-1.0:tee",
+    "inputPerMillion": 1.6,
+    "outputPerMillion": 5.05,
+    "provider": "Amazon",
+    "label": "ergo-1.0:tee",
+    "source": "openrouter-models",
+    "name": "Amazon Ergo",
+    "cacheReadPerMillion": 0.0544,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796147413,
+    "contextLength": 1048576,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ergo-1-0:tee"
+  },
+  {
+    "route": "openrouter",
     "model": "amazon/nova-2-lite-v1",
-    "inputPerMillion": 0.3,
-    "outputPerMillion": 2.5,
+    "inputPerMillion": 0.33,
+    "outputPerMillion": 2.75,
     "provider": "Amazon",
     "label": "nova-2-lite-v1",
     "source": "openrouter-models",
@@ -7730,7 +10017,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "nova-2-lite-v1"
+    "canonicalId": "nova-2-lite-v1",
+    "name": "Nova 2 Lite"
   },
   {
     "route": "openrouter",
@@ -7784,7 +10072,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "nova-lite-v1"
+    "canonicalId": "nova-lite-v1",
+    "name": "Nova Lite 1.0"
   },
   {
     "route": "openrouter",
@@ -7837,7 +10126,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "nova-micro-v1"
+    "canonicalId": "nova-micro-v1",
+    "name": "Nova Micro 1.0"
   },
   {
     "route": "openrouter",
@@ -7948,7 +10238,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "nova-pro-v1"
+    "canonicalId": "nova-pro-v1",
+    "name": "Nova Pro 1.0"
   },
   {
     "route": "openrouter",
@@ -8136,7 +10427,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-fable-5",
-    "cacheWrite1hPerMillion": 20
+    "cacheWrite1hPerMillion": 20,
+    "name": "Claude Fable 5"
   },
   {
     "route": "openrouter",
@@ -8205,7 +10497,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-fable-5:batch"
+    "canonicalId": "claude-fable-5:batch",
+    "name": "Claude Fable 5"
   },
   {
     "route": "openrouter",
@@ -8274,7 +10567,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-fable-5-1"
+    "canonicalId": "claude-fable-5-1",
+    "name": "Claude Fable 5.1"
   },
   {
     "route": "openrouter",
@@ -8343,7 +10637,148 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-fable-5-1:batch"
+    "canonicalId": "claude-fable-5-1:batch",
+    "name": "Claude Fable 5.1"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-fable-5.2",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "Anthropic",
+    "label": "claude-fable-5.2",
+    "source": "openrouter-models",
+    "name": "Claude Fable 5.2",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 10,
+    "cacheWrite1hPerMillion": 16,
+    "releasedAt": 1794253781,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-fable-5-2"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-fable-5.2:batch",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "Anthropic",
+    "label": "claude-fable-5.2:batch",
+    "source": "openrouter-models",
+    "name": "Claude Fable 5.2",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 5,
+    "cacheWrite1hPerMillion": 8,
+    "releasedAt": 1794253781,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-fable-5-2:batch"
   },
   {
     "route": "openrouter",
@@ -8425,7 +10860,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-haiku-4-5",
-    "cacheWrite1hPerMillion": 2
+    "cacheWrite1hPerMillion": 2,
+    "name": "Claude Haiku 4.5"
   },
   {
     "route": "openrouter",
@@ -8507,7 +10943,368 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-haiku-4-5:batch"
+    "canonicalId": "claude-haiku-4-5:batch",
+    "name": "Claude Haiku 4.5"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-haiku-5.5",
+    "inputPerMillion": 0.1,
+    "outputPerMillion": 0.5,
+    "provider": "Anthropic",
+    "label": "claude-haiku-5.5",
+    "source": "openrouter-models",
+    "name": "Claude Haiku 5.5",
+    "cacheReadPerMillion": 0.01,
+    "cacheWritePerMillion": 0.125,
+    "cacheWrite1hPerMillion": 0.2,
+    "longContext": {
+      "thresholdTokens": 100000,
+      "inputPerMillion": 0.5,
+      "outputPerMillion": 2.5,
+      "cacheReadPerMillion": 0.05,
+      "cacheWritePerMillion": 0.625
+    },
+    "releasedAt": 1791397883,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-haiku-5-5"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-haiku-5.5:batch",
+    "inputPerMillion": 0.05,
+    "outputPerMillion": 0.25,
+    "provider": "Anthropic",
+    "label": "claude-haiku-5.5:batch",
+    "source": "openrouter-models",
+    "name": "Claude Haiku 5.5",
+    "cacheReadPerMillion": 0.005,
+    "cacheWritePerMillion": 0.0625,
+    "cacheWrite1hPerMillion": 0.1,
+    "longContext": {
+      "thresholdTokens": 100000,
+      "inputPerMillion": 0.25,
+      "outputPerMillion": 1.25,
+      "cacheReadPerMillion": 0.025,
+      "cacheWritePerMillion": 0.3125
+    },
+    "releasedAt": 1791397883,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-haiku-5-5:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-mythos-5",
+    "inputPerMillion": 10,
+    "outputPerMillion": 50,
+    "provider": "Anthropic",
+    "label": "claude-mythos-5",
+    "source": "openrouter-models",
+    "name": "Claude Mythos 5",
+    "cacheReadPerMillion": 1,
+    "cacheWritePerMillion": 12.5,
+    "cacheWrite1hPerMillion": 20,
+    "releasedAt": 1793287254,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-mythos-5"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-mythos-5.1",
+    "inputPerMillion": 10,
+    "outputPerMillion": 50,
+    "provider": "Anthropic",
+    "label": "claude-mythos-5.1",
+    "source": "openrouter-models",
+    "name": "Claude Mythos 5.1",
+    "cacheReadPerMillion": 0.25,
+    "cacheWritePerMillion": 12.5,
+    "cacheWrite1hPerMillion": 20,
+    "releasedAt": 1793287252,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-mythos-5-1"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-mythos-5.2",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "Anthropic",
+    "label": "claude-mythos-5.2",
+    "source": "openrouter-models",
+    "name": "Claude Mythos 5.2",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 10,
+    "cacheWrite1hPerMillion": 16,
+    "releasedAt": 1794189415,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-mythos-5-2"
   },
   {
     "route": "openrouter",
@@ -8666,7 +11463,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-opus-4-1",
-    "cacheWrite1hPerMillion": 30
+    "cacheWrite1hPerMillion": 30,
+    "name": "Claude Opus 4.1"
   },
   {
     "route": "openrouter",
@@ -8816,7 +11614,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-opus-4-5",
-    "cacheWrite1hPerMillion": 10
+    "cacheWrite1hPerMillion": 10,
+    "name": "Claude Opus 4.5"
   },
   {
     "route": "openrouter",
@@ -8889,7 +11688,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-4-5:batch"
+    "canonicalId": "claude-opus-4-5:batch",
+    "name": "Claude Opus 4.5"
   },
   {
     "route": "openrouter",
@@ -8938,6 +11738,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -8967,7 +11768,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-opus-4-6",
-    "cacheWrite1hPerMillion": 10
+    "cacheWrite1hPerMillion": 10,
+    "name": "Claude Opus 4.6"
   },
   {
     "route": "openrouter",
@@ -9015,6 +11817,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -9041,7 +11844,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-4-6:batch"
+    "canonicalId": "claude-opus-4-6:batch",
+    "name": "Claude Opus 4.6"
   },
   {
     "route": "openrouter",
@@ -9077,6 +11881,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -9107,7 +11912,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-opus-4-7",
-    "cacheWrite1hPerMillion": 10
+    "cacheWrite1hPerMillion": 10,
+    "name": "Claude Opus 4.7"
   },
   {
     "route": "openrouter",
@@ -9214,6 +12020,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -9241,7 +12048,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-4-7:batch"
+    "canonicalId": "claude-opus-4-7:batch",
+    "name": "Claude Opus 4.7"
   },
   {
     "route": "openrouter",
@@ -9269,10 +12077,6 @@ export const GENERATED_MODELS = [
             "type": "string"
           }
         },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
         "toolChoice": {},
         "tools": {},
         "reasoning": {
@@ -9281,6 +12085,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -9311,7 +12116,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-opus-4-8",
-    "cacheWrite1hPerMillion": 10
+    "cacheWrite1hPerMillion": 10,
+    "name": "Claude Opus 4.8"
   },
   {
     "route": "openrouter",
@@ -9418,6 +12224,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -9445,7 +12252,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-4-8:batch"
+    "canonicalId": "claude-opus-4-8:batch",
+    "name": "Claude Opus 4.8"
   },
   {
     "route": "openrouter",
@@ -9476,10 +12284,6 @@ export const GENERATED_MODELS = [
             "type": "string"
           }
         },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
         "toolChoice": {},
         "tools": {},
         "reasoning": {
@@ -9488,6 +12292,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -9515,7 +12320,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-5"
+    "canonicalId": "claude-opus-5",
+    "name": "Claude Opus 5"
   },
   {
     "route": "openrouter",
@@ -9554,6 +12360,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -9581,7 +12388,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-5:batch"
+    "canonicalId": "claude-opus-5:batch",
+    "name": "Claude Opus 5"
   },
   {
     "route": "openrouter",
@@ -9611,10 +12419,6 @@ export const GENERATED_MODELS = [
           "items": {
             "type": "string"
           }
-        },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
         },
         "toolChoice": {},
         "tools": {},
@@ -9654,7 +12458,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-5-5"
+    "canonicalId": "claude-opus-5-5",
+    "name": "Claude Opus 5.5"
   },
   {
     "route": "openrouter",
@@ -9723,7 +12528,148 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-opus-5-5:batch"
+    "canonicalId": "claude-opus-5-5:batch",
+    "name": "Claude Opus 5.5"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-opus-5.6",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "Anthropic",
+    "label": "claude-opus-5.6",
+    "source": "openrouter-models",
+    "name": "Claude Opus 5.6",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 5,
+    "cacheWrite1hPerMillion": 8,
+    "releasedAt": 1797877359,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-opus-5-6"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-opus-5.6:batch",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "Anthropic",
+    "label": "claude-opus-5.6:batch",
+    "source": "openrouter-models",
+    "name": "Claude Opus 5.6",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "cacheWrite1hPerMillion": 4,
+    "releasedAt": 1797877359,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-opus-5-6:batch"
   },
   {
     "route": "openrouter",
@@ -9901,7 +12847,8 @@ export const GENERATED_MODELS = [
       "outputPerMillion": 22.5,
       "cacheReadPerMillion": 0.6,
       "cacheWritePerMillion": 7.5
-    }
+    },
+    "name": "Claude Sonnet 4.5"
   },
   {
     "route": "openrouter",
@@ -10039,6 +12986,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -10068,7 +13016,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-sonnet-4-6",
-    "cacheWrite1hPerMillion": 6
+    "cacheWrite1hPerMillion": 6,
+    "name": "Claude Sonnet 4.6"
   },
   {
     "route": "openrouter",
@@ -10116,6 +13065,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -10142,7 +13092,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-sonnet-4-6:batch"
+    "canonicalId": "claude-sonnet-4-6:batch",
+    "name": "Claude Sonnet 4.6"
   },
   {
     "route": "openrouter",
@@ -10178,6 +13129,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -10208,7 +13160,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "claude-sonnet-5",
-    "cacheWrite1hPerMillion": 4
+    "cacheWrite1hPerMillion": 4,
+    "name": "Claude Sonnet 5"
   },
   {
     "route": "openrouter",
@@ -10247,6 +13200,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "high",
@@ -10274,7 +13228,288 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "claude-sonnet-5:batch"
+    "canonicalId": "claude-sonnet-5:batch",
+    "name": "Claude Sonnet 5"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-sonnet-5.5",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "Anthropic",
+    "label": "claude-sonnet-5.5",
+    "source": "openrouter-models",
+    "name": "Claude Sonnet 5.5",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "cacheWrite1hPerMillion": 4,
+    "releasedAt": 1790618686,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-sonnet-5-5"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-sonnet-5.5:batch",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "Anthropic",
+    "label": "claude-sonnet-5.5:batch",
+    "source": "openrouter-models",
+    "name": "Claude Sonnet 5.5",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "cacheWrite1hPerMillion": 2,
+    "releasedAt": 1790618686,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-sonnet-5-5:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-sonnet-5.6",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "Anthropic",
+    "label": "claude-sonnet-5.6",
+    "source": "openrouter-models",
+    "name": "Claude Sonnet 5.6",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "cacheWrite1hPerMillion": 4,
+    "releasedAt": 1797877358,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-sonnet-5-6"
+  },
+  {
+    "route": "openrouter",
+    "model": "anthropic/claude-sonnet-5.6:batch",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "Anthropic",
+    "label": "claude-sonnet-5.6:batch",
+    "source": "openrouter-models",
+    "name": "Claude Sonnet 5.6",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "cacheWrite1hPerMillion": 2,
+    "releasedAt": 1797877358,
+    "contextLength": 1000000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "claude-sonnet-5-6:batch"
   },
   {
     "route": "openrouter",
@@ -10497,6 +13732,140 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "ernie-4-5-vl-424b-a47b"
+  },
+  {
+    "route": "openrouter",
+    "model": "baidu/ernie-5.5-flash-preview",
+    "inputPerMillion": 0.28,
+    "outputPerMillion": 1.13,
+    "provider": "Baidu",
+    "label": "ernie-5.5-flash-preview",
+    "source": "openrouter-models",
+    "name": "ERNIE-5.5-Flash-Preview",
+    "cacheReadPerMillion": 0.028,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794333533,
+    "contextLength": 1024000,
+    "maxOutputTokens": 921600,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 921600
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ernie-5-5-flash-preview"
+  },
+  {
+    "route": "openrouter",
+    "model": "baidu/ernie-light-dt-1.0-intl",
+    "inputPerMillion": 1.13,
+    "outputPerMillion": 3.94,
+    "provider": "Baidu",
+    "label": "ernie-light-dt-1.0-intl",
+    "source": "openrouter-models",
+    "name": "ERNIE-Light-DT-1.0",
+    "cacheReadPerMillion": 0.113,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794331260,
+    "contextLength": 1024000,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ernie-light-dt-1-0-intl"
   },
   {
     "route": "openrouter",
@@ -10740,7 +14109,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "seed-2-1-turbo"
+    "canonicalId": "seed-2-1-turbo",
+    "name": "Seed 2.1 Turbo"
   },
   {
     "route": "openrouter",
@@ -10864,6 +14234,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "minimal",
                 "low",
                 "medium",
@@ -10897,7 +14268,8 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 128000,
       "inputPerMillion": 0.5,
       "outputPerMillion": 4
-    }
+    },
+    "name": "Seed-2.0-Lite"
   },
   {
     "route": "openrouter",
@@ -10943,6 +14315,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "minimal",
                 "low",
                 "medium",
@@ -10976,13 +14349,14 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 128000,
       "inputPerMillion": 0.2,
       "outputPerMillion": 0.8
-    }
+    },
+    "name": "Seed-2.0-Mini"
   },
   {
     "route": "openrouter",
     "model": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
-    "inputPerMillion": 0.2,
-    "outputPerMillion": 0.9,
+    "inputPerMillion": 0.1,
+    "outputPerMillion": 0.45,
     "provider": "Cognitivecomputations",
     "label": "dolphin-mistral-24b-venice-edition",
     "source": "openrouter-models",
@@ -11034,7 +14408,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "dolphin-mistral-24b-venice-edition"
+    "canonicalId": "dolphin-mistral-24b-venice-edition",
+    "name": "Uncensored"
   },
   {
     "route": "openrouter",
@@ -11073,6 +14448,8 @@ export const GENERATED_MODELS = [
           "type": "number",
           "minimum": 0
         },
+        "toolChoice": {},
+        "tools": {},
         "topK": {
           "type": "integer",
           "minimum": 1
@@ -11095,7 +14472,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "command-a"
+    "canonicalId": "command-a",
+    "name": "Command A"
   },
   {
     "route": "openrouter",
@@ -11137,6 +14515,7 @@ export const GENERATED_MODELS = [
           "type": "number",
           "minimum": 0
         },
+        "toolChoice": {},
         "tools": {},
         "topK": {
           "type": "integer",
@@ -11184,7 +14563,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "command-a-plus",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Command A+"
   },
   {
     "route": "openrouter",
@@ -11247,7 +14627,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "command-r-08-2024"
+    "canonicalId": "command-r-08-2024",
+    "name": "Command R (08-2024)"
   },
   {
     "route": "openrouter",
@@ -11310,7 +14691,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "command-r-plus-08-2024"
+    "canonicalId": "command-r-plus-08-2024",
+    "name": "Command R+ (08-2024)"
   },
   {
     "route": "openrouter",
@@ -11349,6 +14731,8 @@ export const GENERATED_MODELS = [
           "type": "number",
           "minimum": 0
         },
+        "toolChoice": {},
+        "tools": {},
         "topK": {
           "type": "integer",
           "minimum": 1
@@ -11371,7 +14755,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "command-r7b-12-2024"
+    "canonicalId": "command-r7b-12-2024",
+    "name": "Command R7B (12-2024)"
   },
   {
     "route": "openrouter",
@@ -11455,8 +14840,8 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "deepseek/deepseek-chat",
-    "inputPerMillion": 0.32,
-    "outputPerMillion": 0.89,
+    "inputPerMillion": 0.2574,
+    "outputPerMillion": 1.0287,
     "provider": "DeepSeek",
     "label": "deepseek-chat",
     "source": "openrouter-models",
@@ -11471,7 +14856,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 16384
+          "maximum": 16000
         },
         "presencePenalty": {
           "type": "number"
@@ -11504,7 +14889,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 163840,
-    "maxOutputTokens": 16384,
+    "maxOutputTokens": 16000,
     "modalities": {
       "input": [
         "text"
@@ -11513,7 +14898,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "deepseek-chat"
+    "canonicalId": "deepseek-chat",
+    "name": "DeepSeek V3"
   },
   {
     "route": "openrouter",
@@ -11577,7 +14963,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "deepseek-chat-v3-0324"
+    "canonicalId": "deepseek-chat-v3-0324",
+    "name": "DeepSeek V3 0324"
   },
   {
     "route": "openrouter",
@@ -11599,7 +14986,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 32768
+          "maximum": 147456
         },
         "presencePenalty": {
           "type": "number"
@@ -11655,7 +15042,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 163840,
-    "maxOutputTokens": 32768,
+    "maxOutputTokens": 147456,
     "modalities": {
       "input": [
         "text"
@@ -11666,7 +15053,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-chat-v3-1",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V3.1"
   },
   {
     "route": "openrouter",
@@ -11847,7 +15235,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-r1-0528",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "R1 0528"
   },
   {
     "route": "openrouter",
@@ -11953,19 +15342,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 32768
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "maximum": 147456
         },
         "temperature": {
           "type": "number",
@@ -12009,7 +15386,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 163840,
-    "maxOutputTokens": 32768,
+    "maxOutputTokens": 147456,
     "modalities": {
       "input": [
         "text"
@@ -12020,17 +15397,18 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-v3-1-terminus",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V3.1 Terminus"
   },
   {
     "route": "openrouter",
     "model": "deepseek/deepseek-v3.2",
-    "inputPerMillion": 0.269,
-    "outputPerMillion": 0.4,
+    "inputPerMillion": 0.26,
+    "outputPerMillion": 0.38,
     "provider": "DeepSeek",
     "label": "deepseek-v3.2",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.1345,
+    "cacheReadPerMillion": 0.13,
     "releasedAt": 1764594642,
     "parameters": {
       "type": "object",
@@ -12042,7 +15420,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 65536
+          "maximum": 147456
         },
         "presencePenalty": {
           "type": "number"
@@ -12098,7 +15476,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 163840,
-    "maxOutputTokens": 65536,
+    "maxOutputTokens": 147456,
     "modalities": {
       "input": [
         "text"
@@ -12109,7 +15487,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-v3-2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V3.2"
   },
   {
     "route": "openrouter",
@@ -12130,6 +15509,87 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
+          "maximum": 147456
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "contextLength": 163840,
+    "maxOutputTokens": 147456,
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v3-2-exp",
+    "name": "DeepSeek V3.2 Exp"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v3.2:tee",
+    "inputPerMillion": 1.42,
+    "outputPerMillion": 4.7,
+    "provider": "DeepSeek",
+    "label": "deepseek-v3.2:tee",
+    "source": "openrouter-models",
+    "name": "DeepSeek V3.2",
+    "cacheReadPerMillion": 0.2982,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1764594642,
+    "contextLength": 163840,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
           "maximum": 65536
         },
         "presencePenalty": {
@@ -12185,8 +15645,6 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 163840,
-    "maxOutputTokens": 65536,
     "modalities": {
       "input": [
         "text"
@@ -12195,18 +15653,105 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "deepseek-v3-2-exp"
+    "canonicalId": "deepseek-v3-2:tee"
   },
   {
     "route": "openrouter",
     "model": "deepseek/deepseek-v4-flash",
-    "inputPerMillion": 0.049,
-    "outputPerMillion": 0.098,
+    "inputPerMillion": 0.09,
+    "outputPerMillion": 0.18,
     "provider": "DeepSeek",
     "label": "deepseek-v4-flash",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.0098,
+    "cacheReadPerMillion": 0.018,
     "releasedAt": 1777000666,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 393216
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "high",
+                "xhigh"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "contextLength": 1048576,
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-flash",
+    "maxOutputTokens": 393216,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V4 Flash 0423"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4-flash-0731",
+    "inputPerMillion": 0.06,
+    "outputPerMillion": 0.18,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4-flash-0731",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.015,
+    "releasedAt": 1785478908,
+    "contextLength": 1048576,
+    "maxOutputTokens": 384000,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -12252,91 +15797,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
-                "high",
-                "xhigh"
-              ],
-              "default": "high"
-            },
-            "budgetTokens": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        }
-      }
-    },
-    "structuredOutput": "schema",
-    "contextLength": 1048576,
-    "modalities": {
-      "input": [
-        "text"
-      ],
-      "output": [
-        "text"
-      ]
-    },
-    "canonicalId": "deepseek-v4-flash",
-    "maxOutputTokens": 384000,
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
-  },
-  {
-    "route": "openrouter",
-    "model": "deepseek/deepseek-v4-flash-0731",
-    "inputPerMillion": 0.03,
-    "outputPerMillion": 0.32,
-    "provider": "DeepSeek",
-    "label": "deepseek-v4-flash-0731",
-    "source": "openrouter-models",
-    "cacheReadPerMillion": 0.016,
-    "releasedAt": 1785478908,
-    "contextLength": 1310720,
-    "maxOutputTokens": 943718,
-    "parameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
-        "maxOutputTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 943718
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
-        "toolChoice": {},
-        "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "topP": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "reasoning": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "effort": {
-              "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -12362,20 +15823,24 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-v4-flash-0731",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V4 Flash 0731"
   },
   {
     "route": "openrouter",
-    "model": "deepseek/deepseek-v4-flash-vision-exp",
-    "inputPerMillion": 0.22,
-    "outputPerMillion": 0.66,
+    "model": "deepseek/deepseek-v4-flash-0731:batch",
+    "inputPerMillion": 0.048,
+    "outputPerMillion": 0.144,
     "provider": "DeepSeek",
-    "label": "deepseek-v4-flash-vision-exp",
+    "label": "deepseek-v4-flash-0731:batch",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.007,
-    "releasedAt": 1787311563,
+    "name": "DeepSeek V4 Flash 0731",
+    "cacheReadPerMillion": 0.012,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1785478908,
     "contextLength": 1048576,
-    "maxOutputTokens": 943718,
+    "maxOutputTokens": 384000,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -12386,7 +15851,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 943718
+          "maximum": 384000
         },
         "presencePenalty": {
           "type": "number"
@@ -12421,6 +15886,90 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-flash-0731:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4-flash-vision-exp",
+    "inputPerMillion": 0.2156,
+    "outputPerMillion": 0.6468,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4-flash-vision-exp",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.0069,
+    "releasedAt": 1787311563,
+    "contextLength": 1048576,
+    "maxOutputTokens": 262144,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -12447,17 +15996,18 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-v4-flash-vision-exp",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V4 Flash Vision Exp"
   },
   {
     "route": "openrouter",
     "model": "deepseek/deepseek-v4-pro",
-    "inputPerMillion": 0.833112,
-    "outputPerMillion": 1.666224,
+    "inputPerMillion": 0.89908,
+    "outputPerMillion": 1.79816,
     "provider": "DeepSeek",
     "label": "deepseek-v4-pro",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.069426,
+    "cacheReadPerMillion": 0.07448,
     "releasedAt": 1777000679,
     "parameters": {
       "type": "object",
@@ -12469,7 +16019,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 384000
+          "maximum": 393216
         },
         "presencePenalty": {
           "type": "number"
@@ -12504,6 +16054,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "high",
                 "xhigh"
               ],
@@ -12519,7 +16070,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 1048576,
-    "maxOutputTokens": 384000,
+    "maxOutputTokens": 393216,
     "modalities": {
       "input": [
         "text"
@@ -12530,102 +16081,19 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-v4-pro",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V4 Pro 0423"
   },
   {
     "route": "openrouter",
     "model": "deepseek/deepseek-v4-pro-0813",
-    "inputPerMillion": 0.462,
-    "outputPerMillion": 1.386,
+    "inputPerMillion": 1.32,
+    "outputPerMillion": 3.96,
     "provider": "DeepSeek",
     "label": "deepseek-v4-pro-0813",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.0154,
+    "cacheReadPerMillion": 0.044,
     "releasedAt": 1786549364,
-    "contextLength": 1048576,
-    "maxOutputTokens": 384000,
-    "parameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
-        "maxOutputTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 384000
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
-        "toolChoice": {},
-        "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "topP": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "reasoning": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "effort": {
-              "enum": [
-                "low",
-                "high",
-                "max"
-              ],
-              "default": "high"
-            },
-            "budgetTokens": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        }
-      }
-    },
-    "structuredOutput": "schema",
-    "modalities": {
-      "input": [
-        "text"
-      ],
-      "output": [
-        "text"
-      ]
-    },
-    "canonicalId": "deepseek-v4-pro-0813",
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
-  },
-  {
-    "route": "openrouter",
-    "model": "deepseek/deepseek-v4.1-flash",
-    "inputPerMillion": 0.3,
-    "outputPerMillion": 1.2,
-    "provider": "DeepSeek",
-    "label": "deepseek-v4.1-flash",
-    "source": "openrouter-models",
-    "cacheReadPerMillion": 0.006,
-    "releasedAt": 1789021285,
     "contextLength": 1048576,
     "maxOutputTokens": 393216,
     "parameters": {
@@ -12673,6 +16141,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -12690,29 +16159,29 @@ export const GENERATED_MODELS = [
     "structuredOutput": "schema",
     "modalities": {
       "input": [
-        "text",
-        "image"
+        "text"
       ],
       "output": [
         "text"
       ]
     },
-    "canonicalId": "deepseek-v4-1-flash",
+    "canonicalId": "deepseek-v4-pro-0813",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V4 Pro 0813"
   },
   {
     "route": "openrouter",
-    "model": "deepseek/deepseek-v4.1-flash:batch",
-    "inputPerMillion": 0.112,
-    "outputPerMillion": 0.336,
+    "model": "deepseek/deepseek-v4.1-flash",
+    "inputPerMillion": 0.05,
+    "outputPerMillion": 0.24,
     "provider": "DeepSeek",
-    "label": "deepseek-v4.1-flash:batch",
+    "label": "deepseek-v4.1-flash",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.00336,
+    "cacheReadPerMillion": 0.018,
     "releasedAt": 1789021285,
     "contextLength": 1048576,
-    "maxOutputTokens": 131072,
+    "maxOutputTokens": 943718,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -12723,7 +16192,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 131072
+          "maximum": 943718
         },
         "presencePenalty": {
           "type": "number"
@@ -12758,6 +16227,588 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-1-flash",
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V4.1 Flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "inputPerMillion": 0.04,
+    "outputPerMillion": 0.3,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4.1-flash-1017",
+    "source": "openrouter-models",
+    "name": "DeepSeek V4.1 Flash 1017",
+    "cacheReadPerMillion": 0.0111,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792225624,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-1-flash-1017"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash-1017:batch",
+    "inputPerMillion": 0.035,
+    "outputPerMillion": 0.149,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4.1-flash-1017:batch",
+    "source": "openrouter-models",
+    "name": "DeepSeek V4.1 Flash 1017",
+    "cacheReadPerMillion": 0.0029,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792225624,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-1-flash-1017:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash-1017:tee",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 1.2,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4.1-flash-1017:tee",
+    "source": "openrouter-models",
+    "name": "DeepSeek V4.1 Flash 1017",
+    "cacheReadPerMillion": 0.006,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792225624,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-1-flash-1017:tee"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash-1214",
+    "inputPerMillion": 0.15,
+    "outputPerMillion": 0.6,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4.1-flash-1214",
+    "source": "openrouter-models",
+    "name": "DeepSeek V4.1 Flash 1214",
+    "cacheReadPerMillion": 0.003,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797250980,
+    "contextLength": 1048576,
+    "maxOutputTokens": 393216,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 393216
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-1-flash-1214"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash-1214:batch",
+    "inputPerMillion": 0.05,
+    "outputPerMillion": 0.15,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4.1-flash-1214:batch",
+    "source": "openrouter-models",
+    "name": "DeepSeek V4.1 Flash 1214",
+    "cacheReadPerMillion": 0,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797250980,
+    "contextLength": 1048576,
+    "maxOutputTokens": 384000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 384000
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-1-flash-1214:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash-1214:tee",
+    "inputPerMillion": 0.21,
+    "outputPerMillion": 1.1,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4.1-flash-1214:tee",
+    "source": "openrouter-models",
+    "name": "DeepSeek V4.1 Flash 1214",
+    "cacheReadPerMillion": 0.0021,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797250980,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-v4-1-flash-1214:tee"
+  },
+  {
+    "route": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash:batch",
+    "inputPerMillion": 0.05,
+    "outputPerMillion": 0.15,
+    "provider": "DeepSeek",
+    "label": "deepseek-v4.1-flash:batch",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.004,
+    "releasedAt": 1789021285,
+    "contextLength": 1048576,
+    "maxOutputTokens": 384000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 384000
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -12784,7 +16835,97 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "deepseek-v4-1-flash:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "DeepSeek V4.1 Flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "elorian/glimpse",
+    "inputPerMillion": 0.6,
+    "outputPerMillion": 3,
+    "provider": "Elorian",
+    "label": "glimpse",
+    "source": "openrouter-models",
+    "name": "Glimpse",
+    "cacheReadPerMillion": 0.06,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792206629,
+    "contextLength": 262144,
+    "maxOutputTokens": 256000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256000
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glimpse"
   },
   {
     "route": "openrouter",
@@ -12840,6 +16981,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -12866,7 +17008,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "ember-1",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Ember-1"
   },
   {
     "route": "openrouter",
@@ -13003,7 +17146,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-2-5-flash-image"
+    "canonicalId": "gemini-2-5-flash-image",
+    "name": "Nano Banana (Gemini 2.5 Flash Image)"
   },
   {
     "route": "openrouter",
@@ -13085,7 +17229,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-2-5-flash-lite"
+    "canonicalId": "gemini-2-5-flash-lite",
+    "name": "Gemini 2.5 Flash Lite"
   },
   {
     "route": "openrouter",
@@ -13654,6 +17799,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "minimal",
                 "low",
                 "medium",
@@ -13684,7 +17830,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-flash-preview"
+    "canonicalId": "gemini-3-flash-preview",
+    "name": "Gemini 3 Flash Preview"
   },
   {
     "route": "openrouter",
@@ -13732,6 +17879,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "minimal",
                 "low",
                 "medium",
@@ -13760,7 +17908,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-flash-preview:batch"
+    "canonicalId": "gemini-3-flash-preview:batch",
+    "name": "Gemini 3 Flash Preview"
   },
   {
     "route": "openrouter",
@@ -13843,7 +17992,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-pro-image"
+    "canonicalId": "gemini-3-pro-image",
+    "name": "Nano Banana Pro (Gemini 3 Pro Image)"
   },
   {
     "route": "openrouter",
@@ -13942,7 +18092,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 32768
+          "maximum": 58982
         },
         "seed": {
           "type": "integer"
@@ -13962,6 +18112,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "minimal",
                 "high"
               ],
@@ -13977,7 +18128,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 131072,
-    "maxOutputTokens": 32768,
+    "maxOutputTokens": 58982,
     "modalities": {
       "input": [
         "image",
@@ -13988,7 +18139,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-1-flash-image"
+    "canonicalId": "gemini-3-1-flash-image",
+    "name": "Nano Banana 2 (Gemini 3.1 Flash Image)"
   },
   {
     "route": "openrouter",
@@ -14100,6 +18252,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "minimal",
                 "low",
                 "medium",
@@ -14130,7 +18283,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-1-flash-lite"
+    "canonicalId": "gemini-3-1-flash-lite",
+    "name": "Gemini 3.1 Flash Lite"
   },
   {
     "route": "openrouter",
@@ -14168,6 +18322,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "minimal",
                 "high"
               ],
@@ -14194,7 +18349,76 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-1-flash-lite-image"
+    "canonicalId": "gemini-3-1-flash-lite-image",
+    "name": "Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image)"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-3.1-flash-lite-image:batch",
+    "inputPerMillion": 0.125,
+    "outputPerMillion": 0.75,
+    "provider": "Google",
+    "label": "gemini-3.1-flash-lite-image:batch",
+    "source": "openrouter-models",
+    "name": "Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image)",
+    "cacheReadPerMillion": 0.0125,
+    "cacheWritePerMillion": 0,
+    "releasedAt": 1782837225,
+    "contextLength": 65536,
+    "maxOutputTokens": 58982,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 58982
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "high"
+              ],
+              "default": "minimal"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "object",
+    "modalities": {
+      "input": [
+        "image",
+        "text"
+      ],
+      "output": [
+        "image",
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-3-1-flash-lite-image:batch"
   },
   {
     "route": "openrouter",
@@ -14315,6 +18539,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "minimal",
                 "low",
                 "medium",
@@ -14345,7 +18570,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gemini-3-1-flash-lite:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Gemini 3.1 Flash Lite"
   },
   {
     "route": "openrouter",
@@ -14431,7 +18657,8 @@ export const GENERATED_MODELS = [
       "inputPerMillion": 4,
       "outputPerMillion": 18,
       "cacheReadPerMillion": 0.4
-    }
+    },
+    "name": "Gemini 3.1 Pro Preview"
   },
   {
     "route": "openrouter",
@@ -14511,7 +18738,8 @@ export const GENERATED_MODELS = [
       "inputPerMillion": 4,
       "outputPerMillion": 18,
       "cacheReadPerMillion": 0.4
-    }
+    },
+    "name": "Gemini 3.1 Pro Preview Custom Tools"
   },
   {
     "route": "openrouter",
@@ -14594,7 +18822,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-1-pro-preview:batch"
+    "canonicalId": "gemini-3-1-pro-preview:batch",
+    "name": "Gemini 3.1 Pro Preview"
   },
   {
     "route": "openrouter",
@@ -14675,7 +18904,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-5-flash"
+    "canonicalId": "gemini-3-5-flash",
+    "name": "Gemini 3.5 Flash"
   },
   {
     "route": "openrouter",
@@ -14756,7 +18986,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-5-flash-lite"
+    "canonicalId": "gemini-3-5-flash-lite",
+    "name": "Gemini 3.5 Flash Lite"
   },
   {
     "route": "openrouter",
@@ -14829,7 +19060,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gemini-3-5-flash-lite:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Gemini 3.5 Flash Lite"
   },
   {
     "route": "openrouter",
@@ -14911,7 +19143,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gemini-3-5-flash:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Gemini 3.5 Flash"
   },
   {
     "route": "openrouter",
@@ -14992,7 +19225,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-6-flash"
+    "canonicalId": "gemini-3-6-flash",
+    "name": "Gemini 3.6 Flash"
   },
   {
     "route": "openrouter",
@@ -15064,7 +19298,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-6-flash:batch"
+    "canonicalId": "gemini-3-6-flash:batch",
+    "name": "Gemini 3.6 Flash"
   },
   {
     "route": "openrouter",
@@ -15144,7 +19379,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-7-flash"
+    "canonicalId": "gemini-3-7-flash",
+    "name": "Gemini 3.7 Flash"
   },
   {
     "route": "openrouter",
@@ -15215,17 +19451,18 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-7-flash:batch"
+    "canonicalId": "gemini-3-7-flash:batch",
+    "name": "Gemini 3.7 Flash"
   },
   {
     "route": "openrouter",
     "model": "google/gemini-3.8-flash",
-    "inputPerMillion": 0.75,
-    "outputPerMillion": 3.75,
+    "inputPerMillion": 0.825,
+    "outputPerMillion": 4.125,
     "provider": "Google",
     "label": "gemini-3.8-flash",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.075,
+    "cacheReadPerMillion": 0.0825,
     "cacheWritePerMillion": 0.041667,
     "releasedAt": 1788362056,
     "contextLength": 1048576,
@@ -15295,7 +19532,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-8-flash"
+    "canonicalId": "gemini-3-8-flash",
+    "name": "Gemini 3.8 Flash"
   },
   {
     "route": "openrouter",
@@ -15366,7 +19604,1250 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemini-3-8-flash:batch"
+    "canonicalId": "gemini-3-8-flash:batch",
+    "name": "Gemini 3.8 Flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-4-argon",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "Google",
+    "label": "gemini-4-argon",
+    "source": "openrouter-models",
+    "name": "Gemini 4 Argon",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1791907477,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-4-argon"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-4-argon:batch",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "Google",
+    "label": "gemini-4-argon:batch",
+    "source": "openrouter-models",
+    "name": "Gemini 4 Argon",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1791907477,
+    "contextLength": 1048576,
+    "maxOutputTokens": 32768,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-4-argon:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-4-carbon",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "Google",
+    "label": "gemini-4-carbon",
+    "source": "openrouter-models",
+    "name": "Gemini 4 Carbon",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794326871,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-4-carbon"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-4-carbon:batch",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "Google",
+    "label": "gemini-4-carbon:batch",
+    "source": "openrouter-models",
+    "name": "Gemini 4 Carbon",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794326871,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-4-carbon:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-4-hydrogen",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 7.5,
+    "provider": "Google",
+    "label": "gemini-4-hydrogen",
+    "source": "openrouter-models",
+    "name": "Gemini 4 Hydrogen",
+    "cacheReadPerMillion": 0.075,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794506460,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-4-hydrogen"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-4-hydrogen:batch",
+    "inputPerMillion": 0.75,
+    "outputPerMillion": 3.75,
+    "provider": "Google",
+    "label": "gemini-4-hydrogen:batch",
+    "source": "openrouter-models",
+    "name": "Gemini 4 Hydrogen",
+    "cacheReadPerMillion": 0.0375,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794506460,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-4-hydrogen:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-4-neon",
+    "inputPerMillion": 3,
+    "outputPerMillion": 15,
+    "provider": "Google",
+    "label": "gemini-4-neon",
+    "source": "openrouter-models",
+    "name": "Gemini 4 Neon",
+    "cacheReadPerMillion": 0.15,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795006977,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-4-neon"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-4-neon:batch",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 7.5,
+    "provider": "Google",
+    "label": "gemini-4-neon:batch",
+    "source": "openrouter-models",
+    "name": "Gemini 4 Neon",
+    "cacheReadPerMillion": 0.075,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795006977,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-4-neon:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-helium",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 7.5,
+    "provider": "Google",
+    "label": "gemini-helium",
+    "source": "openrouter-models",
+    "name": "Gemini Helium",
+    "cacheReadPerMillion": 0.075,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797612338,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-helium"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-helium:batch",
+    "inputPerMillion": 0.75,
+    "outputPerMillion": 3.75,
+    "provider": "Google",
+    "label": "gemini-helium:batch",
+    "source": "openrouter-models",
+    "name": "Gemini Helium",
+    "cacheReadPerMillion": 0.0375,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797612338,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-helium:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-nano-banana-2.1",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 7.5,
+    "provider": "Google",
+    "label": "gemini-nano-banana-2.1",
+    "source": "openrouter-models",
+    "name": "Nano Banana 2.1",
+    "releasedAt": 1791300825,
+    "contextLength": 65536,
+    "maxOutputTokens": 58982,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 58982
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "high"
+              ],
+              "default": "minimal"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "image",
+        "text"
+      ],
+      "output": [
+        "image",
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-nano-banana-2-1"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-nano-banana-2.1:batch",
+    "inputPerMillion": 0.75,
+    "outputPerMillion": 3.75,
+    "provider": "Google",
+    "label": "gemini-nano-banana-2.1:batch",
+    "source": "openrouter-models",
+    "name": "Nano Banana 2.1",
+    "cacheReadPerMillion": 0.075,
+    "cacheWritePerMillion": 0,
+    "releasedAt": 1791300825,
+    "contextLength": 65536,
+    "maxOutputTokens": 58982,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 58982
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "high"
+              ],
+              "default": "minimal"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "image",
+        "text"
+      ],
+      "output": [
+        "image",
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-nano-banana-2-1:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-nano-banana-3",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 7.5,
+    "provider": "Google",
+    "label": "gemini-nano-banana-3",
+    "source": "openrouter-models",
+    "name": "Nano Banana 3",
+    "releasedAt": 1796749366,
+    "contextLength": 131072,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "high"
+              ],
+              "default": "minimal"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "image",
+        "text"
+      ],
+      "output": [
+        "image",
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-nano-banana-3"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-nano-banana-3:batch",
+    "inputPerMillion": 0.75,
+    "outputPerMillion": 3.75,
+    "provider": "Google",
+    "label": "gemini-nano-banana-3:batch",
+    "source": "openrouter-models",
+    "name": "Nano Banana 3",
+    "cacheReadPerMillion": 0.075,
+    "cacheWritePerMillion": 0,
+    "releasedAt": 1796749366,
+    "contextLength": 131072,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "high"
+              ],
+              "default": "minimal"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "image",
+        "text"
+      ],
+      "output": [
+        "image",
+        "text"
+      ]
+    },
+    "canonicalId": "gemini-nano-banana-3:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-omni-1.1-flash",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 9,
+    "provider": "Google",
+    "label": "gemini-omni-1.1-flash",
+    "source": "openrouter-models",
+    "name": "Gemini Omni 1.1 Flash",
+    "releasedAt": 1793825668,
+    "contextLength": 131072,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high"
+              ],
+              "default": "low"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text",
+        "video"
+      ]
+    },
+    "canonicalId": "gemini-omni-1-1-flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemini-omni-1.2-flash",
+    "inputPerMillion": 1.5,
+    "outputPerMillion": 9,
+    "provider": "Google",
+    "label": "gemini-omni-1.2-flash",
+    "source": "openrouter-models",
+    "name": "Gemini Omni 1.2 Flash",
+    "releasedAt": 1793898961,
+    "contextLength": 131072,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high"
+              ],
+              "default": "low"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text",
+        "video"
+      ]
+    },
+    "canonicalId": "gemini-omni-1-2-flash"
   },
   {
     "route": "openrouter",
@@ -15423,7 +20904,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemma-2-27b-it"
+    "canonicalId": "gemma-2-27b-it",
+    "name": "Gemma 2 27B"
   },
   {
     "route": "openrouter",
@@ -15487,7 +20969,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemma-3-12b-it"
+    "canonicalId": "gemma-3-12b-it",
+    "name": "Gemma 3 12B"
   },
   {
     "route": "openrouter",
@@ -15554,7 +21037,8 @@ export const GENERATED_MODELS = [
     "cacheReadPerMillion": 0.04,
     "maxOutputTokens": 117964,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Gemma 3 27B"
   },
   {
     "route": "openrouter",
@@ -15616,7 +21100,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gemma-3-4b-it"
+    "canonicalId": "gemma-3-4b-it",
+    "name": "Gemma 3 4B"
   },
   {
     "route": "openrouter",
@@ -15677,8 +21162,8 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "google/gemma-4-26b-a4b-it",
-    "inputPerMillion": 0.09,
-    "outputPerMillion": 0.3,
+    "inputPerMillion": 0.0455,
+    "outputPerMillion": 0.221,
     "provider": "Google",
     "label": "gemma-4-26b-a4b-it",
     "source": "openrouter-models",
@@ -15761,19 +21246,112 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "gemma-4-26b-a4b-it",
-    "cacheReadPerMillion": 0.05,
+    "cacheReadPerMillion": 0.02275,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Gemma 4 26B A4B"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemma-4-26b-a4b-it:tee",
+    "inputPerMillion": 0.032,
+    "outputPerMillion": 0.117,
+    "provider": "Google",
+    "label": "gemma-4-26b-a4b-it:tee",
+    "source": "openrouter-models",
+    "name": "Gemma 4 26B A4B",
+    "cacheReadPerMillion": 0.00864,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1775227989,
+    "contextLength": 262144,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemma-4-26b-a4b-it:tee"
   },
   {
     "route": "openrouter",
     "model": "google/gemma-4-31b-it",
-    "inputPerMillion": 0.09,
-    "outputPerMillion": 0.34,
+    "inputPerMillion": 0.087,
+    "outputPerMillion": 0.146,
     "provider": "Google",
     "label": "gemma-4-31b-it",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.05,
+    "cacheReadPerMillion": 0.044,
     "releasedAt": 1775148486,
     "parameters": {
       "type": "object",
@@ -15854,7 +21432,100 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gemma-4-31b-it",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Gemma 4 31B"
+  },
+  {
+    "route": "openrouter",
+    "model": "google/gemma-4-31b-it:tee",
+    "inputPerMillion": 0.095,
+    "outputPerMillion": 0.29,
+    "provider": "Google",
+    "label": "gemma-4-31b-it:tee",
+    "source": "openrouter-models",
+    "name": "Gemma 4 31B",
+    "cacheReadPerMillion": 0.05605,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1775148486,
+    "contextLength": 262144,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "image",
+        "text",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gemma-4-31b-it:tee"
   },
   {
     "route": "openrouter",
@@ -15905,7 +21576,7 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 8192,
+    "contextLength": 4096,
     "maxOutputTokens": 3686,
     "modalities": {
       "input": [
@@ -15915,7 +21586,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "mythomax-l2-13b"
+    "canonicalId": "mythomax-l2-13b",
+    "name": "MythoMax 13B"
   },
   {
     "route": "openrouter",
@@ -15982,7 +21654,7 @@ export const GENERATED_MODELS = [
     "route": "openrouter",
     "model": "ibm-granite/granite-4.2-8b",
     "inputPerMillion": 0.06,
-    "outputPerMillion": 0.25,
+    "outputPerMillion": 0.15,
     "provider": "Ibm-granite",
     "label": "granite-4.2-8b",
     "source": "openrouter-models",
@@ -16060,7 +21732,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "granite-4-2-8b",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Granite 4.2 8B"
   },
   {
     "route": "openrouter",
@@ -16595,6 +22268,369 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "inclusionai/ling-3.1-flash",
+    "inputPerMillion": 0.4,
+    "outputPerMillion": 1.2,
+    "provider": "Inclusionai",
+    "label": "ling-3.1-flash",
+    "source": "openrouter-models",
+    "name": "Ling 3.1 Flash",
+    "cacheReadPerMillion": 0.08,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1790950024,
+    "contextLength": 1048576,
+    "maxOutputTokens": 262144,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ling-3-1-flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "inclusionai/ling-3.2-air",
+    "inputPerMillion": 0.5,
+    "outputPerMillion": 1,
+    "provider": "Inclusionai",
+    "label": "ling-3.2-air",
+    "source": "openrouter-models",
+    "name": "Ling 3.2 Air",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795589560,
+    "contextLength": 262144,
+    "maxOutputTokens": 32768,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ling-3-2-air"
+  },
+  {
+    "route": "openrouter",
+    "model": "inclusionai/ling-3.2-flash",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 0.9,
+    "provider": "Inclusionai",
+    "label": "ling-3.2-flash",
+    "source": "openrouter-models",
+    "name": "Ling 3.2 Flash",
+    "cacheReadPerMillion": 0.06,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794591958,
+    "contextLength": 262144,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ling-3-2-flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "inclusionai/lingsante-3.1-air-vl",
+    "inputPerMillion": 0.12,
+    "outputPerMillion": 0.36,
+    "provider": "Inclusionai",
+    "label": "lingsante-3.1-air-vl",
+    "source": "openrouter-models",
+    "name": "LingSante 3.1 Air VL",
+    "cacheReadPerMillion": 0.024,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795705284,
+    "contextLength": 131072,
+    "maxOutputTokens": 32768,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "lingsante-3-1-air-vl"
+  },
+  {
+    "route": "openrouter",
     "model": "inclusionai/ring-2.6-1t",
     "inputPerMillion": 0.075,
     "outputPerMillion": 0.625,
@@ -16775,6 +22811,119 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "inflection-3-productivity"
+  },
+  {
+    "route": "openrouter",
+    "model": "juice/juice-1",
+    "inputPerMillion": 4,
+    "outputPerMillion": 22,
+    "provider": "Juice",
+    "label": "juice-1",
+    "source": "openrouter-models",
+    "name": "Juice 1",
+    "releasedAt": 1797368414,
+    "contextLength": 32000,
+    "maxOutputTokens": 28800,
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "juice-1"
+  },
+  {
+    "route": "openrouter",
+    "model": "kt/midm-k-3.0-pro",
+    "inputPerMillion": 0.2,
+    "outputPerMillion": 0.8,
+    "provider": "Kt",
+    "label": "midm-k-3.0-pro",
+    "source": "openrouter-models",
+    "name": "Mi:dm K 3.0 Pro",
+    "cacheReadPerMillion": 0.04,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1793897701,
+    "contextLength": 261795,
+    "maxOutputTokens": 235615,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235615
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "midm-k-3-0-pro"
   },
   {
     "route": "openrouter",
@@ -16965,6 +23114,192 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "liquid/lfm-2.5-24b-a2b",
+    "inputPerMillion": 0.05,
+    "outputPerMillion": 0.7,
+    "provider": "Liquid",
+    "label": "lfm-2.5-24b-a2b",
+    "source": "openrouter-models",
+    "name": "LFM2.5-24B-A2B",
+    "cacheReadPerMillion": 0.025,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1791912025,
+    "contextLength": 128000,
+    "maxOutputTokens": 8192,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "lfm-2-5-24b-a2b"
+  },
+  {
+    "route": "openrouter",
+    "model": "liquid/lfm-3-1.7b",
+    "inputPerMillion": 0.08,
+    "outputPerMillion": 0.2,
+    "provider": "Liquid",
+    "label": "lfm-3-1.7b",
+    "source": "openrouter-models",
+    "name": "LFM3-1.7B",
+    "cacheReadPerMillion": 0.02,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794009477,
+    "contextLength": 262144,
+    "maxOutputTokens": 8192,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "lfm-3-1-7b"
+  },
+  {
+    "route": "openrouter",
     "model": "mancer/weaver",
     "inputPerMillion": 0.4,
     "outputPerMillion": 0.75,
@@ -17116,11 +23451,67 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "meta-llama/llama-3.1-70b-instruct",
-    "inputPerMillion": 0.4,
-    "outputPerMillion": 0.4,
+    "inputPerMillion": 0.72,
+    "outputPerMillion": 0.72,
     "provider": "Meta",
     "label": "llama-3.1-70b-instruct",
     "source": "openrouter-models",
+    "releasedAt": 1721692800,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "structuredOutput": false,
+    "contextLength": 131072,
+    "maxOutputTokens": 8192,
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "llama-3-1-70b-instruct",
+    "name": "Llama 3.1 70B Instruct"
+  },
+  {
+    "route": "openrouter",
+    "model": "meta-llama/llama-3.1-8b-instruct",
+    "inputPerMillion": 0.02,
+    "outputPerMillion": 0.04,
+    "provider": "Meta",
+    "label": "llama-3.1-8b-instruct",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.025,
     "releasedAt": 1721692800,
     "parameters": {
       "type": "object",
@@ -17174,73 +23565,10 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "llama-3-1-70b-instruct"
-  },
-  {
-    "route": "openrouter",
-    "model": "meta-llama/llama-3.1-8b-instruct",
-    "inputPerMillion": 0.05,
-    "outputPerMillion": 0.08,
-    "provider": "Meta",
-    "label": "llama-3.1-8b-instruct",
-    "source": "openrouter-models",
-    "cacheReadPerMillion": 0.025,
-    "releasedAt": 1721692800,
-    "parameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
-        "maxOutputTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 117964
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
-        "toolChoice": {},
-        "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "topP": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        }
-      }
-    },
-    "structuredOutput": "schema",
-    "contextLength": 131072,
-    "maxOutputTokens": 117964,
-    "modalities": {
-      "input": [
-        "text"
-      ],
-      "output": [
-        "text"
-      ]
-    },
     "canonicalId": "llama-3-1-8b-instruct",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Llama 3.1 8B Instruct"
   },
   {
     "route": "openrouter",
@@ -17362,13 +23690,14 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "llama-3-2-3b-instruct"
+    "canonicalId": "llama-3-2-3b-instruct",
+    "name": "Llama 3.2 3B Instruct"
   },
   {
     "route": "openrouter",
     "model": "meta-llama/llama-3.3-70b-instruct",
-    "inputPerMillion": 0.1,
-    "outputPerMillion": 0.32,
+    "inputPerMillion": 0.59,
+    "outputPerMillion": 0.79,
     "provider": "Meta",
     "label": "llama-3.3-70b-instruct",
     "source": "openrouter-models",
@@ -17383,7 +23712,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 16384
+          "maximum": 32768
         },
         "presencePenalty": {
           "type": "number"
@@ -17416,7 +23745,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 131072,
-    "maxOutputTokens": 16384,
+    "maxOutputTokens": 32768,
     "modalities": {
       "input": [
         "text"
@@ -17425,13 +23754,17 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "llama-3-3-70b-instruct"
+    "canonicalId": "llama-3-3-70b-instruct",
+    "name": "Llama 3.3 70B Instruct",
+    "cacheReadPerMillion": 0.295,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0
   },
   {
     "route": "openrouter",
     "model": "meta-llama/llama-4-maverick",
-    "inputPerMillion": 0.1875,
-    "outputPerMillion": 0.6525,
+    "inputPerMillion": 0.35,
+    "outputPerMillion": 1,
     "provider": "Meta",
     "label": "llama-4-maverick",
     "source": "openrouter-models",
@@ -17446,7 +23779,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 16384
+          "maximum": 32768
         },
         "presencePenalty": {
           "type": "number"
@@ -17478,8 +23811,8 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 1048576,
-    "maxOutputTokens": 16384,
+    "contextLength": 524288,
+    "maxOutputTokens": 32768,
     "modalities": {
       "input": [
         "text",
@@ -17489,7 +23822,11 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "llama-4-maverick"
+    "canonicalId": "llama-4-maverick",
+    "name": "Llama 4 Maverick",
+    "cacheReadPerMillion": 0.17,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0
   },
   {
     "route": "openrouter",
@@ -17553,7 +23890,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "llama-4-scout"
+    "canonicalId": "llama-4-scout",
+    "name": "Llama 4 Scout"
   },
   {
     "route": "openrouter",
@@ -17615,7 +23953,356 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "llama-guard-4-12b"
+    "canonicalId": "llama-guard-4-12b",
+    "name": "Llama Guard 4 12B"
+  },
+  {
+    "route": "openrouter",
+    "model": "meta/muse-ember",
+    "inputPerMillion": 0.1,
+    "outputPerMillion": 0.5,
+    "provider": "Meta",
+    "label": "muse-ember",
+    "source": "openrouter-models",
+    "name": "Muse Ember",
+    "cacheReadPerMillion": 0.004,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794247648,
+    "contextLength": 1048576,
+    "maxOutputTokens": 524288,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 524288
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video",
+        "file",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "muse-ember"
+  },
+  {
+    "route": "openrouter",
+    "model": "meta/muse-ember-1.1",
+    "inputPerMillion": 0.07,
+    "outputPerMillion": 0.35,
+    "provider": "Meta",
+    "label": "muse-ember-1.1",
+    "source": "openrouter-models",
+    "name": "Muse Ember 1.1",
+    "cacheReadPerMillion": 0.002,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796741635,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video",
+        "file",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "muse-ember-1-1"
+  },
+  {
+    "route": "openrouter",
+    "model": "meta/muse-glimmer-1.5",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 1.2,
+    "provider": "Meta",
+    "label": "muse-glimmer-1.5",
+    "source": "openrouter-models",
+    "name": "Muse Glimmer 1.5",
+    "cacheReadPerMillion": 0.04,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797630757,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "muse-glimmer-1-5"
+  },
+  {
+    "route": "openrouter",
+    "model": "meta/muse-glimmer-1.5:tee",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 1.2,
+    "provider": "Meta",
+    "label": "muse-glimmer-1.5:tee",
+    "source": "openrouter-models",
+    "name": "Muse Glimmer 1.5",
+    "cacheReadPerMillion": 0.039,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797630757,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "muse-glimmer-1-5:tee"
   },
   {
     "route": "openrouter",
@@ -17704,7 +24391,98 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "muse-glimmer-30b",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Muse Glimmer 30B"
+  },
+  {
+    "route": "openrouter",
+    "model": "meta/muse-glimmer-30b:batch",
+    "inputPerMillion": 0.24,
+    "outputPerMillion": 0.96,
+    "provider": "Meta",
+    "label": "muse-glimmer-30b:batch",
+    "source": "openrouter-models",
+    "name": "Muse Glimmer 30B",
+    "cacheReadPerMillion": 0.032,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1786302394,
+    "contextLength": 131072,
+    "maxOutputTokens": 16384,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "muse-glimmer-30b:batch"
   },
   {
     "route": "openrouter",
@@ -17772,8 +24550,7 @@ export const GENERATED_MODELS = [
         "text",
         "image",
         "video",
-        "file",
-        "audio"
+        "file"
       ],
       "output": [
         "text"
@@ -17782,7 +24559,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "muse-spark-1-1",
     "maxOutputTokens": 943718,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Muse Spark 1.1"
   },
   {
     "route": "openrouter",
@@ -17851,8 +24629,7 @@ export const GENERATED_MODELS = [
         "text",
         "image",
         "video",
-        "file",
-        "audio"
+        "file"
       ],
       "output": [
         "text"
@@ -17860,7 +24637,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "muse-spark-1-2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Muse Spark 1.2"
   },
   {
     "route": "openrouter",
@@ -17961,6 +24739,9 @@ export const GENERATED_MODELS = [
           "minimum": 1,
           "maximum": 943718
         },
+        "seed": {
+          "type": "integer"
+        },
         "temperature": {
           "type": "number",
           "minimum": 0
@@ -18008,8 +24789,7 @@ export const GENERATED_MODELS = [
         "text",
         "image",
         "video",
-        "file",
-        "audio"
+        "file"
       ],
       "output": [
         "text"
@@ -18017,7 +24797,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "muse-spark-1-3",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Muse Spark 1.3"
   },
   {
     "route": "openrouter",
@@ -18100,6 +24881,182 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "meta/muse-spark-open",
+    "inputPerMillion": 1.25,
+    "outputPerMillion": 4.25,
+    "provider": "Meta",
+    "label": "muse-spark-open",
+    "source": "openrouter-models",
+    "name": "Muse Spark Open",
+    "cacheReadPerMillion": 0.15,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792087069,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video",
+        "file",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "muse-spark-open"
+  },
+  {
+    "route": "openrouter",
+    "model": "meta/muse-wonder",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "Meta",
+    "label": "muse-wonder",
+    "source": "openrouter-models",
+    "name": "Muse Wonder",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1791807945,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video",
+        "file",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "muse-wonder"
+  },
+  {
+    "route": "openrouter",
     "model": "microsoft/phi-4",
     "inputPerMillion": 0.07,
     "outputPerMillion": 0.14,
@@ -18157,7 +25114,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "phi-4"
+    "canonicalId": "phi-4",
+    "name": "Phi 4"
   },
   {
     "route": "openrouter",
@@ -18579,36 +25537,21 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "minimax/minimax-m2.5",
-    "inputPerMillion": 0.27,
-    "outputPerMillion": 1.08,
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 1.2,
     "provider": "Minimax",
     "label": "minimax-m2.5",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.027,
+    "cacheReadPerMillion": 0.06,
     "releasedAt": 1770908502,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 128000
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "maximum": 58982
         },
         "temperature": {
           "type": "number",
@@ -18616,10 +25559,6 @@ export const GENERATED_MODELS = [
         },
         "toolChoice": {},
         "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
         "topP": {
           "type": "number",
           "minimum": 0,
@@ -18654,8 +25593,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "structuredOutput": "schema",
-    "contextLength": 204800,
-    "maxOutputTokens": 128000,
+    "contextLength": 65536,
+    "maxOutputTokens": 58982,
     "modalities": {
       "input": [
         "text"
@@ -18666,13 +25605,14 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "minimax-m2-5",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "MiniMax M2.5"
   },
   {
     "route": "openrouter",
     "model": "minimax/minimax-m2.7",
-    "inputPerMillion": 0.3,
-    "outputPerMillion": 1.2,
+    "inputPerMillion": 0.6,
+    "outputPerMillion": 1.8,
     "provider": "Minimax",
     "label": "minimax-m2.7",
     "source": "openrouter-models",
@@ -18682,16 +25622,10 @@ export const GENERATED_MODELS = [
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
           "maximum": 131072
-        },
-        "presencePenalty": {
-          "type": "number"
         },
         "seed": {
           "type": "integer"
@@ -18708,10 +25642,6 @@ export const GENERATED_MODELS = [
         },
         "toolChoice": {},
         "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
         "topP": {
           "type": "number",
           "minimum": 0,
@@ -18745,8 +25675,8 @@ export const GENERATED_MODELS = [
         "reasoning"
       ]
     },
-    "structuredOutput": "schema",
-    "contextLength": 204800,
+    "structuredOutput": false,
+    "contextLength": 196608,
     "maxOutputTokens": 131072,
     "modalities": {
       "input": [
@@ -18758,7 +25688,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "minimax-m2-7",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "MiniMax M2.7"
   },
   {
     "route": "openrouter",
@@ -18849,7 +25780,281 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "minimax-m3",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "MiniMax M3"
+  },
+  {
+    "route": "openrouter",
+    "model": "minimax/minimax-m3:batch",
+    "inputPerMillion": 0.224,
+    "outputPerMillion": 0.88,
+    "provider": "Minimax",
+    "label": "minimax-m3:batch",
+    "source": "openrouter-models",
+    "name": "MiniMax M3",
+    "cacheReadPerMillion": 0.0448,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1780245374,
+    "contextLength": 524288,
+    "maxOutputTokens": 512000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512000
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "object",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "minimax-m3:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "minimax/minimax-m3.1-flash",
+    "inputPerMillion": 0.075,
+    "outputPerMillion": 0.3,
+    "provider": "Minimax",
+    "label": "minimax-m3.1-flash",
+    "source": "openrouter-models",
+    "name": "MiniMax M3.1 Flash",
+    "cacheReadPerMillion": 0.0075,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792379569,
+    "contextLength": 1048576,
+    "maxOutputTokens": 524288,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 524288
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "minimax-m3-1-flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "minimax/minimax-m4",
+    "inputPerMillion": 0.8,
+    "outputPerMillion": 3.1,
+    "provider": "Minimax",
+    "label": "minimax-m4",
+    "source": "openrouter-models",
+    "name": "MiniMax M4",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796311489,
+    "contextLength": 1048576,
+    "maxOutputTokens": 524288,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 524288
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "minimax-m4"
   },
   {
     "route": "openrouter",
@@ -18912,7 +26117,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "codestral-2508",
     "maxOutputTokens": 204800,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Codestral 2508"
   },
   {
     "route": "openrouter",
@@ -18975,7 +26181,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "codestral-2508:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Codestral 2508"
   },
   {
     "route": "openrouter",
@@ -19101,7 +26308,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "ministral-14b-2512",
     "maxOutputTokens": 209715,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Ministral 3 14B 2512"
   },
   {
     "route": "openrouter",
@@ -19164,7 +26372,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "ministral-3b-2512",
     "maxOutputTokens": 104857,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Ministral 3 3B 2512"
   },
   {
     "route": "openrouter",
@@ -19227,7 +26436,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "ministral-8b-2512",
     "maxOutputTokens": 209715,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Ministral 3 8B 2512"
   },
   {
     "route": "openrouter",
@@ -19290,7 +26500,170 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "ministral-8b-2512:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Ministral 3 8B 2512"
+  },
+  {
+    "route": "openrouter",
+    "model": "mistralai/mistral-5-flash",
+    "inputPerMillion": 0.084,
+    "outputPerMillion": 0.24,
+    "provider": "Mistral",
+    "label": "mistral-5-flash",
+    "source": "openrouter-models",
+    "name": "Mistral 5 Flash",
+    "cacheReadPerMillion": 0.01,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797522689,
+    "contextLength": 1048576,
+    "maxOutputTokens": 262144,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "mistral-5-flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "mistralai/mistral-5-nano",
+    "inputPerMillion": 0.042,
+    "outputPerMillion": 0.12,
+    "provider": "Mistral",
+    "label": "mistral-5-nano",
+    "source": "openrouter-models",
+    "name": "Mistral 5 Nano",
+    "cacheReadPerMillion": 0.005,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797522689,
+    "contextLength": 1048576,
+    "maxOutputTokens": 262144,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "mistral-5-nano"
   },
   {
     "route": "openrouter",
@@ -19458,6 +26831,10 @@ export const GENERATED_MODELS = [
         },
         "toolChoice": {},
         "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
         "topP": {
           "type": "number",
           "minimum": 0,
@@ -19480,7 +26857,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "mistral-large-2512",
     "maxOutputTokens": 209715,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Mistral Large 3 2512"
   },
   {
     "route": "openrouter",
@@ -19544,7 +26922,89 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "mistral-large-2512:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Mistral Large 3 2512"
+  },
+  {
+    "route": "openrouter",
+    "model": "mistralai/mistral-large-4-0",
+    "inputPerMillion": 0.7,
+    "outputPerMillion": 2.1,
+    "provider": "Mistral",
+    "label": "mistral-large-4-0",
+    "source": "openrouter-models",
+    "name": "Mistral Large 4",
+    "cacheReadPerMillion": 0.07,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1791294122,
+    "contextLength": 1048576,
+    "maxOutputTokens": 262144,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "high"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "mistral-large-4-0"
   },
   {
     "route": "openrouter",
@@ -19686,7 +27146,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "mistral-medium-3-5",
-    "maxOutputTokens": 209715
+    "maxOutputTokens": 209715,
+    "name": "Mistral Medium 3.5"
   },
   {
     "route": "openrouter",
@@ -19764,7 +27225,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "mistral-medium-3-5:batch"
+    "canonicalId": "mistral-medium-3-5:batch",
+    "name": "Mistral Medium 3.5"
   },
   {
     "route": "openrouter",
@@ -19897,7 +27359,7 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "mistralai/mistral-nemo",
-    "inputPerMillion": 0.019,
+    "inputPerMillion": 0.029,
     "outputPerMillion": 0.03,
     "provider": "Mistral",
     "label": "mistral-nemo",
@@ -19955,7 +27417,75 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "mistral-nemo"
+    "canonicalId": "mistral-nemo",
+    "name": "Mistral Nemo"
+  },
+  {
+    "route": "openrouter",
+    "model": "mistralai/mistral-nemo:tee",
+    "inputPerMillion": 0.03,
+    "outputPerMillion": 0.03,
+    "provider": "Mistral",
+    "label": "mistral-nemo:tee",
+    "source": "openrouter-models",
+    "name": "Mistral Nemo",
+    "cacheReadPerMillion": 0.015,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1721347200,
+    "contextLength": 131072,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "mistral-nemo:tee"
   },
   {
     "route": "openrouter",
@@ -20079,7 +27609,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "mistral-small-24b-instruct-2501"
+    "canonicalId": "mistral-small-24b-instruct-2501",
+    "name": "Mistral Small 3"
   },
   {
     "route": "openrouter",
@@ -20159,7 +27690,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "mistral-small-2603",
     "maxOutputTokens": 209715,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Mistral Small 4"
   },
   {
     "route": "openrouter",
@@ -20239,7 +27771,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "mistral-small-2603:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Mistral Small 4"
   },
   {
     "route": "openrouter",
@@ -20291,7 +27824,7 @@ export const GENERATED_MODELS = [
         }
       }
     },
-    "structuredOutput": false,
+    "structuredOutput": "schema",
     "contextLength": 128000,
     "maxOutputTokens": 102400,
     "modalities": {
@@ -20303,13 +27836,14 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "mistral-small-3-1-24b-instruct"
+    "canonicalId": "mistral-small-3-1-24b-instruct",
+    "name": "Mistral Small 3.1 24B"
   },
   {
     "route": "openrouter",
     "model": "mistralai/mistral-small-3.2-24b-instruct",
-    "inputPerMillion": 0.09375,
-    "outputPerMillion": 0.25,
+    "inputPerMillion": 0.075,
+    "outputPerMillion": 0.2,
     "provider": "Mistral",
     "label": "mistral-small-3.2-24b-instruct",
     "source": "openrouter-models",
@@ -20357,7 +27891,7 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 256000,
+    "contextLength": 131072,
     "modalities": {
       "input": [
         "image",
@@ -20368,7 +27902,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "mistral-small-3-2-24b-instruct",
-    "maxOutputTokens": 16384
+    "maxOutputTokens": 16384,
+    "name": "Mistral Small 3.2 24B"
   },
   {
     "route": "openrouter",
@@ -20435,6 +27970,60 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "mistralai/pixtral-large-2502",
+    "inputPerMillion": 2,
+    "outputPerMillion": 6,
+    "provider": "Mistral",
+    "label": "pixtral-large-2502",
+    "source": "openrouter-models",
+    "name": "Pixtral Large 2502",
+    "releasedAt": 1795135865,
+    "contextLength": 128000,
+    "maxOutputTokens": 102400,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 102400
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "pixtral-large-2502"
+  },
+  {
+    "route": "openrouter",
     "model": "mistralai/voxtral-small-24b-2507",
     "inputPerMillion": 0.1,
     "outputPerMillion": 0.3,
@@ -20495,7 +28084,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "voxtral-small-24b-2507",
     "maxOutputTokens": 26214,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Voxtral Small 24B 2507"
   },
   {
     "route": "openrouter",
@@ -20718,12 +28308,12 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "moonshotai/kimi-k2.5",
-    "inputPerMillion": 0.45,
-    "outputPerMillion": 2.25,
+    "inputPerMillion": 0.6,
+    "outputPerMillion": 3,
     "provider": "Moonshotai",
     "label": "kimi-k2.5",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.07,
+    "cacheReadPerMillion": 0.1,
     "releasedAt": 1769487076,
     "parameters": {
       "type": "object",
@@ -20736,9 +28326,6 @@ export const GENERATED_MODELS = [
           "type": "integer",
           "minimum": 1,
           "maximum": 235929
-        },
-        "presencePenalty": {
-          "type": "number"
         },
         "seed": {
           "type": "integer"
@@ -20803,17 +28390,18 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "kimi-k2-5",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Kimi K2.5"
   },
   {
     "route": "openrouter",
     "model": "moonshotai/kimi-k2.6",
-    "inputPerMillion": 0.95,
-    "outputPerMillion": 4,
+    "inputPerMillion": 0.65,
+    "outputPerMillion": 3.41,
     "provider": "Moonshotai",
     "label": "kimi-k2.6",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.16,
+    "cacheReadPerMillion": 0.15,
     "releasedAt": 1776699402,
     "parameters": {
       "type": "object",
@@ -20893,17 +28481,18 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "kimi-k2-6",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Kimi K2.6"
   },
   {
     "route": "openrouter",
     "model": "moonshotai/kimi-k2.7-code",
-    "inputPerMillion": 0.6562,
-    "outputPerMillion": 3.3,
+    "inputPerMillion": 0.63,
+    "outputPerMillion": 3.5,
     "provider": "Moonshotai",
     "label": "kimi-k2.7-code",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.18,
+    "cacheReadPerMillion": 0.15,
     "releasedAt": 1781266361,
     "parameters": {
       "type": "object",
@@ -20986,17 +28575,18 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "kimi-k2-7-code",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Kimi K2.7 Code"
   },
   {
     "route": "openrouter",
     "model": "moonshotai/kimi-k3",
-    "inputPerMillion": 0.8845,
-    "outputPerMillion": 10.5346,
+    "inputPerMillion": 0.192,
+    "outputPerMillion": 15.9,
     "provider": "Moonshotai",
     "label": "kimi-k3",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.3,
+    "cacheReadPerMillion": 0.182,
     "releasedAt": 1784215858,
     "parameters": {
       "type": "object",
@@ -21043,6 +28633,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -21072,7 +28663,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "kimi-k3",
     "maxOutputTokens": 943718,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Kimi K3"
   },
   {
     "route": "openrouter",
@@ -21131,6 +28723,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "high",
                 "max"
@@ -21158,7 +28751,357 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "kimi-k3:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Kimi K3"
+  },
+  {
+    "route": "openrouter",
+    "model": "moonshotai/kimi-k3.1-pro",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 8,
+    "provider": "Moonshotai",
+    "label": "kimi-k3.1-pro",
+    "source": "openrouter-models",
+    "name": "Kimi K3.1 Pro",
+    "cacheReadPerMillion": 0.15,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792778188,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "kimi-k3-1-pro"
+  },
+  {
+    "route": "openrouter",
+    "model": "moonshotai/kimi-k3.1-pro:batch",
+    "inputPerMillion": 0.372,
+    "outputPerMillion": 5.583,
+    "provider": "Moonshotai",
+    "label": "kimi-k3.1-pro:batch",
+    "source": "openrouter-models",
+    "name": "Kimi K3.1 Pro",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792778188,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "kimi-k3-1-pro:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "moonshotai/kimi-k3.1-pro:tee",
+    "inputPerMillion": 2.7,
+    "outputPerMillion": 13.5,
+    "provider": "Moonshotai",
+    "label": "kimi-k3.1-pro:tee",
+    "source": "openrouter-models",
+    "name": "Kimi K3.1 Pro",
+    "cacheReadPerMillion": 0.27,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792778188,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65535,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "kimi-k3-1-pro:tee"
+  },
+  {
+    "route": "openrouter",
+    "model": "moonshotai/kimi-k3.2-flash",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 1.2,
+    "provider": "Moonshotai",
+    "label": "kimi-k3.2-flash",
+    "source": "openrouter-models",
+    "name": "Kimi K3.2 Flash",
+    "cacheReadPerMillion": 0.006,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1798207066,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "kimi-k3-2-flash"
   },
   {
     "route": "openrouter",
@@ -21176,7 +29119,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 38000
+          "maximum": 131072
         },
         "stopSequences": {
           "type": "array",
@@ -21190,9 +29133,9 @@ export const GENERATED_MODELS = [
         }
       }
     },
-    "structuredOutput": false,
-    "contextLength": 81920,
-    "maxOutputTokens": 38000,
+    "structuredOutput": "schema",
+    "contextLength": 262144,
+    "maxOutputTokens": 131072,
     "modalities": {
       "input": [
         "text"
@@ -21201,7 +29144,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "morph-v3-fast"
+    "canonicalId": "morph-v3-fast",
+    "name": "Morph V3 Fast"
   },
   {
     "route": "openrouter",
@@ -21244,7 +29188,233 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "morph-v3-large"
+    "canonicalId": "morph-v3-large",
+    "name": "Morph V3 Large"
+  },
+  {
+    "route": "openrouter",
+    "model": "morph/morph-v3-large:batch",
+    "inputPerMillion": 0.45,
+    "outputPerMillion": 0.95,
+    "provider": "Morph",
+    "label": "morph-v3-large:batch",
+    "source": "openrouter-models",
+    "name": "Morph V3 Large",
+    "releasedAt": 1751910858,
+    "contextLength": 262144,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "morph-v3-large:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "motif-technologies/motif-3",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 1.2,
+    "provider": "Motif-technologies",
+    "label": "motif-3",
+    "source": "openrouter-models",
+    "name": "Motif 3",
+    "cacheReadPerMillion": 0.06,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1793655334,
+    "contextLength": 262144,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "motif-3"
+  },
+  {
+    "route": "openrouter",
+    "model": "nex-agi/nex-ic",
+    "inputPerMillion": 0.6,
+    "outputPerMillion": 2.4,
+    "provider": "Nex-agi",
+    "label": "nex-ic",
+    "source": "openrouter-models",
+    "name": "Nex-IC",
+    "cacheReadPerMillion": 0.012,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797504610,
+    "contextLength": 262144,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "nex-ic"
   },
   {
     "route": "openrouter",
@@ -21757,12 +29927,95 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "nvidia/nemotron-3-super-120b-a12b",
-    "inputPerMillion": 0.08,
-    "outputPerMillion": 0.45,
+    "inputPerMillion": 0.075,
+    "outputPerMillion": 0.4,
     "provider": "Nvidia",
     "label": "nemotron-3-super-120b-a12b",
     "source": "openrouter-models",
     "releasedAt": 1773245239,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "contextLength": 262144,
+    "maxOutputTokens": 16384,
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "nemotron-3-super-120b-a12b",
+    "name": "Nemotron 3 Super"
+  },
+  {
+    "route": "openrouter",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 1.2,
+    "provider": "Nvidia",
+    "label": "nemotron-3-ultra-550b-a55b",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.06,
+    "releasedAt": 1780551208,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -21808,87 +30061,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
-                "low",
-                "medium"
-              ],
-              "default": "medium"
-            },
-            "budgetTokens": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        }
-      }
-    },
-    "structuredOutput": "schema",
-    "contextLength": 262144,
-    "maxOutputTokens": 235929,
-    "modalities": {
-      "input": [
-        "text"
-      ],
-      "output": [
-        "text"
-      ]
-    },
-    "canonicalId": "nemotron-3-super-120b-a12b"
-  },
-  {
-    "route": "openrouter",
-    "model": "nvidia/nemotron-3-ultra-550b-a55b",
-    "inputPerMillion": 0.6,
-    "outputPerMillion": 2.4,
-    "provider": "Nvidia",
-    "label": "nemotron-3-ultra-550b-a55b",
-    "source": "openrouter-models",
-    "cacheReadPerMillion": 0.12,
-    "releasedAt": 1780551208,
-    "parameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
-        "maxOutputTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 182520
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
-        "toolChoice": {},
-        "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "topP": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "reasoning": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "effort": {
-              "enum": [
+                "none",
                 "medium",
                 "high"
               ],
@@ -21913,9 +30086,10 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "nemotron-3-ultra-550b-a55b",
-    "maxOutputTokens": 182520,
+    "maxOutputTokens": 235929,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Nemotron 3 Ultra"
   },
   {
     "route": "openrouter",
@@ -22005,15 +30179,15 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "nvidia/nemotron-3.5-lightning",
-    "inputPerMillion": 0.08,
-    "outputPerMillion": 0.2,
+    "inputPerMillion": 0.05,
+    "outputPerMillion": 0.16,
     "provider": "Nvidia",
     "label": "nemotron-3.5-lightning",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.04,
+    "cacheReadPerMillion": 0.01,
     "releasedAt": 1786452751,
     "contextLength": 262144,
-    "maxOutputTokens": 131072,
+    "maxOutputTokens": 235929,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -22024,7 +30198,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 131072
+          "maximum": 235929
         },
         "presencePenalty": {
           "type": "number"
@@ -22089,7 +30263,100 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "nemotron-3-5-lightning",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Nemotron 3.5 Lightning"
+  },
+  {
+    "route": "openrouter",
+    "model": "nvidia/nemotron-3.5-super-vl",
+    "inputPerMillion": 0.15,
+    "outputPerMillion": 0.47,
+    "provider": "Nvidia",
+    "label": "nemotron-3.5-super-vl",
+    "source": "openrouter-models",
+    "name": "Nemotron 3.5 Super VL",
+    "cacheReadPerMillion": 0.02,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792076662,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "nemotron-3-5-super-vl"
   },
   {
     "route": "openrouter",
@@ -22672,7 +30939,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4-1",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4.1"
   },
   {
     "route": "openrouter",
@@ -22724,7 +30992,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4-1-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4.1 Mini"
   },
   {
     "route": "openrouter",
@@ -22776,7 +31045,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4-1-mini:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4.1 Mini"
   },
   {
     "route": "openrouter",
@@ -22786,7 +31056,7 @@ export const GENERATED_MODELS = [
     "provider": "OpenAI",
     "label": "gpt-4.1-nano",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.025,
+    "cacheReadPerMillion": 0.03,
     "releasedAt": 1744651369,
     "parameters": {
       "type": "object",
@@ -22795,7 +31065,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 32768
+          "maximum": 942818
         },
         "seed": {
           "type": "integer"
@@ -22815,7 +31085,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 1047576,
-    "maxOutputTokens": 32768,
+    "maxOutputTokens": 942818,
     "modalities": {
       "input": [
         "image",
@@ -22828,7 +31098,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4-1-nano",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4.1 Nano"
   },
   {
     "route": "openrouter",
@@ -22932,7 +31203,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4-1:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4.1"
   },
   {
     "route": "openrouter",
@@ -22996,7 +31268,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o"
   },
   {
     "route": "openrouter",
@@ -23057,7 +31330,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-4o"
+    "canonicalId": "gpt-4o",
+    "name": "GPT-4o (2024-05-13)"
   },
   {
     "route": "openrouter",
@@ -23121,7 +31395,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o (2024-08-06)"
   },
   {
     "route": "openrouter",
@@ -23185,7 +31460,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o (2024-11-20)"
   },
   {
     "route": "openrouter",
@@ -23249,7 +31525,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o-mini"
   },
   {
     "route": "openrouter",
@@ -23313,7 +31590,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o-mini (2024-07-18)"
   },
   {
     "route": "openrouter",
@@ -23410,7 +31688,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o-mini:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o-mini"
   },
   {
     "route": "openrouter",
@@ -23507,7 +31786,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-4o:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-4o"
   },
   {
     "route": "openrouter",
@@ -23572,7 +31852,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5"
   },
   {
     "route": "openrouter",
@@ -23773,7 +32054,7 @@ export const GENERATED_MODELS = [
     "provider": "OpenAI",
     "label": "gpt-5-mini",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.025,
+    "cacheReadPerMillion": 0.03,
     "releasedAt": 1754587407,
     "parameters": {
       "type": "object",
@@ -23782,7 +32063,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 128000
+          "maximum": 360000
         },
         "seed": {
           "type": "integer"
@@ -23815,7 +32096,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 400000,
-    "maxOutputTokens": 128000,
+    "maxOutputTokens": 360000,
     "modalities": {
       "input": [
         "text",
@@ -23828,7 +32109,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5 Mini"
   },
   {
     "route": "openrouter",
@@ -23903,7 +32185,7 @@ export const GENERATED_MODELS = [
     "provider": "OpenAI",
     "label": "gpt-5-nano",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.005,
+    "cacheReadPerMillion": 0.01,
     "releasedAt": 1754587402,
     "parameters": {
       "type": "object",
@@ -23912,7 +32194,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 128000
+          "maximum": 360000
         },
         "seed": {
           "type": "integer"
@@ -23945,7 +32227,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 400000,
-    "maxOutputTokens": 128000,
+    "maxOutputTokens": 360000,
     "modalities": {
       "input": [
         "text",
@@ -23958,7 +32240,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-nano",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5 Nano"
   },
   {
     "route": "openrouter",
@@ -24243,7 +32526,7 @@ export const GENERATED_MODELS = [
                 "medium",
                 "high"
               ],
-              "default": "none"
+              "default": "medium"
             },
             "budgetTokens": {
               "type": "integer",
@@ -24268,7 +32551,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1"
   },
   {
     "route": "openrouter",
@@ -24372,7 +32656,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1-codex",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1-Codex"
   },
   {
     "route": "openrouter",
@@ -24436,7 +32721,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1-codex-max",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1-Codex-Max"
   },
   {
     "route": "openrouter",
@@ -24480,7 +32766,10 @@ export const GENERATED_MODELS = [
             }
           }
         }
-      }
+      },
+      "required": [
+        "reasoning"
+      ]
     },
     "structuredOutput": "schema",
     "contextLength": 400000,
@@ -24496,7 +32785,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1-codex-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1-Codex-Mini"
   },
   {
     "route": "openrouter",
@@ -24535,7 +32825,7 @@ export const GENERATED_MODELS = [
                 "medium",
                 "high"
               ],
-              "default": "none"
+              "default": "medium"
             },
             "budgetTokens": {
               "type": "integer",
@@ -24558,7 +32848,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-1:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.1"
   },
   {
     "route": "openrouter",
@@ -24621,7 +32912,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.2"
   },
   {
     "route": "openrouter",
@@ -24664,7 +32956,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-2-chat",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.2 Chat"
   },
   {
     "route": "openrouter",
@@ -24728,7 +33021,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-2-codex",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.2-Codex"
   },
   {
     "route": "openrouter",
@@ -24789,7 +33083,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-2-pro"
+    "canonicalId": "gpt-5-2-pro",
+    "name": "GPT-5.2 Pro"
   },
   {
     "route": "openrouter",
@@ -24850,7 +33145,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-2-pro:batch"
+    "canonicalId": "gpt-5-2-pro:batch",
+    "name": "GPT-5.2 Pro"
   },
   {
     "route": "openrouter",
@@ -24913,7 +33209,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-2:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.2"
   },
   {
     "route": "openrouter",
@@ -25017,7 +33314,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-3-codex",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.3-Codex"
   },
   {
     "route": "openrouter",
@@ -25086,7 +33384,8 @@ export const GENERATED_MODELS = [
       "cacheReadPerMillion": 0.5
     },
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4"
   },
   {
     "route": "openrouter",
@@ -25102,25 +33401,13 @@ export const GENERATED_MODELS = [
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
           "maximum": 128000
         },
-        "presencePenalty": {
-          "type": "number"
-        },
         "seed": {
           "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "reasoning": {
           "type": "object",
@@ -25160,7 +33447,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4-image-2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4 Image 2"
   },
   {
     "route": "openrouter",
@@ -25223,7 +33511,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4-mini",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4 Mini"
   },
   {
     "route": "openrouter",
@@ -25286,7 +33575,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4-mini:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4 Mini"
   },
   {
     "route": "openrouter",
@@ -25349,7 +33639,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4-nano",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4 Nano"
   },
   {
     "route": "openrouter",
@@ -25412,7 +33703,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4-nano:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4 Nano"
   },
   {
     "route": "openrouter",
@@ -25478,7 +33770,8 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 272000,
       "inputPerMillion": 60,
       "outputPerMillion": 270
-    }
+    },
+    "name": "GPT-5.4 Pro"
   },
   {
     "route": "openrouter",
@@ -25544,7 +33837,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-4-pro:batch"
+    "canonicalId": "gpt-5-4-pro:batch",
+    "name": "GPT-5.4 Pro"
   },
   {
     "route": "openrouter",
@@ -25613,7 +33907,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-4:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.4"
   },
   {
     "route": "openrouter",
@@ -25682,7 +33977,8 @@ export const GENERATED_MODELS = [
       "cacheReadPerMillion": 1
     },
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.5"
   },
   {
     "route": "openrouter",
@@ -25748,7 +34044,8 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 272000,
       "inputPerMillion": 60,
       "outputPerMillion": 270
-    }
+    },
+    "name": "GPT-5.5 Pro"
   },
   {
     "route": "openrouter",
@@ -25814,7 +34111,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-5-pro:batch"
+    "canonicalId": "gpt-5-5-pro:batch",
+    "name": "GPT-5.5 Pro"
   },
   {
     "route": "openrouter",
@@ -25883,7 +34181,78 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-5-5:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.5"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-5.6-cyber",
+    "inputPerMillion": 12.5,
+    "outputPerMillion": 75,
+    "provider": "OpenAI",
+    "label": "gpt-5.6-cyber",
+    "source": "openrouter-models",
+    "name": "GPT-5.6 Cyber",
+    "cacheReadPerMillion": 1.25,
+    "cacheWritePerMillion": 15.625,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 25,
+      "outputPerMillion": 112.5,
+      "cacheReadPerMillion": 2.5,
+      "cacheWritePerMillion": 31.25
+    },
+    "releasedAt": 1793287256,
+    "contextLength": 400000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-5-6-cyber"
   },
   {
     "route": "openrouter",
@@ -25953,7 +34322,8 @@ export const GENERATED_MODELS = [
       "outputPerMillion": 1.8,
       "cacheReadPerMillion": 0.04,
       "cacheWritePerMillion": 0.5
-    }
+    },
+    "name": "GPT-5.6 Luna"
   },
   {
     "route": "openrouter",
@@ -26023,7 +34393,8 @@ export const GENERATED_MODELS = [
       "outputPerMillion": 1.8,
       "cacheReadPerMillion": 0.04,
       "cacheWritePerMillion": 0.5
-    }
+    },
+    "name": "GPT-5.6 Luna Pro"
   },
   {
     "route": "openrouter",
@@ -26038,7 +34409,8 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 272000,
       "inputPerMillion": 0.2,
       "outputPerMillion": 0.9,
-      "cacheReadPerMillion": 0.02
+      "cacheReadPerMillion": 0.02,
+      "cacheWritePerMillion": 0.25
     },
     "releasedAt": 1783590867,
     "contextLength": 1050000,
@@ -26092,8 +34464,9 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "gpt-5-6-luna-pro:batch",
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWritePerMillion": 0.125,
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.6 Luna Pro"
   },
   {
     "route": "openrouter",
@@ -26108,7 +34481,8 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 272000,
       "inputPerMillion": 0.2,
       "outputPerMillion": 0.9,
-      "cacheReadPerMillion": 0.02
+      "cacheReadPerMillion": 0.02,
+      "cacheWritePerMillion": 0.25
     },
     "releasedAt": 1783590864,
     "contextLength": 1050000,
@@ -26162,19 +34536,20 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "gpt-5-6-luna:batch",
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWritePerMillion": 0.125,
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.6 Luna"
   },
   {
     "route": "openrouter",
     "model": "openai/gpt-5.6-sol",
-    "inputPerMillion": 2,
-    "outputPerMillion": 10,
+    "inputPerMillion": 5.5,
+    "outputPerMillion": 33,
     "provider": "OpenAI",
     "label": "gpt-5.6-sol",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.2,
-    "cacheWritePerMillion": 2.5,
+    "cacheReadPerMillion": 0.55,
+    "cacheWritePerMillion": 6.875,
     "releasedAt": 1783590850,
     "parameters": {
       "type": "object",
@@ -26229,22 +34604,23 @@ export const GENERATED_MODELS = [
     "canonicalId": "gpt-5-6-sol",
     "longContext": {
       "thresholdTokens": 272000,
-      "inputPerMillion": 4,
-      "outputPerMillion": 15,
-      "cacheReadPerMillion": 0.4,
-      "cacheWritePerMillion": 5
-    }
+      "inputPerMillion": 11,
+      "outputPerMillion": 49.5,
+      "cacheReadPerMillion": 1.1,
+      "cacheWritePerMillion": 13.75
+    },
+    "name": "GPT-5.6 Sol"
   },
   {
     "route": "openrouter",
     "model": "openai/gpt-5.6-sol-pro",
-    "inputPerMillion": 2,
-    "outputPerMillion": 10,
+    "inputPerMillion": 5,
+    "outputPerMillion": 30,
     "provider": "OpenAI",
     "label": "gpt-5.6-sol-pro",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.2,
-    "cacheWritePerMillion": 2.5,
+    "cacheReadPerMillion": 0.5,
+    "cacheWritePerMillion": 6.25,
     "releasedAt": 1783590854,
     "parameters": {
       "type": "object",
@@ -26299,28 +34675,29 @@ export const GENERATED_MODELS = [
     "canonicalId": "gpt-5-6-sol-pro",
     "longContext": {
       "thresholdTokens": 272000,
-      "inputPerMillion": 4,
-      "outputPerMillion": 15,
-      "cacheReadPerMillion": 0.4,
-      "cacheWritePerMillion": 5
-    }
+      "inputPerMillion": 10,
+      "outputPerMillion": 45,
+      "cacheReadPerMillion": 1,
+      "cacheWritePerMillion": 12.5
+    },
+    "name": "GPT-5.6 Sol Pro"
   },
   {
     "route": "openrouter",
     "model": "openai/gpt-5.6-sol-pro:batch",
-    "inputPerMillion": 1,
-    "outputPerMillion": 5,
+    "inputPerMillion": 2.5,
+    "outputPerMillion": 15,
     "provider": "OpenAI",
     "label": "gpt-5.6-sol-pro:batch",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.1,
-    "cacheWritePerMillion": 1.25,
+    "cacheReadPerMillion": 0.25,
+    "cacheWritePerMillion": 3.125,
     "longContext": {
       "thresholdTokens": 272000,
-      "inputPerMillion": 2,
-      "outputPerMillion": 7.5,
-      "cacheReadPerMillion": 0.2,
-      "cacheWritePerMillion": 2.5
+      "inputPerMillion": 5,
+      "outputPerMillion": 22.5,
+      "cacheReadPerMillion": 0.5,
+      "cacheWritePerMillion": 6.25
     },
     "releasedAt": 1783590854,
     "contextLength": 1050000,
@@ -26373,24 +34750,25 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-6-sol-pro:batch"
+    "canonicalId": "gpt-5-6-sol-pro:batch",
+    "name": "GPT-5.6 Sol Pro"
   },
   {
     "route": "openrouter",
     "model": "openai/gpt-5.6-sol:batch",
-    "inputPerMillion": 1,
-    "outputPerMillion": 5,
+    "inputPerMillion": 2.5,
+    "outputPerMillion": 15,
     "provider": "OpenAI",
     "label": "gpt-5.6-sol:batch",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.1,
-    "cacheWritePerMillion": 1.25,
+    "cacheReadPerMillion": 0.25,
+    "cacheWritePerMillion": 3.125,
     "longContext": {
       "thresholdTokens": 272000,
-      "inputPerMillion": 2,
-      "outputPerMillion": 7.5,
-      "cacheReadPerMillion": 0.2,
-      "cacheWritePerMillion": 2.5
+      "inputPerMillion": 5,
+      "outputPerMillion": 22.5,
+      "cacheReadPerMillion": 0.5,
+      "cacheWritePerMillion": 6.25
     },
     "releasedAt": 1783590850,
     "contextLength": 1050000,
@@ -26443,7 +34821,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-5-6-sol:batch"
+    "canonicalId": "gpt-5-6-sol:batch",
+    "name": "GPT-5.6 Sol"
   },
   {
     "route": "openrouter",
@@ -26513,7 +34892,8 @@ export const GENERATED_MODELS = [
       "outputPerMillion": 18,
       "cacheReadPerMillion": 0.4,
       "cacheWritePerMillion": 5
-    }
+    },
+    "name": "GPT-5.6 Terra"
   },
   {
     "route": "openrouter",
@@ -26583,7 +34963,8 @@ export const GENERATED_MODELS = [
       "outputPerMillion": 18,
       "cacheReadPerMillion": 0.4,
       "cacheWritePerMillion": 5
-    }
+    },
+    "name": "GPT-5.6 Terra Pro"
   },
   {
     "route": "openrouter",
@@ -26598,7 +34979,8 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 272000,
       "inputPerMillion": 2,
       "outputPerMillion": 9,
-      "cacheReadPerMillion": 0.2
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 2.5
     },
     "releasedAt": 1783590861,
     "contextLength": 1050000,
@@ -26652,8 +35034,9 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "gpt-5-6-terra-pro:batch",
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWritePerMillion": 1.25,
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.6 Terra Pro"
   },
   {
     "route": "openrouter",
@@ -26668,7 +35051,8 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 272000,
       "inputPerMillion": 2,
       "outputPerMillion": 9,
-      "cacheReadPerMillion": 0.2
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 2.5
     },
     "releasedAt": 1783590857,
     "contextLength": 1050000,
@@ -26722,8 +35106,9 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "gpt-5-6-terra:batch",
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWritePerMillion": 1.25,
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT-5.6 Terra"
   },
   {
     "route": "openrouter",
@@ -26795,7 +35180,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-astra"
+    "canonicalId": "gpt-6-astra",
+    "name": "GPT-6 Astra"
   },
   {
     "route": "openrouter",
@@ -26867,7 +35253,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-astra-pro"
+    "canonicalId": "gpt-6-astra-pro",
+    "name": "GPT-6 Astra Pro"
   },
   {
     "route": "openrouter",
@@ -26939,7 +35326,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-astra-pro:batch"
+    "canonicalId": "gpt-6-astra-pro:batch",
+    "name": "GPT-6 Astra Pro"
   },
   {
     "route": "openrouter",
@@ -27011,7 +35399,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-astra:batch"
+    "canonicalId": "gpt-6-astra:batch",
+    "name": "GPT-6 Astra"
   },
   {
     "route": "openrouter",
@@ -27081,7 +35470,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-luna"
+    "canonicalId": "gpt-6-luna",
+    "name": "GPT-6 Luna"
   },
   {
     "route": "openrouter",
@@ -27151,7 +35541,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-luna-pro"
+    "canonicalId": "gpt-6-luna-pro",
+    "name": "GPT-6 Luna Pro"
   },
   {
     "route": "openrouter",
@@ -27221,7 +35612,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-luna-pro:batch"
+    "canonicalId": "gpt-6-luna-pro:batch",
+    "name": "GPT-6 Luna Pro"
   },
   {
     "route": "openrouter",
@@ -27291,7 +35683,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-luna:batch"
+    "canonicalId": "gpt-6-luna:batch",
+    "name": "GPT-6 Luna"
   },
   {
     "route": "openrouter",
@@ -27361,7 +35754,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-sol"
+    "canonicalId": "gpt-6-sol",
+    "name": "GPT-6 Sol"
   },
   {
     "route": "openrouter",
@@ -27431,7 +35825,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-sol-pro"
+    "canonicalId": "gpt-6-sol-pro",
+    "name": "GPT-6 Sol Pro"
   },
   {
     "route": "openrouter",
@@ -27501,7 +35896,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-sol-pro:batch"
+    "canonicalId": "gpt-6-sol-pro:batch",
+    "name": "GPT-6 Sol Pro"
   },
   {
     "route": "openrouter",
@@ -27571,7 +35967,1389 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-6-sol:batch"
+    "canonicalId": "gpt-6-sol:batch",
+    "name": "GPT-6 Sol"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.1-sol",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-sol",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Sol",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 15,
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 5
+    },
+    "releasedAt": 1790702882,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-sol"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.1-sol-pro",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-sol-pro",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Sol Pro",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 15,
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 5
+    },
+    "releasedAt": 1790702886,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-sol-pro"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.1-sol-pro:batch",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-sol-pro:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Sol Pro",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
+    },
+    "releasedAt": 1790702886,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-sol-pro:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.1-sol:batch",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-sol:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Sol",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
+    },
+    "releasedAt": 1790702882,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-sol:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.1-terra",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-terra",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Terra",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
+    },
+    "releasedAt": 1793038409,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-terra"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.1-terra-pro",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-terra-pro",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Terra Pro",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
+    },
+    "releasedAt": 1793038556,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-terra-pro"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.1-terra-pro:batch",
+    "inputPerMillion": 0.5,
+    "outputPerMillion": 2.5,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-terra-pro:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Terra Pro",
+    "cacheReadPerMillion": 0.025,
+    "cacheWritePerMillion": 0.625,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 1,
+      "outputPerMillion": 3.75,
+      "cacheReadPerMillion": 0.05,
+      "cacheWritePerMillion": 1.25
+    },
+    "releasedAt": 1793038556,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-terra-pro:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.1-terra:batch",
+    "inputPerMillion": 0.5,
+    "outputPerMillion": 2.5,
+    "provider": "OpenAI",
+    "label": "gpt-6.1-terra:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.1 Terra",
+    "cacheReadPerMillion": 0.025,
+    "cacheWritePerMillion": 0.625,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 1,
+      "outputPerMillion": 3.75,
+      "cacheReadPerMillion": 0.05,
+      "cacheWritePerMillion": 1.25
+    },
+    "releasedAt": 1793038409,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-1-terra:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-astra",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-astra",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Astra",
+    "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 10,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 16,
+      "outputPerMillion": 60,
+      "cacheReadPerMillion": 0.8,
+      "cacheWritePerMillion": 20
+    },
+    "releasedAt": 1794938423,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-astra"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-astra-pro",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-astra-pro",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Astra Pro",
+    "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 10,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 16,
+      "outputPerMillion": 60,
+      "cacheReadPerMillion": 0.8,
+      "cacheWritePerMillion": 20
+    },
+    "releasedAt": 1794938432,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-astra-pro"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-astra-pro:batch",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-astra-pro:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Astra Pro",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 8,
+      "outputPerMillion": 30,
+      "cacheReadPerMillion": 0.4,
+      "cacheWritePerMillion": 10
+    },
+    "releasedAt": 1794938432,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-astra-pro:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-astra:batch",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-astra:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Astra",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 8,
+      "outputPerMillion": 30,
+      "cacheReadPerMillion": 0.4,
+      "cacheWritePerMillion": 10
+    },
+    "releasedAt": 1794938423,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-astra:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-cyber",
+    "inputPerMillion": 40,
+    "outputPerMillion": 200,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-cyber",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Cyber",
+    "cacheReadPerMillion": 2,
+    "cacheWritePerMillion": 50,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 80,
+      "outputPerMillion": 300,
+      "cacheReadPerMillion": 4,
+      "cacheWritePerMillion": 100
+    },
+    "releasedAt": 1797888342,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-cyber"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-sol",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-sol",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Sol",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 15,
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 5
+    },
+    "releasedAt": 1794938371,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-sol"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-sol-pro",
+    "inputPerMillion": 2,
+    "outputPerMillion": 10,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-sol-pro",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Sol Pro",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 2.5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 15,
+      "cacheReadPerMillion": 0.2,
+      "cacheWritePerMillion": 5
+    },
+    "releasedAt": 1794938409,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-sol-pro"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-sol-pro:batch",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-sol-pro:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Sol Pro",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
+    },
+    "releasedAt": 1794938409,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-sol-pro:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.2-sol:batch",
+    "inputPerMillion": 1,
+    "outputPerMillion": 5,
+    "provider": "OpenAI",
+    "label": "gpt-6.2-sol:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.2 Sol",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 1.25,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 2,
+      "outputPerMillion": 7.5,
+      "cacheReadPerMillion": 0.1,
+      "cacheWritePerMillion": 2.5
+    },
+    "releasedAt": 1794938371,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-2-sol:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.3-astra",
+    "inputPerMillion": 8,
+    "outputPerMillion": 40,
+    "provider": "OpenAI",
+    "label": "gpt-6.3-astra",
+    "source": "openrouter-models",
+    "name": "GPT-6.3 Astra",
+    "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 10,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 16,
+      "outputPerMillion": 60,
+      "cacheReadPerMillion": 0.8,
+      "cacheWritePerMillion": 20
+    },
+    "releasedAt": 1796996550,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-3-astra"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-6.3-astra:batch",
+    "inputPerMillion": 4,
+    "outputPerMillion": 20,
+    "provider": "OpenAI",
+    "label": "gpt-6.3-astra:batch",
+    "source": "openrouter-models",
+    "name": "GPT-6.3 Astra",
+    "cacheReadPerMillion": 0.2,
+    "cacheWritePerMillion": 5,
+    "longContext": {
+      "thresholdTokens": 272000,
+      "inputPerMillion": 8,
+      "outputPerMillion": 30,
+      "cacheReadPerMillion": 0.4,
+      "cacheWritePerMillion": 10
+    },
+    "releasedAt": 1796996550,
+    "contextLength": 1050000,
+    "maxOutputTokens": 128000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "file",
+        "image",
+        "text",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-6-3-astra:batch"
   },
   {
     "route": "openrouter",
@@ -27632,7 +37410,8 @@ export const GENERATED_MODELS = [
         "audio"
       ]
     },
-    "canonicalId": "gpt-audio"
+    "canonicalId": "gpt-audio",
+    "name": "GPT Audio"
   },
   {
     "route": "openrouter",
@@ -27693,7 +37472,8 @@ export const GENERATED_MODELS = [
         "audio"
       ]
     },
-    "canonicalId": "gpt-audio-mini"
+    "canonicalId": "gpt-audio-mini",
+    "name": "GPT Audio Mini"
   },
   {
     "route": "openrouter",
@@ -27736,13 +37516,14 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-chat-latest",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GPT Chat Latest"
   },
   {
     "route": "openrouter",
     "model": "openai/gpt-oss-120b",
-    "inputPerMillion": 0.15,
-    "outputPerMillion": 0.6,
+    "inputPerMillion": 0.09,
+    "outputPerMillion": 0.36,
     "provider": "OpenAI",
     "label": "gpt-oss-120b",
     "source": "openrouter-models",
@@ -27757,7 +37538,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 65536
+          "maximum": 117964
         },
         "presencePenalty": {
           "type": "number"
@@ -27811,7 +37592,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 131072,
-    "maxOutputTokens": 65536,
+    "maxOutputTokens": 117964,
     "modalities": {
       "input": [
         "text"
@@ -27823,7 +37604,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "gpt-oss-120b",
     "cacheReadPerMillion": 0.075,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "gpt-oss-120b"
   },
   {
     "route": "openrouter",
@@ -27907,7 +37689,96 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-oss-120b:batch"
+    "canonicalId": "gpt-oss-120b:batch",
+    "name": "gpt-oss-120b"
+  },
+  {
+    "route": "openrouter",
+    "model": "openai/gpt-oss-120b:tee",
+    "inputPerMillion": 0.12,
+    "outputPerMillion": 0.5,
+    "provider": "OpenAI",
+    "label": "gpt-oss-120b:tee",
+    "source": "openrouter-models",
+    "name": "gpt-oss-120b",
+    "cacheReadPerMillion": 0.042,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1754414231,
+    "contextLength": 131072,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "gpt-oss-120b:tee"
   },
   {
     "route": "openrouter",
@@ -28075,17 +37946,18 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "gpt-oss-20b:batch"
+    "canonicalId": "gpt-oss-20b:batch",
+    "name": "gpt-oss-20b"
   },
   {
     "route": "openrouter",
     "model": "openai/gpt-oss-safeguard-20b",
-    "inputPerMillion": 0.075,
-    "outputPerMillion": 0.3,
+    "inputPerMillion": 0.17,
+    "outputPerMillion": 0.36,
     "provider": "OpenAI",
     "label": "gpt-oss-safeguard-20b",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.0375,
+    "cacheReadPerMillion": 0.09,
     "releasedAt": 1761752836,
     "parameters": {
       "type": "object",
@@ -28111,6 +37983,10 @@ export const GENERATED_MODELS = [
         },
         "toolChoice": {},
         "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
         "topP": {
           "type": "number",
           "minimum": 0,
@@ -28157,7 +38033,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "gpt-oss-safeguard-20b",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "gpt-oss-safeguard-20b"
   },
   {
     "route": "openrouter",
@@ -29056,6 +38933,96 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "particle-ai/particle-1",
+    "inputPerMillion": 0.07,
+    "outputPerMillion": 0.5,
+    "provider": "Particle-ai",
+    "label": "particle-1",
+    "source": "openrouter-models",
+    "name": "Particle-1",
+    "cacheReadPerMillion": 0.03,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1793207893,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "particle-1"
+  },
+  {
+    "route": "openrouter",
     "model": "perceptron/perceptron-mk1",
     "inputPerMillion": 0.15,
     "outputPerMillion": 1.5,
@@ -29129,7 +39096,86 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "perceptron-mk1"
+    "canonicalId": "perceptron-mk1",
+    "name": "Perceptron Mk1"
+  },
+  {
+    "route": "openrouter",
+    "model": "perceptron/perceptron-mk1.5",
+    "inputPerMillion": 0.15,
+    "outputPerMillion": 1.5,
+    "provider": "Perceptron",
+    "label": "perceptron-mk1.5",
+    "source": "openrouter-models",
+    "name": "Perceptron Mk1.5",
+    "releasedAt": 1790352661,
+    "contextLength": 36864,
+    "maxOutputTokens": 8192,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "perceptron-mk1-5"
   },
   {
     "route": "openrouter",
@@ -29170,7 +39216,7 @@ export const GENERATED_MODELS = [
         }
       }
     },
-    "structuredOutput": false,
+    "structuredOutput": "schema",
     "contextLength": 127072,
     "modalities": {
       "input": [
@@ -29182,7 +39228,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "sonar",
-    "maxOutputTokens": 114364
+    "maxOutputTokens": 114364,
+    "name": "Sonar"
   },
   {
     "route": "openrouter",
@@ -29244,9 +39291,12 @@ export const GENERATED_MODELS = [
             }
           }
         }
-      }
+      },
+      "required": [
+        "reasoning"
+      ]
     },
-    "structuredOutput": false,
+    "structuredOutput": "schema",
     "contextLength": 128000,
     "modalities": {
       "input": [
@@ -29257,7 +39307,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "sonar-deep-research",
-    "maxOutputTokens": 115200
+    "maxOutputTokens": 115200,
+    "name": "Sonar Deep Research"
   },
   {
     "route": "openrouter",
@@ -29310,7 +39361,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "sonar-pro"
+    "canonicalId": "sonar-pro",
+    "name": "Sonar Pro"
   },
   {
     "route": "openrouter",
@@ -29389,7 +39441,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "sonar-pro-search"
+    "canonicalId": "sonar-pro-search",
+    "name": "Sonar Pro Search"
   },
   {
     "route": "openrouter",
@@ -29451,9 +39504,12 @@ export const GENERATED_MODELS = [
             }
           }
         }
-      }
+      },
+      "required": [
+        "reasoning"
+      ]
     },
-    "structuredOutput": false,
+    "structuredOutput": "schema",
     "contextLength": 128000,
     "modalities": {
       "input": [
@@ -29465,7 +39521,8 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "sonar-reasoning-pro",
-    "maxOutputTokens": 115200
+    "maxOutputTokens": 115200,
+    "name": "Sonar Reasoning Pro"
   },
   {
     "route": "openrouter",
@@ -29662,6 +39719,75 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "prime-intellect/intellect-4",
+    "inputPerMillion": 0.1,
+    "outputPerMillion": 0.4,
+    "provider": "Prime-intellect",
+    "label": "intellect-4",
+    "source": "openrouter-models",
+    "name": "INTELLECT-4",
+    "cacheReadPerMillion": 0.01,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797646072,
+    "contextLength": 1048576,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "intellect-4"
+  },
+  {
+    "route": "openrouter",
     "model": "prism-ml/ternary-bonsai-2-27b",
     "inputPerMillion": 0.075,
     "outputPerMillion": 0.5,
@@ -29716,6 +39842,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "medium",
                 "xhigh"
               ],
@@ -29739,7 +39866,102 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "ternary-bonsai-2-27b"
+    "canonicalId": "ternary-bonsai-2-27b",
+    "name": "Ternary Bonsai 2 27B",
+    "cacheReadPerMillion": 0.0375,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0
+  },
+  {
+    "route": "openrouter",
+    "model": "prism-ml/ternary-bonsai-2-9b",
+    "inputPerMillion": 0.08,
+    "outputPerMillion": 0.13,
+    "provider": "Prism-ml",
+    "label": "ternary-bonsai-2-9b",
+    "source": "openrouter-models",
+    "name": "Ternary Bonsai 2 9B",
+    "cacheReadPerMillion": 0.04,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792130995,
+    "contextLength": 262144,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ternary-bonsai-2-9b"
   },
   {
     "route": "openrouter",
@@ -29802,7 +40024,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen-2-5-72b-instruct"
+    "canonicalId": "qwen-2-5-72b-instruct",
+    "name": "Qwen2.5 72B Instruct"
   },
   {
     "route": "openrouter",
@@ -29926,7 +40149,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen-2-5-coder-32b-instruct"
+    "canonicalId": "qwen-2-5-coder-32b-instruct",
+    "name": "Qwen2.5 Coder 32B Instruct"
   },
   {
     "route": "openrouter",
@@ -29998,7 +40222,8 @@ export const GENERATED_MODELS = [
       "outputPerMillion": 2.34,
       "cacheReadPerMillion": 0.156,
       "cacheWritePerMillion": 0.975
-    }
+    },
+    "name": "Qwen-Plus"
   },
   {
     "route": "openrouter",
@@ -30228,7 +40453,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen2-5-vl-72b-instruct",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen2.5 VL 72B Instruct"
   },
   {
     "route": "openrouter",
@@ -30304,7 +40530,7 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 131072,
+    "contextLength": 40960,
     "maxOutputTokens": 16384,
     "modalities": {
       "input": [
@@ -30314,7 +40540,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-14b"
+    "canonicalId": "qwen3-14b",
+    "name": "Qwen3 14B"
   },
   {
     "route": "openrouter",
@@ -30405,8 +40632,8 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "qwen/qwen3-235b-a22b-2507",
-    "inputPerMillion": 0.0875,
-    "outputPerMillion": 0.35,
+    "inputPerMillion": 0.09,
+    "outputPerMillion": 0.55,
     "provider": "Qwen",
     "label": "qwen3-235b-a22b-2507",
     "source": "openrouter-models",
@@ -30421,7 +40648,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 235929
+          "maximum": 16384
         },
         "presencePenalty": {
           "type": "number"
@@ -30454,7 +40681,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 235929,
+    "maxOutputTokens": 16384,
     "modalities": {
       "input": [
         "text"
@@ -30466,7 +40693,8 @@ export const GENERATED_MODELS = [
     "canonicalId": "qwen3-235b-a22b-2507",
     "cacheReadPerMillion": 0.0175,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3 235B A22B Instruct 2507"
   },
   {
     "route": "openrouter",
@@ -30631,7 +40859,7 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 131072,
+    "contextLength": 40960,
     "maxOutputTokens": 16384,
     "modalities": {
       "input": [
@@ -30641,13 +40869,14 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-30b-a3b"
+    "canonicalId": "qwen3-30b-a3b",
+    "name": "Qwen3 30B A3B"
   },
   {
     "route": "openrouter",
     "model": "qwen/qwen3-30b-a3b-instruct-2507",
     "inputPerMillion": 0.1,
-    "outputPerMillion": 0.3,
+    "outputPerMillion": 0.32,
     "provider": "Qwen",
     "label": "qwen3-30b-a3b-instruct-2507",
     "source": "openrouter-models",
@@ -30662,7 +40891,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 235929
+          "maximum": 65536
         },
         "presencePenalty": {
           "type": "number"
@@ -30704,7 +40933,78 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "qwen3-30b-a3b-instruct-2507",
-    "maxOutputTokens": 235929
+    "maxOutputTokens": 65536,
+    "name": "Qwen3 30B A3B Instruct 2507",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3-30b-a3b-instruct-2507:tee",
+    "inputPerMillion": 0.1,
+    "outputPerMillion": 0.32,
+    "provider": "Qwen",
+    "label": "qwen3-30b-a3b-instruct-2507:tee",
+    "source": "openrouter-models",
+    "name": "Qwen3 30B A3B Instruct 2507",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1753806965,
+    "contextLength": 262144,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-30b-a3b-instruct-2507:tee"
   },
   {
     "route": "openrouter",
@@ -30879,7 +41179,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-32b"
+    "canonicalId": "qwen3-32b",
+    "name": "Qwen3 32B"
   },
   {
     "route": "openrouter",
@@ -31031,7 +41332,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen3-coder",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3 Coder 480B A35B"
   },
   {
     "route": "openrouter",
@@ -31053,12 +41355,6 @@ export const GENERATED_MODELS = [
           "type": "integer",
           "minimum": 1,
           "maximum": 235929
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
         },
         "stopSequences": {
           "type": "array",
@@ -31094,7 +41390,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-coder-30b-a3b-instruct"
+    "canonicalId": "qwen3-coder-30b-a3b-instruct",
+    "name": "Qwen3 Coder 30B A3B Instruct"
   },
   {
     "route": "openrouter",
@@ -31166,7 +41463,8 @@ export const GENERATED_MODELS = [
       "outputPerMillion": 1.625,
       "cacheReadPerMillion": 0.065,
       "cacheWritePerMillion": 0.40625
-    }
+    },
+    "name": "Qwen3 Coder Flash"
   },
   {
     "route": "openrouter",
@@ -31232,7 +41530,75 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen3-coder-next",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3 Coder Next"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3-coder-next:tee",
+    "inputPerMillion": 0.11,
+    "outputPerMillion": 0.8,
+    "provider": "Qwen",
+    "label": "qwen3-coder-next:tee",
+    "source": "openrouter-models",
+    "name": "Qwen3 Coder Next",
+    "cacheReadPerMillion": 0.0495,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1770164101,
+    "contextLength": 262144,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-coder-next:tee"
   },
   {
     "route": "openrouter",
@@ -31495,7 +41861,7 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "qwen/qwen3-next-80b-a3b-instruct",
-    "inputPerMillion": 0.1,
+    "inputPerMillion": 0.09,
     "outputPerMillion": 1.1,
     "provider": "Qwen",
     "label": "qwen3-next-80b-a3b-instruct",
@@ -31512,7 +41878,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 235929
+          "maximum": 16384
         },
         "presencePenalty": {
           "type": "number"
@@ -31545,7 +41911,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 235929,
+    "maxOutputTokens": 16384,
     "modalities": {
       "input": [
         "text"
@@ -31556,7 +41922,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen3-next-80b-a3b-instruct",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3 Next 80B A3B Instruct"
   },
   {
     "route": "openrouter",
@@ -31667,7 +42034,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 32768
+          "maximum": 235929
         },
         "presencePenalty": {
           "type": "number"
@@ -31700,7 +42067,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 32768,
+    "maxOutputTokens": 235929,
     "modalities": {
       "input": [
         "text",
@@ -31712,7 +42079,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen3-vl-235b-a22b-instruct",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3 VL 235B A22B Instruct"
   },
   {
     "route": "openrouter",
@@ -31866,7 +42234,76 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-vl-30b-a3b-instruct"
+    "canonicalId": "qwen3-vl-30b-a3b-instruct",
+    "name": "Qwen3 VL 30B A3B Instruct"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3-vl-30b-a3b-instruct:tee",
+    "inputPerMillion": 0.17,
+    "outputPerMillion": 0.65,
+    "provider": "Qwen",
+    "label": "qwen3-vl-30b-a3b-instruct:tee",
+    "source": "openrouter-models",
+    "name": "Qwen3 VL 30B A3B Instruct",
+    "cacheReadPerMillion": 0.085,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1759794476,
+    "contextLength": 262144,
+    "maxOutputTokens": 16384,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-vl-30b-a3b-instruct:tee"
   },
   {
     "route": "openrouter",
@@ -32025,8 +42462,8 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "qwen/qwen3-vl-8b-instruct",
-    "inputPerMillion": 0.117,
-    "outputPerMillion": 0.455,
+    "inputPerMillion": 0.25,
+    "outputPerMillion": 0.75,
     "provider": "Qwen",
     "label": "qwen3-vl-8b-instruct",
     "source": "openrouter-models",
@@ -32041,7 +42478,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 32768
+          "maximum": 235929
         },
         "presencePenalty": {
           "type": "number"
@@ -32074,7 +42511,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 32768,
+    "maxOutputTokens": 235929,
     "modalities": {
       "input": [
         "image",
@@ -32084,7 +42521,11 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-vl-8b-instruct"
+    "canonicalId": "qwen3-vl-8b-instruct",
+    "name": "Qwen3 VL 8B Instruct",
+    "cacheReadPerMillion": 0.12,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0
   },
   {
     "route": "openrouter",
@@ -32262,13 +42703,14 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-5-122b-a10b"
+    "canonicalId": "qwen3-5-122b-a10b",
+    "name": "Qwen3.5-122B-A10B"
   },
   {
     "route": "openrouter",
     "model": "qwen/qwen3.5-27b",
-    "inputPerMillion": 0.195,
-    "outputPerMillion": 1.56,
+    "inputPerMillion": 0.26,
+    "outputPerMillion": 2.6,
     "provider": "Qwen",
     "label": "qwen3.5-27b",
     "source": "openrouter-models",
@@ -32283,7 +42725,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 65536
+          "maximum": 81920
         },
         "presencePenalty": {
           "type": "number"
@@ -32339,7 +42781,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 65536,
+    "maxOutputTokens": 81920,
     "modalities": {
       "input": [
         "text",
@@ -32350,13 +42792,106 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-5-27b"
+    "canonicalId": "qwen3-5-27b",
+    "name": "Qwen3.5-27B"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3.5-27b:tee",
+    "inputPerMillion": 0.225,
+    "outputPerMillion": 1.88,
+    "provider": "Qwen",
+    "label": "qwen3.5-27b:tee",
+    "source": "openrouter-models",
+    "name": "Qwen3.5-27B",
+    "cacheReadPerMillion": 0.05625,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1772053810,
+    "contextLength": 262144,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-5-27b:tee"
   },
   {
     "route": "openrouter",
     "model": "qwen/qwen3.5-35b-a3b",
-    "inputPerMillion": 0.3125,
-    "outputPerMillion": 1.25,
+    "inputPerMillion": 0.14,
+    "outputPerMillion": 1,
     "provider": "Qwen",
     "label": "qwen3.5-35b-a3b",
     "source": "openrouter-models",
@@ -32371,7 +42906,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 16384
+          "maximum": 81920
         },
         "presencePenalty": {
           "type": "number"
@@ -32427,7 +42962,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 16384,
+    "maxOutputTokens": 81920,
     "modalities": {
       "input": [
         "text",
@@ -32439,15 +42974,16 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "qwen3-5-35b-a3b",
-    "cacheReadPerMillion": 0.15625,
+    "cacheReadPerMillion": 0.05,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3.5-35B-A3B"
   },
   {
     "route": "openrouter",
     "model": "qwen/qwen3.5-397b-a17b",
-    "inputPerMillion": 0.55,
-    "outputPerMillion": 3.5,
+    "inputPerMillion": 0.5,
+    "outputPerMillion": 3.6,
     "provider": "Qwen",
     "label": "qwen3.5-397b-a17b",
     "source": "openrouter-models",
@@ -32530,15 +43066,16 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "qwen3-5-397b-a17b",
-    "cacheReadPerMillion": 0.225,
+    "cacheReadPerMillion": 0.3,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3.5 397B A17B"
   },
   {
     "route": "openrouter",
     "model": "qwen/qwen3.5-9b",
-    "inputPerMillion": 0.1,
-    "outputPerMillion": 0.15,
+    "inputPerMillion": 0.085,
+    "outputPerMillion": 0.125,
     "provider": "Qwen",
     "label": "qwen3.5-9b",
     "source": "openrouter-models",
@@ -32553,7 +43090,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 32768
+          "maximum": 40960
         },
         "presencePenalty": {
           "type": "number"
@@ -32609,7 +43146,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 32768,
+    "maxOutputTokens": 40960,
     "modalities": {
       "input": [
         "text",
@@ -32620,7 +43157,11 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-5-9b"
+    "canonicalId": "qwen3-5-9b",
+    "name": "Qwen3.5-9B",
+    "cacheReadPerMillion": 0.0765,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0
   },
   {
     "route": "openrouter",
@@ -32708,7 +43249,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-5-flash-02-23"
+    "canonicalId": "qwen3-5-flash-02-23",
+    "name": "Qwen3.5-Flash"
   },
   {
     "route": "openrouter",
@@ -32801,7 +43343,8 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 256000,
       "inputPerMillion": 0.325,
       "outputPerMillion": 1.95
-    }
+    },
+    "name": "Qwen3.5 Plus 2026-02-15"
   },
   {
     "route": "openrouter",
@@ -32895,14 +43438,17 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 256000,
       "inputPerMillion": 0.375,
       "outputPerMillion": 2.25,
+      "cacheReadPerMillion": 0.0375,
       "cacheWritePerMillion": 0.46875
-    }
+    },
+    "name": "Qwen3.5 Plus 2026-04-20",
+    "cacheReadPerMillion": 0.03
   },
   {
     "route": "openrouter",
     "model": "qwen/qwen3.6-27b",
-    "inputPerMillion": 0.32,
-    "outputPerMillion": 2.7,
+    "inputPerMillion": 0.45,
+    "outputPerMillion": 3.2,
     "provider": "Qwen",
     "label": "qwen3.6-27b",
     "source": "openrouter-models",
@@ -32917,7 +43463,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 262140
+          "maximum": 32768
         },
         "presencePenalty": {
           "type": "number"
@@ -32973,7 +43519,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 262140,
+    "maxOutputTokens": 32768,
     "modalities": {
       "input": [
         "text",
@@ -32985,15 +43531,108 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "qwen3-6-27b",
-    "cacheReadPerMillion": 0.15,
+    "cacheReadPerMillion": 0.1,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3.6 27B"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3.6-27b:tee",
+    "inputPerMillion": 0.31,
+    "outputPerMillion": 3.04,
+    "provider": "Qwen",
+    "label": "qwen3.6-27b:tee",
+    "source": "openrouter-models",
+    "name": "Qwen3.6 27B",
+    "cacheReadPerMillion": 0.1178,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1777255064,
+    "contextLength": 262144,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-6-27b:tee"
   },
   {
     "route": "openrouter",
     "model": "qwen/qwen3.6-35b-a3b",
-    "inputPerMillion": 0.15,
-    "outputPerMillion": 1,
+    "inputPerMillion": 0.12,
+    "outputPerMillion": 0.9,
     "provider": "Qwen",
     "label": "qwen3.6-35b-a3b",
     "source": "openrouter-models",
@@ -33008,7 +43647,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 235929
+          "maximum": 65536
         },
         "presencePenalty": {
           "type": "number"
@@ -33064,7 +43703,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 262144,
-    "maxOutputTokens": 235929,
+    "maxOutputTokens": 65536,
     "modalities": {
       "input": [
         "text",
@@ -33076,9 +43715,10 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "qwen3-6-35b-a3b",
-    "cacheReadPerMillion": 0.05,
+    "cacheReadPerMillion": 0.108,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3.6 35B A3B"
   },
   {
     "route": "openrouter",
@@ -33172,8 +43812,11 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 256000,
       "inputPerMillion": 0.75,
       "outputPerMillion": 3,
+      "cacheReadPerMillion": 0.075,
       "cacheWritePerMillion": 0.9375
-    }
+    },
+    "name": "Qwen3.6 Flash",
+    "cacheReadPerMillion": 0.01875
   },
   {
     "route": "openrouter",
@@ -33360,8 +44003,11 @@ export const GENERATED_MODELS = [
       "thresholdTokens": 256000,
       "inputPerMillion": 1.3,
       "outputPerMillion": 3.9,
+      "cacheReadPerMillion": 0.13,
       "cacheWritePerMillion": 1.625
-    }
+    },
+    "name": "Qwen3.6 Plus",
+    "cacheReadPerMillion": 0.0325
   },
   {
     "route": "openrouter",
@@ -33382,15 +44028,18 @@ export const GENERATED_MODELS = [
     },
     "releasedAt": 1785190561,
     "contextLength": 1000000,
-    "maxOutputTokens": 65536,
+    "maxOutputTokens": 131072,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 65536
+          "maximum": 131072
         },
         "presencePenalty": {
           "type": "number"
@@ -33398,12 +44047,22 @@ export const GENERATED_MODELS = [
         "seed": {
           "type": "integer"
         },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "temperature": {
           "type": "number",
           "minimum": 0
         },
         "toolChoice": {},
         "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
         "topP": {
           "type": "number",
           "minimum": 0,
@@ -33445,7 +44104,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-7-flash"
+    "canonicalId": "qwen3-7-flash",
+    "name": "Qwen3.7 Flash"
   },
   {
     "route": "openrouter",
@@ -33533,7 +44193,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-7-max"
+    "canonicalId": "qwen3-7-max",
+    "name": "Qwen3.7 Max"
   },
   {
     "route": "openrouter",
@@ -33629,19 +44290,20 @@ export const GENERATED_MODELS = [
       "outputPerMillion": 3.84,
       "cacheReadPerMillion": 0.192,
       "cacheWritePerMillion": 1.2
-    }
+    },
+    "name": "Qwen3.7 Plus"
   },
   {
     "route": "openrouter",
-    "model": "qwen/qwen3.8-2.4t-a95b",
-    "inputPerMillion": 2,
-    "outputPerMillion": 6,
+    "model": "qwen/qwen3.7-plus:batch",
+    "inputPerMillion": 0.23,
+    "outputPerMillion": 0.92,
     "provider": "Qwen",
-    "label": "qwen3.8-2.4t-a95b",
+    "label": "qwen3.7-plus:batch",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.25,
-    "releasedAt": 1786551702,
-    "contextLength": 1048576,
+    "name": "Qwen3.7 Plus",
+    "releasedAt": 1780491783,
+    "contextLength": 262144,
     "maxOutputTokens": 131072,
     "parameters": {
       "type": "object",
@@ -33654,6 +44316,94 @@ export const GENERATED_MODELS = [
           "type": "integer",
           "minimum": 1,
           "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-7-plus:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3.8-2.4t-a95b",
+    "inputPerMillion": 2,
+    "outputPerMillion": 6,
+    "provider": "Qwen",
+    "label": "qwen3.8-2.4t-a95b",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.25,
+    "releasedAt": 1786551702,
+    "contextLength": 1000000,
+    "maxOutputTokens": 900000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900000
         },
         "presencePenalty": {
           "type": "number"
@@ -33716,20 +44466,21 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen3-8-2-4t-a95b",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3.8 2.4T A95B"
   },
   {
     "route": "openrouter",
     "model": "qwen/qwen3.8-27b",
-    "inputPerMillion": 0.42,
-    "outputPerMillion": 3,
+    "inputPerMillion": 0.06,
+    "outputPerMillion": 1.96,
     "provider": "Qwen",
     "label": "qwen3.8-27b",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.085,
+    "cacheReadPerMillion": 0.059,
     "releasedAt": 1786722910,
-    "contextLength": 1000000,
-    "maxOutputTokens": 131072,
+    "contextLength": 1024000,
+    "maxOutputTokens": 235929,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -33740,7 +44491,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 131072
+          "maximum": 235929
         },
         "presencePenalty": {
           "type": "number"
@@ -33775,6 +44526,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "low",
                 "medium",
                 "xhigh"
@@ -33802,7 +44554,184 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen3-8-27b",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3.8 27B"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3.8-27b:batch",
+    "inputPerMillion": 0.16,
+    "outputPerMillion": 2,
+    "provider": "Qwen",
+    "label": "qwen3.8-27b:batch",
+    "source": "openrouter-models",
+    "name": "Qwen3.8 27B",
+    "cacheReadPerMillion": 0.04,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1786722910,
+    "contextLength": 262144,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "xhigh"
+              ],
+              "default": "xhigh"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-8-27b:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3.8-27b:tee",
+    "inputPerMillion": 0.04,
+    "outputPerMillion": 1.25,
+    "provider": "Qwen",
+    "label": "qwen3.8-27b:tee",
+    "source": "openrouter-models",
+    "name": "Qwen3.8 27B",
+    "cacheReadPerMillion": 0.01632,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1786722910,
+    "contextLength": 262144,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "xhigh"
+              ],
+              "default": "xhigh"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-8-27b:tee"
   },
   {
     "route": "openrouter",
@@ -33892,7 +44821,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-8-flash"
+    "canonicalId": "qwen3-8-flash",
+    "name": "Qwen3.8 Flash"
   },
   {
     "route": "openrouter",
@@ -33982,7 +44912,97 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "qwen3-8-max-0902"
+    "canonicalId": "qwen3-8-max-0902",
+    "name": "Qwen3.8 Max (0902)"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen3.8-max-0902:batch",
+    "inputPerMillion": 1.15,
+    "outputPerMillion": 3.45,
+    "provider": "Qwen",
+    "label": "qwen3.8-max-0902:batch",
+    "source": "openrouter-models",
+    "name": "Qwen3.8 Max (0902)",
+    "releasedAt": 1788469704,
+    "contextLength": 262144,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "xhigh"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen3-8-max-0902:batch"
   },
   {
     "route": "openrouter",
@@ -34073,7 +45093,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen3-8-max-prime",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3.8 Max Prime"
   },
   {
     "route": "openrouter",
@@ -34165,7 +45186,536 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "qwen3-8-omni-flash",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Qwen3.8 Omni Flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen4-35b-a3b",
+    "inputPerMillion": 0.06,
+    "outputPerMillion": 0.36,
+    "provider": "Qwen",
+    "label": "qwen4-35b-a3b",
+    "source": "openrouter-models",
+    "name": "Qwen4 35B A3B",
+    "cacheReadPerMillion": 0.003,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796350868,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "xhigh"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen4-35b-a3b"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen4-35b-a3b:batch",
+    "inputPerMillion": 0.03,
+    "outputPerMillion": 0.18,
+    "provider": "Qwen",
+    "label": "qwen4-35b-a3b:batch",
+    "source": "openrouter-models",
+    "name": "Qwen4 35B A3B",
+    "cacheReadPerMillion": 0.002,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796350868,
+    "contextLength": 1048576,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "xhigh"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen4-35b-a3b:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen4-35b-a3b:tee",
+    "inputPerMillion": 0.029,
+    "outputPerMillion": 0.175,
+    "provider": "Qwen",
+    "label": "qwen4-35b-a3b:tee",
+    "source": "openrouter-models",
+    "name": "Qwen4 35B A3B",
+    "cacheReadPerMillion": 0.00145,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796350868,
+    "contextLength": 1048576,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "xhigh"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen4-35b-a3b:tee"
+  },
+  {
+    "route": "openrouter",
+    "model": "qwen/qwen4-max",
+    "inputPerMillion": 1.425,
+    "outputPerMillion": 4.275,
+    "provider": "Qwen",
+    "label": "qwen4-max",
+    "source": "openrouter-models",
+    "name": "Qwen4 Max",
+    "cacheReadPerMillion": 0.07125,
+    "cacheWritePerMillion": 1.78125,
+    "releasedAt": 1794795526,
+    "contextLength": 1000000,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high",
+                "xhigh"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "qwen4-max"
+  },
+  {
+    "route": "openrouter",
+    "model": "radixark/daisyrose-27b",
+    "inputPerMillion": 0.2,
+    "outputPerMillion": 2.5,
+    "provider": "Radixark",
+    "label": "daisyrose-27b",
+    "source": "openrouter-models",
+    "name": "DaisyRose 27B",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795222188,
+    "contextLength": 262144,
+    "maxOutputTokens": 235929,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 235929
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "xhigh"
+              ],
+              "default": "xhigh"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "daisyrose-27b"
+  },
+  {
+    "route": "openrouter",
+    "model": "reflection/beam-1.0-501b-a23b",
+    "inputPerMillion": 0.125,
+    "outputPerMillion": 0.4,
+    "provider": "Reflection",
+    "label": "beam-1.0-501b-a23b",
+    "source": "openrouter-models",
+    "name": "Beam 1.0 501B A23B",
+    "cacheReadPerMillion": 0.015,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1792160499,
+    "contextLength": 1048576,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "beam-1-0-501b-a23b"
   },
   {
     "route": "openrouter",
@@ -34253,7 +45803,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "reka-edge"
+    "canonicalId": "reka-edge",
+    "name": "Reka Edge"
   },
   {
     "route": "openrouter",
@@ -34340,7 +45891,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "reka-flash-3"
+    "canonicalId": "reka-flash-3",
+    "name": "Reka Flash 3"
   },
   {
     "route": "openrouter",
@@ -34382,7 +45934,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "relace-apply-3"
+    "canonicalId": "relace-apply-3",
+    "name": "Relace Apply 3"
   },
   {
     "route": "openrouter",
@@ -34435,7 +45988,93 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "relace-search"
+    "canonicalId": "relace-search",
+    "name": "Relace Search"
+  },
+  {
+    "route": "openrouter",
+    "model": "ricursiveai/ripple-65b-preview",
+    "inputPerMillion": 0.2,
+    "outputPerMillion": 0.6,
+    "provider": "Ricursiveai",
+    "label": "ripple-65b-preview",
+    "source": "openrouter-models",
+    "name": "Ripple 65B Preview",
+    "cacheReadPerMillion": 0.02,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1793818990,
+    "contextLength": 131072,
+    "maxOutputTokens": 117964,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 117964
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "ripple-65b-preview"
   },
   {
     "route": "openrouter",
@@ -34496,7 +46135,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "fugu-max",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Fugu Max"
   },
   {
     "route": "openrouter",
@@ -34562,7 +46202,8 @@ export const GENERATED_MODELS = [
       "cacheReadPerMillion": 1
     },
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Fugu Ultra"
   },
   {
     "route": "openrouter",
@@ -34629,17 +46270,18 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "fugu-ultra-v2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Fugu Ultra v2"
   },
   {
     "route": "openrouter",
     "model": "sakana/sakana-namazu",
-    "inputPerMillion": 0.95,
-    "outputPerMillion": 4,
+    "inputPerMillion": 1.9,
+    "outputPerMillion": 6,
     "provider": "Sakana",
     "label": "sakana-namazu",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.15,
+    "cacheReadPerMillion": 0.3,
     "releasedAt": 1786410129,
     "contextLength": 262144,
     "maxOutputTokens": 65536,
@@ -34686,7 +46328,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "sakana-namazu",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Sakana Namazu"
   },
   {
     "route": "openrouter",
@@ -34747,7 +46390,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "l3-lunaris-8b"
+    "canonicalId": "l3-lunaris-8b",
+    "name": "Llama 3 8B Lunaris"
   },
   {
     "route": "openrouter",
@@ -34871,6 +46515,114 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "scaledown/extract",
+    "inputPerMillion": 0.04,
+    "outputPerMillion": 0,
+    "provider": "Scaledown",
+    "label": "extract",
+    "source": "openrouter-models",
+    "name": "Extract",
+    "releasedAt": 1791893351,
+    "contextLength": 1000000,
+    "maxOutputTokens": 900000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900000
+        }
+      }
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "extract"
+  },
+  {
+    "route": "openrouter",
+    "model": "scaledown/summarize",
+    "inputPerMillion": 0.04,
+    "outputPerMillion": 0,
+    "provider": "Scaledown",
+    "label": "summarize",
+    "source": "openrouter-models",
+    "name": "Summarize",
+    "releasedAt": 1791893360,
+    "contextLength": 1000000,
+    "maxOutputTokens": 4000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000
+        }
+      }
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "summarize"
+  },
+  {
+    "route": "openrouter",
+    "model": "scaledown/toolcall-fast",
+    "inputPerMillion": 0.04,
+    "outputPerMillion": 0,
+    "provider": "Scaledown",
+    "label": "toolcall-fast",
+    "source": "openrouter-models",
+    "name": "Toolcall Fast",
+    "releasedAt": 1797356898,
+    "contextLength": 100000,
+    "maxOutputTokens": 90000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90000
+        },
+        "toolChoice": {},
+        "tools": {}
+      }
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "toolcall-fast"
+  },
+  {
+    "route": "openrouter",
     "model": "stepfun/step-3.5-flash",
     "inputPerMillion": 0.1,
     "outputPerMillion": 0.3,
@@ -34968,11 +46720,93 @@ export const GENERATED_MODELS = [
           "minimum": 1,
           "maximum": 230400
         },
-        "presencePenalty": {
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "contextLength": 256000,
+    "maxOutputTokens": 230400,
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "step-3-7-flash",
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "name": "Step 3.7 Flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "stepfun/step-5",
+    "inputPerMillion": 1,
+    "outputPerMillion": 2.7,
+    "provider": "Stepfun",
+    "label": "step-5",
+    "source": "openrouter-models",
+    "name": "Step 5",
+    "cacheReadPerMillion": 0.1,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796019325,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
           "type": "number"
         },
-        "seed": {
-          "type": "integer"
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
         },
         "stopSequences": {
           "type": "array",
@@ -35003,9 +46837,11 @@ export const GENERATED_MODELS = [
               "enum": [
                 "low",
                 "medium",
-                "high"
+                "high",
+                "xhigh",
+                "max"
               ],
-              "default": "medium"
+              "default": "max"
             },
             "budgetTokens": {
               "type": "integer",
@@ -35019,8 +46855,6 @@ export const GENERATED_MODELS = [
       ]
     },
     "structuredOutput": "schema",
-    "contextLength": 262144,
-    "maxOutputTokens": 230400,
     "modalities": {
       "input": [
         "text",
@@ -35031,9 +46865,92 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "step-3-7-flash",
+    "canonicalId": "step-5"
+  },
+  {
+    "route": "openrouter",
+    "model": "subquadratic/subq-savant-1.5",
+    "inputPerMillion": 0.05,
+    "outputPerMillion": 0.25,
+    "provider": "Subquadratic",
+    "label": "subq-savant-1.5",
+    "source": "openrouter-models",
+    "name": "SubQ Savant 1.5",
+    "cacheReadPerMillion": 0.005,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1797869677,
+    "contextLength": 4194304,
+    "maxOutputTokens": 32768,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "subq-savant-1-5"
   },
   {
     "route": "openrouter",
@@ -35148,7 +47065,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "hy-mt2-1-8b"
+    "canonicalId": "hy-mt2-1-8b",
+    "name": "Hy-MT2-1.8B"
   },
   {
     "route": "openrouter",
@@ -35191,7 +47109,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "hy-mt2-30b-a3b"
+    "canonicalId": "hy-mt2-30b-a3b",
+    "name": "Hy-MT2-30B-A3B"
   },
   {
     "route": "openrouter",
@@ -35234,7 +47153,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "hy-mt2-7b"
+    "canonicalId": "hy-mt2-7b",
+    "name": "Hy-MT2-7B"
   },
   {
     "route": "openrouter",
@@ -35390,6 +47310,183 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "tencent/hy4",
+    "inputPerMillion": 0.417,
+    "outputPerMillion": 1.2505,
+    "provider": "Tencent",
+    "label": "hy4",
+    "source": "openrouter-models",
+    "name": "Hy4",
+    "cacheReadPerMillion": 0.021,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1793766031,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "low",
+                "high"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "hy4"
+  },
+  {
+    "route": "openrouter",
+    "model": "tencent/hy4-flash",
+    "inputPerMillion": 0.05,
+    "outputPerMillion": 0.2,
+    "provider": "Tencent",
+    "label": "hy4-flash",
+    "source": "openrouter-models",
+    "name": "Hy4 flash",
+    "cacheReadPerMillion": 0.003,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794838706,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "hy4-flash"
+  },
+  {
+    "route": "openrouter",
     "model": "tencent/hy4-preview",
     "inputPerMillion": 0.834,
     "outputPerMillion": 2.501,
@@ -35474,6 +47571,176 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
+    "model": "tencent/hy4.1-flash",
+    "inputPerMillion": 0.035,
+    "outputPerMillion": 0.1405,
+    "provider": "Tencent",
+    "label": "hy4.1-flash",
+    "source": "openrouter-models",
+    "name": "Hy4.1 flash",
+    "cacheReadPerMillion": 0.0015,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1798084902,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "high"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "hy4-1-flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "tencent/hy4.1-flash:tee",
+    "inputPerMillion": 0.6,
+    "outputPerMillion": 2.4,
+    "provider": "Tencent",
+    "label": "hy4.1-flash:tee",
+    "source": "openrouter-models",
+    "name": "Hy4.1 flash",
+    "cacheReadPerMillion": 0.06,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1798084902,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "high"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "hy4-1-flash:tee"
+  },
+  {
+    "route": "openrouter",
     "model": "thedrummer/cydonia-24b-v4.1",
     "inputPerMillion": 0.3,
     "outputPerMillion": 0.5,
@@ -35534,7 +47801,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "cydonia-24b-v4-1",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Cydonia 24B V4.1"
   },
   {
     "route": "openrouter",
@@ -35659,7 +47927,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "skyfall-36b-v2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Skyfall 36B V2"
   },
   {
     "route": "openrouter",
@@ -35720,18 +47989,101 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "unslopnemo-12b"
+    "canonicalId": "unslopnemo-12b",
+    "name": "UnslopNemo 12B"
   },
   {
     "route": "openrouter",
     "model": "thinkingmachines/inkling",
-    "inputPerMillion": 1,
-    "outputPerMillion": 4.05,
+    "inputPerMillion": 1.2,
+    "outputPerMillion": 5,
     "provider": "Thinkingmachines",
     "label": "inkling",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.17,
+    "cacheReadPerMillion": 0.27,
     "releasedAt": 1784325956,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": false,
+    "contextLength": 1048576,
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "inkling",
+    "maxOutputTokens": 262144,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "name": "Inkling"
+  },
+  {
+    "route": "openrouter",
+    "model": "thinkingmachines/inkling-2-mini",
+    "inputPerMillion": 0.02475,
+    "outputPerMillion": 0.099,
+    "provider": "Thinkingmachines",
+    "label": "inkling-2-mini",
+    "source": "openrouter-models",
+    "name": "Inkling 2 Mini",
+    "cacheReadPerMillion": 0.01176,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795227585,
+    "contextLength": 1048576,
+    "maxOutputTokens": 65536,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -35742,7 +48094,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 471859
+          "maximum": 65536
         },
         "presencePenalty": {
           "type": "number"
@@ -35794,22 +48146,257 @@ export const GENERATED_MODELS = [
         }
       }
     },
-    "structuredOutput": false,
-    "contextLength": 1048576,
+    "structuredOutput": "schema",
     "modalities": {
       "input": [
         "text",
-        "image",
-        "audio"
+        "image"
       ],
       "output": [
         "text"
       ]
     },
-    "canonicalId": "inkling",
-    "maxOutputTokens": 471859,
+    "canonicalId": "inkling-2-mini"
+  },
+  {
+    "route": "openrouter",
+    "model": "thinkingmachines/inkling-2-mini:tee",
+    "inputPerMillion": 0.06,
+    "outputPerMillion": 0.24,
+    "provider": "Thinkingmachines",
+    "label": "inkling-2-mini:tee",
+    "source": "openrouter-models",
+    "name": "Inkling 2 Mini",
+    "cacheReadPerMillion": 0.02838,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795227585,
+    "contextLength": 262144,
+    "maxOutputTokens": 65536,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "inkling-2-mini:tee"
+  },
+  {
+    "route": "openrouter",
+    "model": "thinkingmachines/inkling-2-small",
+    "inputPerMillion": 0.19,
+    "outputPerMillion": 1.5,
+    "provider": "Thinkingmachines",
+    "label": "inkling-2-small",
+    "source": "openrouter-models",
+    "name": "Inkling 2 Small",
+    "releasedAt": 1794261847,
+    "contextLength": 1048576,
+    "maxOutputTokens": 40960,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40960
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "inkling-2-small"
+  },
+  {
+    "route": "openrouter",
+    "model": "thinkingmachines/inkling-2-small:tee",
+    "inputPerMillion": 0.3,
+    "outputPerMillion": 1,
+    "provider": "Thinkingmachines",
+    "label": "inkling-2-small:tee",
+    "source": "openrouter-models",
+    "name": "Inkling 2 Small",
+    "cacheReadPerMillion": 0.03,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1794261847,
+    "contextLength": 524288,
+    "maxOutputTokens": 471859,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 471859
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "inkling-2-small:tee"
   },
   {
     "route": "openrouter",
@@ -35899,6 +48486,187 @@ export const GENERATED_MODELS = [
     "canonicalId": "inkling-small",
     "cacheWritePerMillion": 0,
     "cacheWrite1hPerMillion": 0
+  },
+  {
+    "route": "openrouter",
+    "model": "thinkingmachines/inkling-small:batch",
+    "inputPerMillion": 0.36,
+    "outputPerMillion": 0.96,
+    "provider": "Thinkingmachines",
+    "label": "inkling-small:batch",
+    "source": "openrouter-models",
+    "name": "Inkling Small",
+    "cacheReadPerMillion": 0.08,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1785443117,
+    "contextLength": 524288,
+    "maxOutputTokens": 262144,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "max"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": false,
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "inkling-small:batch"
+  },
+  {
+    "route": "openrouter",
+    "model": "tngtech/deepseek-r1t2-chimera",
+    "inputPerMillion": 1,
+    "outputPerMillion": 2.625,
+    "provider": "Tngtech",
+    "label": "deepseek-r1t2-chimera",
+    "source": "openrouter-models",
+    "name": "DeepSeek R1T2 Chimera",
+    "cacheReadPerMillion": 0.02,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1751986985,
+    "contextLength": 131072,
+    "maxOutputTokens": 32768,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "deepseek-r1t2-chimera"
   },
   {
     "route": "openrouter",
@@ -36008,6 +48776,82 @@ export const GENERATED_MODELS = [
       ]
     },
     "canonicalId": "remm-slerp-l2-13b"
+  },
+  {
+    "route": "openrouter",
+    "model": "upstage/solar-mini-4-5",
+    "inputPerMillion": 0.03,
+    "outputPerMillion": 0.12,
+    "provider": "Upstage",
+    "label": "solar-mini-4-5",
+    "source": "openrouter-models",
+    "name": "Solar Mini 4.5",
+    "cacheReadPerMillion": 0.003,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795562304,
+    "contextLength": 524288,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "solar-mini-4-5"
   },
   {
     "route": "openrouter",
@@ -36159,14 +49003,17 @@ export const GENERATED_MODELS = [
   },
   {
     "route": "openrouter",
-    "model": "upstage/solar-pro4",
+    "model": "upstage/solar-pro-4-contributor",
     "inputPerMillion": 0.09,
     "outputPerMillion": 0.36,
     "provider": "Upstage",
-    "label": "solar-pro4",
+    "label": "solar-pro-4-contributor",
     "source": "openrouter-models",
+    "name": "Solar Pro 4 Contributor",
     "cacheReadPerMillion": 0.018,
-    "releasedAt": 1786371636,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795562304,
     "contextLength": 524288,
     "maxOutputTokens": 131072,
     "parameters": {
@@ -36228,9 +49075,96 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
+    "canonicalId": "solar-pro-4-contributor"
+  },
+  {
+    "route": "openrouter",
+    "model": "upstage/solar-pro4",
+    "inputPerMillion": 0.15,
+    "outputPerMillion": 0.6,
+    "provider": "Upstage",
+    "label": "solar-pro4",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.03,
+    "releasedAt": 1786371636,
+    "contextLength": 524288,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "default": "medium"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
     "canonicalId": "solar-pro4",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Solar Pro 4"
   },
   {
     "route": "openrouter",
@@ -36282,7 +49216,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "palmyra-x5"
+    "canonicalId": "palmyra-x5",
+    "name": "Palmyra X5"
   },
   {
     "route": "openrouter",
@@ -36363,7 +49298,8 @@ export const GENERATED_MODELS = [
     },
     "maxOutputTokens": 1800000,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Grok 4.20"
   },
   {
     "route": "openrouter",
@@ -36441,7 +49377,8 @@ export const GENERATED_MODELS = [
     },
     "maxOutputTokens": 1800000,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Grok 4.20 Multi-Agent"
   },
   {
     "route": "openrouter",
@@ -36518,7 +49455,8 @@ export const GENERATED_MODELS = [
     },
     "maxOutputTokens": 900000,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Grok 4.3"
   },
   {
     "route": "openrouter",
@@ -36595,7 +49533,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "grok-4-3:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Grok 4.3"
   },
   {
     "route": "openrouter",
@@ -36674,7 +49613,8 @@ export const GENERATED_MODELS = [
     },
     "maxOutputTokens": 450000,
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Grok 4.5"
   },
   {
     "route": "openrouter",
@@ -36764,17 +49704,193 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "grok-4-6",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "Grok 4.6"
+  },
+  {
+    "route": "openrouter",
+    "model": "x-ai/grok-4.6:batch",
+    "inputPerMillion": 1.6,
+    "outputPerMillion": 4.8,
+    "provider": "xAI",
+    "label": "grok-4.6:batch",
+    "source": "openrouter-models",
+    "name": "Grok 4.6",
+    "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "longContext": {
+      "thresholdTokens": 200000,
+      "inputPerMillion": 3.2,
+      "outputPerMillion": 9.6,
+      "cacheReadPerMillion": 0.8
+    },
+    "releasedAt": 1786548957,
+    "contextLength": 500000,
+    "maxOutputTokens": 450000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 450000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "grok-4-6:batch"
   },
   {
     "route": "openrouter",
     "model": "x-ai/grok-4.7",
-    "inputPerMillion": 1.6,
-    "outputPerMillion": 4.8,
+    "inputPerMillion": 2,
+    "outputPerMillion": 6,
     "provider": "xAI",
     "label": "grok-4.7",
     "source": "openrouter-models",
+    "cacheReadPerMillion": 0.5,
+    "longContext": {
+      "thresholdTokens": 200000,
+      "inputPerMillion": 4,
+      "outputPerMillion": 12,
+      "cacheReadPerMillion": 1
+    },
+    "releasedAt": 1790007541,
+    "contextLength": 500000,
+    "maxOutputTokens": 450000,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 450000
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "default": "high"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "file"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "grok-4-7",
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "name": "Grok 4.7"
+  },
+  {
+    "route": "openrouter",
+    "model": "x-ai/grok-4.7:batch",
+    "inputPerMillion": 1.6,
+    "outputPerMillion": 4.8,
+    "provider": "xAI",
+    "label": "grok-4.7:batch",
+    "source": "openrouter-models",
+    "name": "Grok 4.7",
     "cacheReadPerMillion": 0.4,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
     "longContext": {
       "thresholdTokens": 200000,
       "inputPerMillion": 3.2,
@@ -36842,9 +49958,7 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "grok-4-7",
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "canonicalId": "grok-4-7:batch"
   },
   {
     "route": "openrouter",
@@ -37201,7 +50315,101 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "mimo-v2-6-flash",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "MiMo-V2.6-Flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "xiaomi/mimo-v2.6-flash-mopd",
+    "inputPerMillion": 0.5,
+    "outputPerMillion": 1,
+    "provider": "Xiaomi",
+    "label": "mimo-v2.6-flash-mopd",
+    "source": "openrouter-models",
+    "name": "MiMo-V2.6-Flash-MOPD",
+    "cacheReadPerMillion": 0.05,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1795456634,
+    "contextLength": 1048576,
+    "maxOutputTokens": 32768,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "mimo-v2-6-flash-mopd"
   },
   {
     "route": "openrouter",
@@ -37293,7 +50501,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "mimo-v2-6-pro",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "MiMo-V2.6-Pro"
   },
   {
     "route": "openrouter",
@@ -37378,7 +50587,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "mimo-v2-6-pro-ultraspeed",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "MiMo-V2.6-Pro-UltraSpeed"
   },
   {
     "route": "openrouter",
@@ -37457,12 +50667,12 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "z-ai/glm-4.5-air",
-    "inputPerMillion": 0.13,
-    "outputPerMillion": 0.85,
+    "inputPerMillion": 0.2,
+    "outputPerMillion": 1.1,
     "provider": "Z-ai",
     "label": "glm-4.5-air",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.025,
+    "cacheReadPerMillion": 0.03,
     "releasedAt": 1753471258,
     "parameters": {
       "type": "object",
@@ -37475,18 +50685,6 @@ export const GENERATED_MODELS = [
           "type": "integer",
           "minimum": 1,
           "maximum": 98304
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "temperature": {
           "type": "number",
@@ -37541,7 +50739,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-4-5-air",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 4.5 Air"
   },
   {
     "route": "openrouter",
@@ -37636,12 +50835,12 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "z-ai/glm-4.6",
-    "inputPerMillion": 0.43,
-    "outputPerMillion": 1.75,
+    "inputPerMillion": 0.5,
+    "outputPerMillion": 2,
     "provider": "Z-ai",
     "label": "glm-4.6",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.08,
+    "cacheReadPerMillion": 0.1,
     "releasedAt": 1759235576,
     "parameters": {
       "type": "object",
@@ -37653,7 +50852,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 16384
+          "maximum": 131072
         },
         "presencePenalty": {
           "type": "number"
@@ -37708,8 +50907,8 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 204800,
-    "maxOutputTokens": 16384,
+    "contextLength": 202752,
+    "maxOutputTokens": 131072,
     "modalities": {
       "input": [
         "text"
@@ -37720,7 +50919,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-4-6",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 4.6"
   },
   {
     "route": "openrouter",
@@ -37730,31 +50930,16 @@ export const GENERATED_MODELS = [
     "provider": "Z-ai",
     "label": "glm-4.6v",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.055,
+    "cacheReadPerMillion": 0.05,
     "releasedAt": 1765207462,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
           "maximum": 32768
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "temperature": {
           "type": "number",
@@ -37796,7 +50981,7 @@ export const GENERATED_MODELS = [
         }
       }
     },
-    "structuredOutput": "object",
+    "structuredOutput": false,
     "contextLength": 131072,
     "maxOutputTokens": 32768,
     "modalities": {
@@ -37811,17 +50996,18 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-4-6v",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 4.6V"
   },
   {
     "route": "openrouter",
     "model": "z-ai/glm-4.7",
-    "inputPerMillion": 0.6,
-    "outputPerMillion": 2.2,
+    "inputPerMillion": 0.4,
+    "outputPerMillion": 1.75,
     "provider": "Z-ai",
     "label": "glm-4.7",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.11,
+    "cacheReadPerMillion": 0.08,
     "releasedAt": 1766378014,
     "parameters": {
       "type": "object",
@@ -37888,7 +51074,7 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 204800,
+    "contextLength": 202752,
     "maxOutputTokens": 131072,
     "modalities": {
       "input": [
@@ -37900,7 +51086,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-4-7",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 4.7"
   },
   {
     "route": "openrouter",
@@ -37976,7 +51163,7 @@ export const GENERATED_MODELS = [
       }
     },
     "structuredOutput": "schema",
-    "contextLength": 200000,
+    "contextLength": 131072,
     "maxOutputTokens": 117964,
     "modalities": {
       "input": [
@@ -37986,7 +51173,8 @@ export const GENERATED_MODELS = [
         "text"
       ]
     },
-    "canonicalId": "glm-4-7-flash"
+    "canonicalId": "glm-4-7-flash",
+    "name": "GLM 4.7 Flash"
   },
   {
     "route": "openrouter",
@@ -38075,7 +51263,8 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-5",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5"
   },
   {
     "route": "openrouter",
@@ -38154,12 +51343,12 @@ export const GENERATED_MODELS = [
   {
     "route": "openrouter",
     "model": "z-ai/glm-5.1",
-    "inputPerMillion": 0.9646,
-    "outputPerMillion": 3.0316,
+    "inputPerMillion": 1.95,
+    "outputPerMillion": 6.2,
     "provider": "Z-ai",
     "label": "glm-5.1",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.17914,
+    "cacheReadPerMillion": 0.312,
     "releasedAt": 1775578025,
     "parameters": {
       "type": "object",
@@ -38171,7 +51360,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 131072
+          "maximum": 65535
         },
         "presencePenalty": {
           "type": "number"
@@ -38227,7 +51416,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 204800,
-    "maxOutputTokens": 131072,
+    "maxOutputTokens": 65535,
     "modalities": {
       "input": [
         "text"
@@ -38238,17 +51427,108 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-5-1",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5.1"
+  },
+  {
+    "route": "openrouter",
+    "model": "z-ai/glm-5.1:tee",
+    "inputPerMillion": 1.95,
+    "outputPerMillion": 6.2,
+    "provider": "Z-ai",
+    "label": "glm-5.1:tee",
+    "source": "openrouter-models",
+    "name": "GLM 5.1",
+    "cacheReadPerMillion": 0.312,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1775578025,
+    "contextLength": 202752,
+    "maxOutputTokens": 65535,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "type": "string",
+              "examples": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra"
+              ]
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glm-5-1:tee"
   },
   {
     "route": "openrouter",
     "model": "z-ai/glm-5.2",
-    "inputPerMillion": 0.6496,
-    "outputPerMillion": 2.0416,
+    "inputPerMillion": 0.065,
+    "outputPerMillion": 5.2,
     "provider": "Z-ai",
     "label": "glm-5.2",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.12064,
+    "cacheReadPerMillion": 0.055,
     "releasedAt": 1781631930,
     "parameters": {
       "type": "object",
@@ -38260,7 +51540,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 131072
+          "maximum": 943718
         },
         "presencePenalty": {
           "type": "number"
@@ -38295,6 +51575,7 @@ export const GENERATED_MODELS = [
           "properties": {
             "effort": {
               "enum": [
+                "none",
                 "high",
                 "xhigh"
               ],
@@ -38310,7 +51591,7 @@ export const GENERATED_MODELS = [
     },
     "structuredOutput": "schema",
     "contextLength": 1048576,
-    "maxOutputTokens": 131072,
+    "maxOutputTokens": 943718,
     "modalities": {
       "input": [
         "text"
@@ -38321,19 +51602,198 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-5-2",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5.2"
   },
   {
     "route": "openrouter",
     "model": "z-ai/glm-5.3",
-    "inputPerMillion": 1.4,
-    "outputPerMillion": 4.4,
+    "inputPerMillion": 0.0774,
+    "outputPerMillion": 1.554,
     "provider": "Z-ai",
     "label": "glm-5.3",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.26,
+    "cacheReadPerMillion": 0.0765,
     "releasedAt": 1787086655,
-    "contextLength": 1310720,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glm-5-3",
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5.3"
+  },
+  {
+    "route": "openrouter",
+    "model": "z-ai/glm-5.3-flash",
+    "inputPerMillion": 0.075,
+    "outputPerMillion": 0.25,
+    "provider": "Z-ai",
+    "label": "glm-5.3-flash",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.015,
+    "releasedAt": 1787752741,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glm-5-3-flash",
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5.3 Flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "z-ai/glm-5.3-flash:batch",
+    "inputPerMillion": 0.023,
+    "outputPerMillion": 0.068,
+    "provider": "Z-ai",
+    "label": "glm-5.3-flash:batch",
+    "source": "openrouter-models",
+    "cacheReadPerMillion": 0.009,
+    "releasedAt": 1787752741,
+    "contextLength": 1048576,
     "maxOutputTokens": 943717,
     "parameters": {
       "type": "object",
@@ -38400,182 +51860,6 @@ export const GENERATED_MODELS = [
     "structuredOutput": "schema",
     "modalities": {
       "input": [
-        "text"
-      ],
-      "output": [
-        "text"
-      ]
-    },
-    "canonicalId": "glm-5-3",
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
-  },
-  {
-    "route": "openrouter",
-    "model": "z-ai/glm-5.3-flash",
-    "inputPerMillion": 0.045,
-    "outputPerMillion": 0.6,
-    "provider": "Z-ai",
-    "label": "glm-5.3-flash",
-    "source": "openrouter-models",
-    "cacheReadPerMillion": 0.0285,
-    "releasedAt": 1787752741,
-    "contextLength": 1310720,
-    "maxOutputTokens": 131072,
-    "parameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
-        "maxOutputTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 131072
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
-        "toolChoice": {},
-        "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "topP": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "reasoning": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "effort": {
-              "enum": [
-                "low",
-                "high",
-                "max"
-              ],
-              "default": "max"
-            },
-            "budgetTokens": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        }
-      },
-      "required": [
-        "reasoning"
-      ]
-    },
-    "structuredOutput": "schema",
-    "modalities": {
-      "input": [
-        "text",
-        "image",
-        "video"
-      ],
-      "output": [
-        "text"
-      ]
-    },
-    "canonicalId": "glm-5-3-flash",
-    "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
-  },
-  {
-    "route": "openrouter",
-    "model": "z-ai/glm-5.3-flash:batch",
-    "inputPerMillion": 0.06,
-    "outputPerMillion": 0.2,
-    "provider": "Z-ai",
-    "label": "glm-5.3-flash:batch",
-    "source": "openrouter-models",
-    "cacheReadPerMillion": 0.012,
-    "releasedAt": 1787752741,
-    "contextLength": 1048576,
-    "maxOutputTokens": 131072,
-    "parameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "frequencyPenalty": {
-          "type": "number"
-        },
-        "maxOutputTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 131072
-        },
-        "presencePenalty": {
-          "type": "number"
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "stopSequences": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "temperature": {
-          "type": "number",
-          "minimum": 0
-        },
-        "toolChoice": {},
-        "tools": {},
-        "topK": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "topP": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "reasoning": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "effort": {
-              "enum": [
-                "low",
-                "high",
-                "max"
-              ],
-              "default": "max"
-            },
-            "budgetTokens": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        }
-      },
-      "required": [
-        "reasoning"
-      ]
-    },
-    "structuredOutput": "schema",
-    "modalities": {
-      "input": [
         "text",
         "image",
         "video"
@@ -38586,7 +51870,98 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-5-3-flash:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5.3 Flash"
+  },
+  {
+    "route": "openrouter",
+    "model": "z-ai/glm-5.3-flash:tee",
+    "inputPerMillion": 0.08,
+    "outputPerMillion": 0.5,
+    "provider": "Z-ai",
+    "label": "glm-5.3-flash:tee",
+    "source": "openrouter-models",
+    "name": "GLM 5.3 Flash",
+    "cacheReadPerMillion": 0.012,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1787752741,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glm-5-3-flash:tee"
   },
   {
     "route": "openrouter",
@@ -38596,7 +51971,7 @@ export const GENERATED_MODELS = [
     "provider": "Z-ai",
     "label": "glm-5.3-flashx",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.09,
+    "cacheReadPerMillion": 0.075,
     "releasedAt": 1789744020,
     "contextLength": 1048576,
     "maxOutputTokens": 131072,
@@ -38647,7 +52022,7 @@ export const GENERATED_MODELS = [
         "reasoning"
       ]
     },
-    "structuredOutput": "object",
+    "structuredOutput": "schema",
     "modalities": {
       "input": [
         "text",
@@ -38660,17 +52035,93 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-5-3-flashx",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5.3 FlashX"
+  },
+  {
+    "route": "openrouter",
+    "model": "z-ai/glm-5.3-flashx-legal",
+    "inputPerMillion": 0.37,
+    "outputPerMillion": 1.25,
+    "provider": "Z-ai",
+    "label": "glm-5.3-flashx-legal",
+    "source": "openrouter-models",
+    "name": "GLM 5.3 FlashX Legal",
+    "cacheReadPerMillion": 0.075,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1793626154,
+    "contextLength": 1048576,
+    "maxOutputTokens": 131072,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glm-5-3-flashx-legal"
   },
   {
     "route": "openrouter",
     "model": "z-ai/glm-5.3-prime",
-    "inputPerMillion": 2.8,
-    "outputPerMillion": 8.8,
+    "inputPerMillion": 1.68,
+    "outputPerMillion": 5.28,
     "provider": "Z-ai",
     "label": "glm-5.3-prime",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.56,
+    "cacheReadPerMillion": 0.336,
     "releasedAt": 1790199651,
     "contextLength": 1000000,
     "maxOutputTokens": 131072,
@@ -38747,20 +52198,21 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-5-3-prime",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5.3 Prime"
   },
   {
     "route": "openrouter",
     "model": "z-ai/glm-5.3:batch",
-    "inputPerMillion": 0.45,
-    "outputPerMillion": 2,
+    "inputPerMillion": 0.28,
+    "outputPerMillion": 1.249,
     "provider": "Z-ai",
     "label": "glm-5.3:batch",
     "source": "openrouter-models",
-    "cacheReadPerMillion": 0.1,
+    "cacheReadPerMillion": 0.061,
     "releasedAt": 1787086655,
     "contextLength": 1048576,
-    "maxOutputTokens": 131072,
+    "maxOutputTokens": 943717,
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -38771,7 +52223,7 @@ export const GENERATED_MODELS = [
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 131072
+          "maximum": 943717
         },
         "presencePenalty": {
           "type": "number"
@@ -38834,7 +52286,158 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-5-3:batch",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5.3"
+  },
+  {
+    "route": "openrouter",
+    "model": "z-ai/glm-5.3:tee",
+    "inputPerMillion": 1.8,
+    "outputPerMillion": 5.75,
+    "provider": "Z-ai",
+    "label": "glm-5.3:tee",
+    "source": "openrouter-models",
+    "name": "GLM 5.3",
+    "cacheReadPerMillion": 0.45,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1787086655,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "toolChoice": {},
+        "tools": {},
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glm-5-3:tee"
+  },
+  {
+    "route": "openrouter",
+    "model": "z-ai/glm-5.4",
+    "inputPerMillion": 1.4,
+    "outputPerMillion": 4.4,
+    "provider": "Z-ai",
+    "label": "glm-5.4",
+    "source": "openrouter-models",
+    "name": "GLM 5.4",
+    "cacheReadPerMillion": 0.26,
+    "cacheWritePerMillion": 0,
+    "cacheWrite1hPerMillion": 0,
+    "releasedAt": 1796186836,
+    "contextLength": 1048576,
+    "maxOutputTokens": 943718,
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frequencyPenalty": {
+          "type": "number"
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 943718
+        },
+        "presencePenalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stopSequences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "toolChoice": {},
+        "tools": {},
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "topP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effort": {
+              "enum": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default": "max"
+            },
+            "budgetTokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "reasoning"
+      ]
+    },
+    "structuredOutput": "schema",
+    "modalities": {
+      "input": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output": [
+        "text"
+      ]
+    },
+    "canonicalId": "glm-5-4"
   },
   {
     "route": "openrouter",
@@ -38910,6 +52513,7 @@ export const GENERATED_MODELS = [
     },
     "canonicalId": "glm-5v-turbo",
     "cacheWritePerMillion": 0,
-    "cacheWrite1hPerMillion": 0
+    "cacheWrite1hPerMillion": 0,
+    "name": "GLM 5V Turbo"
   }
 ] as const satisfies readonly ModelInfoInterface[];

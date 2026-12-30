@@ -25,7 +25,7 @@ const fixed = (name: string, rows: ModelInfoInterface[], extra: Partial<CatalogS
 describe("parseOpenRouterModels", () => {
   const json = JSON.stringify({
     data: [
-      { id: "anthropic/claude-opus-4.8", created: 1730000000, pricing: { prompt: "0.000005", completion: "0.000025", input_cache_read: "0.0000005", input_cache_write: "0.00000625" } },
+      { id: "anthropic/claude-opus-4.8", name: "Anthropic: Claude Opus 4.8", created: 1730000000, pricing: { prompt: "0.000005", completion: "0.000025", input_cache_read: "0.0000005", input_cache_write: "0.00000625" } },
       { id: "openai/gpt-4.1-mini", pricing: { prompt: "0.0000004", completion: "0.0000016" } },
       { id: "some/dynamic-model", pricing: { prompt: "-1", completion: "-1" } }, // unavailable -> dropped
       { id: "broken", pricing: null }, // no pricing -> dropped
@@ -45,6 +45,7 @@ describe("parseOpenRouterModels", () => {
       releasedAt: 1730000000, // captured from `created`
       provider: "Anthropic", // vendor slug → display name
       label: "claude-opus-4.8", // vendor/ prefix dropped
+      name: "Claude Opus 4.8", // whose it is dropped
       canonicalId: "claude-opus-4-8", // dots→hyphens: collapses onto the native `claude-opus-4-8` row
       source: "openrouter-models",
     });
@@ -52,6 +53,14 @@ describe("parseOpenRouterModels", () => {
     expect(byId["openai/gpt-4.1-mini"]?.releasedAt).toBeUndefined(); // no `created` → unset
     expect(byId["some/dynamic-model"]).toBeUndefined(); // -1 dropped
     expect(byId["broken"]).toBeUndefined();
+  });
+
+  it("keeps a name without how it is served, and one whose brackets are its own whole", () => {
+    const priced = { pricing: { prompt: "0.000001", completion: "0.000001" } };
+    const rows = parseOpenRouterModels(
+      JSON.stringify({ data: [{ id: "x/a:batch", name: "X: A 1 (batch)", ...priced }, { id: "openai/gpt-4o-2024-08-06", name: "OpenAI: GPT-4o (2024-08-06)", ...priced }, { id: "x/b", ...priced }] }),
+    );
+    expect(rows.map((r) => r.name)).toEqual(["A 1", "GPT-4o (2024-08-06)", undefined]);
   });
 
   it("reads the 1-hour cache write and the long-context tier", () => {
