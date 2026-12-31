@@ -465,6 +465,22 @@ export class GitLabProvider implements ForgeProvider, ForgeReviews {
   }
 
   /**
+   * The protected branches and patterns (`release-*`). An account that may not read the rules is told by
+   * each branch whether it is protected, so those are read instead — the names, without the patterns.
+   */
+  async protectedBranches(project: string): Promise<string[]> {
+    const what = `listing the protected branches of ${project}`;
+    const at = `/projects/${encodeURIComponent(project)}`;
+    const names = (rows: unknown[]): string[] => rows.map((row) => asText(asRecord(row)["name"])).filter((name) => name !== "");
+    try {
+      return names(await this.pages(`${at}/protected_branches`, what));
+    } catch (error) {
+      if (!(error instanceof ForgeError) || (error.status !== 403 && error.status !== 404)) throw error;
+      return names((await this.pages(`${at}/repository/branches`, what)).filter((row) => asRecord(row)["protected"] === true));
+    }
+  }
+
+  /**
    * The discussions, flattened — the same reading `read` makes of them (a lone note with no position
    * is a general comment; everything else is a thread), without the member lookups a settlement
    * needs and a list of what was said does not.

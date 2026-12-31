@@ -92,6 +92,16 @@ describe("GitHub", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("lists the protected branches GitHub names", async () => {
+    const asked: string[] = [];
+    const provider = forgeProvider(GITHUB, "good", { isOwn, http: async (request) => {
+      asked.push(request.url);
+      return { status: 200, headers: {}, body: [{ name: "trunk", protected: true }, { name: "release/2.0", protected: true }] };
+    } });
+    expect(await provider.protectedBranches?.("cli/cli")).toEqual(["trunk", "release/2.0"]);
+    expect(asked).toEqual(["https://api.github.com/repos/cli/cli/branches?protected=true&per_page=100"]);
+  });
+
   it("lists every branch, page after page", async () => {
     expect(await github().branches("cli/cli")).toEqual([
       { name: "trunk", head: "aaaa000000000000000000000000000000000009" },
@@ -177,6 +187,17 @@ describe("GitLab", () => {
     expect(summary).toMatchObject({ number: 7429, state: "merged", targetBranch: "main", head: "8eee49006c0d827d27228bac5ec8078d86e3354e" });
     const missing = (await gitlab().mergeRequest(RUNNER, 404).catch((e: unknown) => e)) as ForgeError;
     expect(missing.status).toBe(404);
+  });
+
+  it("lists the protected branches and patterns — or, where the rules may not be read, the branches marked protected", async () => {
+    const answering = (rules: number) =>
+      forgeProvider(GITLAB, "good", { isOwn, http: async (request) => {
+        if (request.url.includes("/protected_branches")) return { status: rules, headers: {}, body: rules === 200 ? [{ name: "main" }, { name: "release-*" }] : {} };
+        return { status: 200, headers: {}, body: [{ name: "main", protected: true }, { name: "wip", protected: false }] };
+      } });
+    expect(await answering(200).protectedBranches!(RUNNER)).toEqual(["main", "release-*"]);
+    expect(await answering(403).protectedBranches!(RUNNER)).toEqual(["main"]);
+    await expect(answering(500).protectedBranches!(RUNNER)).rejects.toThrow(/protected branches/);
   });
 
   it("lists every branch, following x-next-page", async () => {

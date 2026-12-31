@@ -541,6 +541,12 @@ export class GitHubProvider implements ForgeProvider, ForgeReviews {
     return rows.map((row) => ({ name: asText(asRecord(row)["name"]), head: asText(asRecord(asRecord(row)["commit"])["sha"]) }));
   }
 
+  /** The branches a protection rule or a ruleset covers, as GitHub works them out: by name, since reading the rules themselves takes an admin. */
+  async protectedBranches(project: string): Promise<string[]> {
+    const rows = await this.listed(`/repos/${project}/branches?protected=true&per_page=100`, `listing the protected branches of ${project}`);
+    return rows.map((row) => asText(asRecord(row)["name"])).filter((name) => name !== "");
+  }
+
   /**
    * `GET /user/installations`: where the GitHub App this token signed in through is installed, of the
    * accounts the person can see, and whether each install covers every repository. Only a GitHub App's

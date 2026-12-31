@@ -514,6 +514,8 @@ export interface ForgeProvider {
   mergeRequest(project: string, number: number): Promise<MergeRequestSummary>;
   /** Every branch and its head. */
   branches(project: string): Promise<ForgeBranch[]>;
+  /** The branches the forge protects, by name — or by pattern (`release-*`), where it keeps them so. */
+  protectedBranches?(project: string): Promise<string[]>;
   /** The repositories the signed-in account can reach, most recently changed first (Open's project list). */
   repositories?(query?: { search?: string; limit?: number }): Promise<ForgeRepository[]>;
   /** One file's text at a ref, or undefined when it is not there (a setup file read before cloning). */
