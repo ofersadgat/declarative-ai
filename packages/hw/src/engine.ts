@@ -120,7 +120,8 @@ import { fieldDependencies, fieldsView, materializeFields } from "./fields.js";
 import { bindIntoSlots } from "./loader.js";
 import { childrenReadBy } from "./validate.js";
 import { EVENT_NAMESPACE, hasDefault, literalPermissions, SCRIPT_CODE_INPUT, SCRIPT_CONTROL, SCRIPT_FILE_INPUT, SCRIPT_FUNCTION, SPAWN_DEFAULTS, type HostedEachKind, type LiteralPermissions, type LoadedField, type SpawnFields } from "./format.js";
-import { hasScriptContext, INPUT_FUNCTION, loadScriptContext, runWithScriptHost, type AgentOptions, type ElementFunction, type InputOptions, type LlmCall, type ScriptHost } from "./scriptHooks.js";
+import { waitUntil } from "./duration.js";
+import { hasScriptContext, INPUT_FUNCTION, loadScriptContext, runWithScriptHost, SLEEP_FUNCTION, sleepUntil, type AgentOptions, type ElementFunction, type InputOptions, type LlmCall, type ScriptHost } from "./scriptHooks.js";
 import { elementVars, isUiElement, isUiVarProp, type JournaledDrawing, type UiElement } from "./uiElement.js";
 import { baseStateIdOf, versionedSource, versionedStateId, versionedStates, versionHashOf, versionOfStateId, VERSION_CHILD, withVersionMount, type OfferedVersion, type VersionSource } from "./versions.js";
 import { agentCall, answerOf, lowerLlmCall, ScriptCallError, ScriptRunState, ScriptSegments, withSessionOf, type LoweredCall, type ScriptModuleOptions } from "./scriptRun.js";
@@ -6573,7 +6574,7 @@ export class WorkflowEngine {
       const site = run.site(kind);
       if (run.recordAt(site) === undefined) emit(site);
     };
-    const recordedValue = (kind: "now" | "random", compute: () => number): number => {
+    const recordedValue = (kind: "now" | "random" | "sleep", compute: () => number): number => {
       const site = run.site(kind);
       const recorded = run.recordAt(site);
       if (recorded !== undefined && typeof recorded.value === "number") return recorded.value;
@@ -6593,6 +6594,9 @@ export class WorkflowEngine {
       llm: (call, schema) => held((h) => this.scriptCall(instance, run, call, schema, h)),
       agent: (prompt, options, schema) => held((h) => this.scriptCall(instance, run, agentCall(prompt, options as AgentOptions, this.segments.agentDefaults), schema, h)),
       input: (options) => held((h) => this.scriptInput(instance, run, options, h)),
+      // When it ends is recorded as it begins, as `now()` is — so a run taken up again wakes at the
+      // moment it was going to, however long it was stopped.
+      sleep: (options) => this.scriptSleep(instance, run, recordedValue("sleep", () => sleepUntil(options, this.clock.now())), options.label),
       workflow: (ref, args) => this.scriptWorkflow(instance, run, ref, args),
       call: (ref, args) => held((h) => this.scriptRegistryCall(instance, run, ref, args, h)),
       present: (target, config) => {
@@ -6739,6 +6743,31 @@ export class WorkflowEngine {
     const { label, ...args } = options;
     const op = desugarOperation({ function: INPUT_FUNCTION, args: args as Record<string, JsonValue> }, instance.stateId);
     return this.scriptDispatch(instance, run, { op, env: { ...(environmentOf(instance.def) ?? {}) }, unwrap: false, hasFailureValue: false, isolated: false, label: typeof label === "string" ? label : "input()" }, holder);
+  }
+
+  /**
+   * One `sleep()` from a script (SCRIPTS.md §17): the host's registered `sleep`, dispatched and recorded
+   * like any call — or, where the host registered none, waited out here.
+   */
+  private async scriptSleep(instance: Instance, run: ScriptRunState, until: number, label: string | undefined): Promise<void> {
+    const said = label ?? "sleep()";
+    if (this.config.registry.functions.has(SLEEP_FUNCTION)) {
+      const op = desugarOperation({ function: SLEEP_FUNCTION, args: { until: new Date(until).toISOString() } }, instance.stateId);
+      await this.scriptDispatch(instance, run, { op, env: { ...(environmentOf(instance.def) ?? {}) }, unwrap: false, hasFailureValue: false, isolated: false, label: said });
+      return;
+    }
+    const site = run.site("slept");
+    if (run.recordAt(site) !== undefined) return run.release(site);
+    // Nothing runs while it waits, as while it waits on a call: see `untilClosed`.
+    this.activeSegments--;
+    let came: boolean;
+    try {
+      came = await waitUntil(until, instance.abort.signal, () => this.clock.now());
+    } finally {
+      this.activeSegments++;
+    }
+    if (!came) throw new ScriptCallError({ classification: "canceled", reason: "the run was stopped while it slept" });
+    this.emit({ type: "script.call.settled", instanceId: instance.id, stateId: instance.stateId, site, label: said, outcome: "value", value: null });
   }
 
   /**

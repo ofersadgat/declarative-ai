@@ -312,6 +312,8 @@ An author who wants one value twice keeps it in a variable.
 | a call buried in an expression | lifted into a statement of its own, with everything JavaScript evaluates before it held in a temporary, so evaluation order is kept exactly |
 | a helper that makes a call | INLINED where it is called, once per call of it; a generic one with its caller's `T` substituted. A helper that calls itself is refused. |
 | an `if`, a loop or a `switch` around calls | rules between the call states, forward or backward, as §6.2 |
+| `try { … } finally` around a call | ONE copy of the `finally`, entered by every way out of the `try` and its `catch` — off the end, a throw, a `return`, a `break` or `continue` — each noting which way it was; the `finally` ends by going on that way, and one of its own `return`s, `break`s or throws wins, as in JavaScript |
+| `await sleep("2 days")`, `await sleep({ until })` | a state `sleep`, over at the moment it named when it began (§17) |
 | `try { … } catch` around a call | a rule on the call's mount that handles its failure, named `catch`, entering the state the `catch` block compiled to with the error (`.children.<call>.failure`); the variables are in the scope, as the failed call left them (§8) |
 | a promise stored and awaited later (`const p = llm(…); …; await p`) | the call, made where it is written, as if awaited there |
 
@@ -326,7 +328,19 @@ inputs, and a write to one was refused.)
 Generated states are real states. They show on the phase's sub-board, resume like any other, and
 carry the source line they came from (§12), but no name the author wrote refers to them.
 
-**What the cut refuses**, each at its line with the way out: a `finally` around a cut; a `for…in` or
+**Naming a step.** (Built, 2026-12-30.) A call's `label` keys its state as a phase's title does:
+`llm("…", { label: "Draft" })` is the state `draft`, and the next call of that label `draft_2`. The key
+says which step it is in every version of the script, where `call_<n>` says only how many calls are
+written above it, so labelled steps keep matching across an edit (§17.2). A label written as a template
+is shown as written and keyed by its fixed text (`` `review:${file}` `` is `review`). One that is all
+computed is a warning, and names nothing. A name the compiler makes itself, or a phase's, is numbered.
+
+**`finally`.** (Built, 2026-12-30.) An error it lets through is the very error when nothing cuts the
+`finally`. Across a cut it is what a scope can keep of one: its name, message, and the fields that have a
+wire form. A run that is STOPPED in the `try` does not run it. A stopped run can be resumed, and is then
+still in the `try`.
+
+**What the cut refuses**, each at its line with the way out: a `for…in` or
 `for await` that is cut; a call in a `for` loop's condition or step, a `do…while` condition, or a
 `case` label; a fan-out over a list made elsewhere (`parallel(thunks)`); a callback that is neither
 written in place nor a helper's name; a recursive helper that makes a call. A `for…of` that is cut
@@ -545,7 +559,7 @@ p })`).
 | `effort` | `config.reasoning.effort`, fitted to the model (`fitReasoning`) |
 | `isolation: "worktree"` | `workspace: null`, a fresh private bundle. What that is (a worktree) is the host's decision. |
 | `agentType` | `config.configRef`: a named configuration, which is what "a kind of agent" is under route binding |
-| `label` | the call's display label |
+| `label` | the call's display label, and its step's key (§7) |
 | `phase` | a display group only (§6.1) |
 | anything else | the same-named `LlmOperation` field |
 
@@ -678,7 +692,7 @@ out.
 | `phase(title)` | a state boundary (§6), not a display group. The code runs the same way. |
 | `meta.phases` | descriptions of the compiled children (§6.5) |
 | `phase()` inside a function, a `parallel` thunk or a `pipeline` stage | **refused**: only the script's own control flow moves the phase |
-| a `finally`, a `for…in` or a `for await` around a cut | **refused** (§7) |
+| a `for…in` or a `for await` around a cut | **refused** (§7) |
 | a value with no heap form (closure, class instance, pending promise) live across a cut | **refused** (§8) |
 | a fan-out element that writes an outer variable (`"calls"`) | assigns it, as a callback does (§7, §8) |
 | `workflow(x)` with a computed `x` | **refused** in every mode (§10) |
@@ -761,6 +775,11 @@ out.
   rather than asking again; a host that registered none fails it plainly. It resolves the message
   (`{ text, files?, settings? }`), `{ idle: true }` once `idle` elapses, or `null` when the run is ended.
   In `"calls"` mode it is a cut of its own.
+- **`sleep(how long)`, `sleep({ until })`** (built, 2026-12-30) waits, as a step of their own in `"calls"`
+  mode. A length is `"2 days"`, `"1h 30m"` or a number of seconds; a moment is an ISO date or a number of
+  milliseconds. Durable, it is the host's registered function (`SLEEP_FUNCTION`) when there is one, and
+  the engine's own timer when not. Its end is worked out from when the step BEGAN, so a run taken up again
+  after a restart wakes when it was going to. Under the standalone host it is a timer, gone with the process.
 - **`llm({ …, withSession: true })`** resolves `{ value, session }`: the answer, and the position the call
   ENDED at, which the next call continues from (`session: turn.session`) or forks. `T` is still the value's
   contract — the compiler reads it off `value` — so the model is asked for `T`, never for the pair. Where

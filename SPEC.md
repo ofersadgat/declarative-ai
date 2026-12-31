@@ -3212,7 +3212,8 @@ the rest of this specification relies on.
   §7.5, that may call `llm()`), `"state"` (one state whose operation is the whole body, Claude's
   execution model), `"phases"` (a child state per `phase()`), and `"calls"`, the default under a
   workflows root: a state per phase and, inside each, a state per NON-DETERMINISTIC call — `llm()`,
-  `agent()`, a called state, a registered function, `now()`, `random()`. No state makes more than one.
+  `agent()`, a called state, a registered function, `now()`, `random()`, `sleep()`. No state makes more
+  than one. A call's `label` keys its state; without one it is `call_<n>`.
 - **The output is ordinary.** Control flow becomes rules (§3.3), a variable that lives across a cut
   is declared in the scope it belongs to (§4.8; SCRIPTS.md §8 — built 2026-12-11, replacing the wire
   each such variable became), a

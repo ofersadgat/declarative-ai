@@ -9,6 +9,7 @@ export {
   llm,
   agent,
   input,
+  sleep,
   parallel,
   pipeline,
   phase,
@@ -26,6 +27,8 @@ export {
   installStandaloneHost,
   standaloneHost,
   INPUT_FUNCTION,
+  SLEEP_FUNCTION,
+  sleepUntil,
   type AgentHook,
   type AgentOptions,
   type InputAnswer,
@@ -36,6 +39,8 @@ export {
   type RenderConfig,
   type RendererRef,
   type ScriptHost,
+  type SleepOptions,
   type WithSession,
 } from "./scriptHooks.js";
+export { DURATION_FORM, durationMs, MAX_TIMER_MS, momentMs, waitUntil } from "./duration.js";
 export type { SessionRef } from "./session.js";

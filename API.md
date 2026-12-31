@@ -3096,13 +3096,17 @@ gains `scriptDefaults` (the literal environment chain a script's `llm()` calls i
 host's approval gate and freeze. `LimitsDecl` gains `budget` (USD); `ChildDecl`/`LoadedChild` gain `called` — a mount a script calls, whose inputs
 each call hands over and the validator does not require wired — and `failureValue` (above).
 
-In `"calls"` mode each non-deterministic call is a state of its own: `<machine>/call_<n>`, whose operation is
-the LIST `[the call, the code after it]` — a first-class prompt op when `llm()`'s options can be read at
+In `"calls"` mode each non-deterministic call is a state of its own: `<machine>/call_<n>`, or
+`<machine>/<label>` when the call has a `label`, whose operation is the LIST `[the call, the code after it]` — a first-class prompt op when `llm()`'s options can be read at
 compile time (a computed option is a typed input of the state, `{ $expr: ".inputs.model_<n>" }`), else a
 `$script` call — a mount per called state (`<name>_<n>`, `called: true`), and a fan-out as an `each` mount
 of `<machine>/map_<n>` (`async`, `failureValue: null` for `parallel`/`pipeline`) followed by `after_<n>`. A
 rule that catches a call's failure reads what the failed state was handed and how it failed:
 `.children.<key>.inputs.<name>` and `.children.<key>.failure` join the ref vocabulary (SPEC §6.1).
+
+`sleep(duration)` and `sleep({ until })` are a hook of `./script`; a host serves it by registering
+`SLEEP_FUNCTION`, handed the moment to wake, and the engine waits by its own timer where none is. `durationMs`,
+`momentMs`, `waitUntil` and `MAX_TIMER_MS` are exported for such a host.
 
 Journal: `script.call.settled { site, label?, phase?, outcome, value?, failure?, costUsd? }` for every
 call a script's code makes (`site` is `<content hash>#<ordinal>`), `script.log` and `script.phase` (both

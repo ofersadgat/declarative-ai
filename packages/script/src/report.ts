@@ -113,7 +113,7 @@ export interface ScriptReport {
   callStarted(call: ReportedCall): void;
   callSettled(id: string, outcome: ReportedOutcome): Promise<void>;
   approve(id: string, request: { toolName: string; input: unknown }): Promise<ReportedApproval>;
-  note(kind: "phase" | "log" | "input" | "workflow", detail: Record<string, JsonValue>): void;
+  note(kind: "phase" | "log" | "input" | "sleep" | "workflow", detail: Record<string, JsonValue>): void;
   end(outcome: { value: unknown } | { error: string }): Promise<void>;
   /** Let go of the connection — after `end`, or instead of it. */
   close(): void;

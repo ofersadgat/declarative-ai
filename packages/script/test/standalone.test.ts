@@ -124,6 +124,15 @@ console.log(JSON.stringify({ out, lines }));
     expect(lines).toEqual([expect.stringMatching(/running a newer version/)]);
   });
 
+  it("waits out sleep(), and says until when", async () => {
+    const said: string[] = [];
+    const host = createStandaloneHost({ read: async () => null, write: (line) => void said.push(line) });
+    const began = Date.now();
+    await host.sleep!({ for: "60ms" });
+    expect(Date.now() - began).toBeGreaterThanOrEqual(55);
+    expect(said.join("\n")).toMatch(/sleeping until/);
+  });
+
   it("resolves input() idle when nobody answers in time, and null at the end of input", async () => {
     const host = createStandaloneHost({ read: () => new Promise(() => undefined), write: () => undefined });
     expect(await host.input!({ idle: "20ms" })).toEqual({ idle: true });

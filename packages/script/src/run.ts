@@ -88,6 +88,11 @@ export function createDiscoveringHost(options: StandaloneOptions & { env?: NodeJ
       if (h.input === undefined) throw new Error("this host reads no input");
       return h.input(opts);
     },
+    sleep: async (opts) => {
+      const h = await host();
+      if (h.sleep === undefined) throw new Error("this host cannot wait");
+      return h.sleep(opts);
+    },
     workflow: async (ref, args) => (await host()).workflow(ref, args),
     call: async (ref, args) => (await host()).call(ref, args),
     recorded: async (name, fn) => (await host()).recorded(name, fn),

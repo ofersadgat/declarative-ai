@@ -41,6 +41,7 @@
  * sees the variable's latest value rather than the iteration's; that is the one semantic difference
  * hoisting makes.
  */
+import { DURATION_FORM, durationMs } from "./duration.js";
 import { sha256Hex } from "@declarative-ai/exec";
 import type { JsonSchema, JsonValue } from "@declarative-ai/json";
 import type * as TS from "typescript";
@@ -252,9 +253,12 @@ interface CallSite {
    * The call state's KEY, when it is not `call_<id>`: an `input()` is `input` (then `input_2`, …, in the
    * order they are written) so that the same wait has the same state in every version of the script —
    * adding a call elsewhere renumbers the others, and a running program switches to a newer version at
-   * a state the two versions share (SCRIPTS.md §17.1).
+   * a state the two versions share (SCRIPTS.md §17.1). A call with a `label` of its own is keyed by it
+   * ({@link CallSite.named}), once the whole script is known.
    */
   key?: string;
+  /** What the call's own `label` says it is called — what its state's key is made from (SCRIPTS.md §7). */
+  named?: string;
   /** `script`: the call, as code over `$v._call`. */
   script?: string;
   /**
@@ -296,6 +300,25 @@ interface Handler {
   id: number;
   block: number;
   param?: string;
+  /** The way into a `finally`: what it catches is thrown again after, so it keeps where it was thrown. */
+  rethrows?: boolean;
+}
+
+/**
+ * A `try … finally` being lowered (SCRIPTS.md §7). Every way out of the `try` and its `catch` — running
+ * off the end, a throw, a `return`, a `break` or `continue` out of it — enters ONE copy of the
+ * `finally` through a block of its own, which records which way it was; the `finally` ends by going on
+ * that way. Which way, and with what, are variables like any other: they outlive a cut inside it.
+ */
+interface FinallyFrame {
+  /** The jump targets, and the `try`s, around it: a jump to one of those leaves through the `finally`. */
+  loopDepth: number;
+  handlerDepth: number;
+  line: number;
+  /** The variable a `return`'s value waits in. */
+  value: string;
+  returns?: number;
+  jumps: Array<{ block: number; target: number; loop: number }>;
 }
 
 /** A fan-out's element — the machine one item runs — or a `.tsx` script's HANDLER (SCRIPTS.md §19). */
@@ -330,7 +353,7 @@ const UI_SPECIFIERS: ReadonlySet<string> = new Set(["react", "react/jsx-runtime"
 const UI_QUESTION = "get_ui_submit_value";
 
 /** The hooks an element expression or a component may not call: each is the run's, in the engine. */
-const ENGINE_HOOKS: ReadonlySet<string> = new Set(["llm", "agent", "input", "now", "random", "interruptSignal", "workflow", "renderUI", "untilClosed", "call", "recorded", "phase", "log", "parallel", "pipeline"]);
+const ENGINE_HOOKS: ReadonlySet<string> = new Set(["llm", "agent", "input", "sleep", "now", "random", "interruptSignal", "workflow", "renderUI", "untilClosed", "call", "recorded", "phase", "log", "parallel", "pipeline"]);
 
 type Terminator =
   | { kind: "goto"; to: number }
@@ -384,6 +407,11 @@ interface Hoisted {
   /** The machine the script DECLARES it in — absent for the compiler's own temporaries, which belong where they are used. */
   machine?: number;
 }
+
+/** How a `finally` was entered, when its `try` did not simply end: and a jump's, counting up. */
+const THROWN = 1;
+const RETURNED = 2;
+const JUMPED = 3;
 
 /** Names that are the continuation's, never a variable's. */
 const CONTROL_NAMES: ReadonlySet<string> = new Set([...Object.values(SCRIPT_CONTROL), "_call", "_result", "_error", "_error_session", "_items", "_args", "_bound"]);
@@ -443,6 +471,7 @@ class Compiler {
   machine = 0;
   private loops: LoweredLoop[] = [];
   private handlers: Handler[] = [];
+  private finallies: FinallyFrame[] = [];
   private handlerCount = 0;
   private pendingLabels: string[] = [];
 
@@ -1952,7 +1981,7 @@ class Compiler {
     const callee = unwrap(ts, call.expression);
     if (ts.isIdentifier(callee)) {
       const hook = this.hookOf(callee);
-      if (hook === "llm" || hook === "agent" || hook === "input" || hook === "now" || hook === "random" || hook === "interruptSignal" || hook === "workflow" || hook === "untilClosed") return true;
+      if (hook === "llm" || hook === "agent" || hook === "input" || hook === "sleep" || hook === "now" || hook === "random" || hook === "interruptSignal" || hook === "workflow" || hook === "untilClosed") return true;
       if (hook === "parallel" || hook === "pipeline") return call.arguments.some((a) => this.hasCut(a, true));
       const imported = this.importedAs(callee);
       if (imported !== undefined) return imported.kind === "state" || imported.kind === "prompt" || imported.kind === "registry" || imported.kind === "operation";
@@ -2385,16 +2414,18 @@ class Compiler {
       // A real prompt state where its options can be read — so the call is a turn in its conversation
       // the way an authored one is, journaled with the position it ended at — else code, paired by the host.
       const plan = this.promptPlan(args.values, typed, call, pre, true);
-      partial = plan ?? { kind: "script", label: this.labelOf(args.values, "llm"), call: array, script: `$rt.llm${withOutput(typed)}(...$v._call.args)`, resultSchema: withSessionSchema(typed ?? ({ type: "string" } as JsonSchema)), withSession: true };
+      partial = plan ?? { kind: "script", ...this.labelOf(args.values, "llm"), call: array, script: `$rt.llm${withOutput(typed)}(...$v._call.args)`, resultSchema: withSessionSchema(typed ?? ({ type: "string" } as JsonSchema)), withSession: true };
     } else if (hook === "llm") {
       const plan = this.promptPlan(args.values, typed, call, pre);
-      partial = plan ?? { kind: "script", label: this.labelOf(args.values, "llm"), call: array, script: `$rt.llm${withOutput(typed)}(...$v._call.args)`, resultSchema: typed ?? ({ type: "string" } as JsonSchema) };
+      partial = plan ?? { kind: "script", ...this.labelOf(args.values, "llm"), call: array, script: `$rt.llm${withOutput(typed)}(...$v._call.args)`, resultSchema: typed ?? ({ type: "string" } as JsonSchema) };
     } else if (hook === "input") {
       // A person's message, `{ idle: true }`, or `null` when they end the run: any of the three crosses.
-      partial = { kind: "script", label: this.labelOf(args.values, "input"), call: array, script: `$rt.input(...$v._call.args)`, resultSchema: {} as JsonSchema, key: "input" };
+      partial = { kind: "script", ...this.labelOf(args.values, "input"), call: array, script: `$rt.input(...$v._call.args)`, resultSchema: {} as JsonSchema, key: "input" };
+    } else if (hook === "sleep") {
+      partial = { kind: "script", ...this.sleepLabel(args.values[0]), call: array, script: `$rt.sleep(...$v._call.args)`, resultSchema: {} as JsonSchema };
     } else if (hook === "agent") {
       const schema = typed ?? this.optionSchema(args.values[1]);
-      partial = { kind: "script", label: this.labelOf(args.values, "agent"), call: array, script: `$rt.agent${withOutput(typed)}(...$v._call.args)`, ...(schema !== undefined ? { resultSchema: schema } : {}) };
+      partial = { kind: "script", ...this.labelOf(args.values, "agent"), call: array, script: `$rt.agent${withOutput(typed)}(...$v._call.args)`, ...(schema !== undefined ? { resultSchema: schema } : {}) };
     } else if (hook === "now" || hook === "random") {
       partial = { kind: "script", label: `${hook}()`, call: array, script: `$rt.${hook}()`, resultSchema: { type: "number" } as JsonSchema };
     } else if (hook === "untilClosed") {
@@ -2484,7 +2515,7 @@ class Compiler {
     const inputVars: Record<string, string> = {};
     const held: TS.Statement[] = [];
     let output: Record<string, unknown> | undefined;
-    let label: string | undefined;
+    let named: { label: string; name?: string } | undefined;
     // A computed option is a typed variable the call state takes as an input, and the field reads it.
     const knob = (name: string, value: TS.Expression): void => {
       const literal = this.staticValue(value, true);
@@ -2507,8 +2538,7 @@ class Compiler {
         if (value === null || typeof value !== "object" || Array.isArray(value)) throw this.error(valueOf, "an llm() call's `output` must be known when compiling — a literal, or a constant");
         output = value as Record<string, unknown>;
       } else if (name === "label") {
-        const value = this.staticValue(valueOf, true);
-        if (typeof value === "string") label = value;
+        named = this.nameFrom(valueOf);
       } else if (name === "phase") continue;
       else if (name === "failureValue") return undefined;
       else if (name === "withSession") continue; // read by the caller: `paired`
@@ -2549,7 +2579,8 @@ class Compiler {
     const resultSchema = (text ? { type: "string" } : (schema ?? {})) as JsonSchema;
     return {
       kind: "prompt",
-      label: label ?? this.labelOf([prompt], "llm"),
+      label: named?.label ?? this.labelOf([prompt], "llm").label,
+      ...(named?.name !== undefined ? { named: named.name } : {}),
       call: f.createObjectLiteralExpression([f.createPropertyAssignment("prompt", prompt)]),
       op,
       inputVars,
@@ -2898,18 +2929,53 @@ class Compiler {
     return value !== null && typeof value === "object" && !Array.isArray(value) ? ((value as { schema?: JsonSchema }).schema ?? undefined) : undefined;
   }
 
-  /** What a call state is called on the board: its `label`, or the start of its prompt. */
-  private labelOf(args: readonly TS.Expression[], hook: string): string {
+  /**
+   * What a `label` calls its step: the text, when it is known now. One written as a template —
+   * `` `review:${file}` `` — is shown as written and NAMED by its fixed text (`review`), since the state
+   * is one state however many times it runs. One that is all computed names nothing, and says so.
+   */
+  private nameFrom(value: TS.Expression): { label: string; name?: string } | undefined {
+    const { ts } = this;
+    const known = this.staticValue(value, true);
+    if (typeof known === "string") return { label: known, name: known };
+    const u = unwrap(ts, value);
+    if (ts.isTemplateExpression(u)) {
+      const name = [u.head.text, ...u.templateSpans.map((s) => s.literal.text)].join(" ");
+      if (/[a-z0-9]/i.test(name)) return { label: promptText(ts, u)!, name };
+    }
+    this.warnings.push(`${this.where(value)}: this label is computed, so the step is named by its prompt — start it with text that does not change (\`review: \${file}\`) to name the step`);
+    return undefined;
+  }
+
+  /**
+   * What a call state is called on the board: its `label`, or the start of its prompt — and, for a
+   * `label`, the name its key is made from.
+   */
+  private labelOf(args: readonly TS.Expression[], hook: string): { label: string; named?: string } {
     const { ts } = this;
     const first = args[0] !== undefined ? unwrap(ts, args[0]) : undefined;
     const second = args[1] !== undefined ? unwrap(ts, args[1]) : undefined;
     const options = first !== undefined && ts.isObjectLiteralExpression(first) ? first : second !== undefined && ts.isObjectLiteralExpression(second) ? second : undefined;
-    const labelled = options?.properties.find((p): p is TS.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === "label");
-    const label = labelled !== undefined ? this.staticValue(labelled.initializer, true) : undefined;
-    if (typeof label === "string") return label;
+    const labelled = options?.properties.find((p): p is TS.PropertyAssignment | TS.ShorthandPropertyAssignment => (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && ts.isIdentifier(p.name) && p.name.text === "label");
+    const named = labelled !== undefined ? this.nameFrom(ts.isPropertyAssignment(labelled) ? labelled.initializer : this.shorthandValue(labelled)) : undefined;
+    if (named !== undefined) return { label: named.label, ...(named.name !== undefined ? { named: named.name } : {}) };
     const promptNode = first !== undefined && ts.isObjectLiteralExpression(first) ? first.properties.find((p): p is TS.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === "prompt")?.initializer : first;
     const text = promptNode !== undefined ? promptText(ts, promptNode) : undefined;
-    return text !== undefined ? `${hook}: ${text.length > 48 ? `${text.slice(0, 47)}…` : text}` : hook;
+    return { label: text !== undefined ? `${hook}: ${text.length > 48 ? `${text.slice(0, 47)}…` : text}` : hook };
+  }
+
+  /** What a `sleep()` is called — `sleep 2 days` — and keyed by: its `label`, or `sleep`. */
+  private sleepLabel(time: TS.Expression | undefined): { label: string; named?: string } {
+    const { ts } = this;
+    if (time === undefined) return { label: "sleep", named: "sleep" };
+    const labelled = this.labelOf([time], "sleep");
+    if (labelled.named !== undefined) return labelled;
+    const known = this.staticValue(time, true);
+    if ((typeof known === "string" || typeof known === "number") && durationMs(known) === undefined) throw this.error(time, `${JSON.stringify(known)} is not a length of time — write ${DURATION_FORM}`);
+    const options = known !== null && typeof known === "object" && !Array.isArray(known) ? (known as { for?: unknown; until?: unknown }) : undefined;
+    const said = typeof known === "string" ? known : typeof known === "number" ? `${known}s` : options?.for !== undefined ? String(options.for) : options?.until !== undefined ? `until ${String(options.until)}` : undefined;
+    void ts;
+    return { label: said !== undefined ? `sleep ${said}` : "sleep", named: "sleep" };
   }
 
   // --- generic helpers in the coarse modes -----------------------------------------------------------
@@ -2982,6 +3048,7 @@ class Compiler {
         this.hoistedOf(this.checker.getSymbolAtLocation(binding)!)!.catchParam = true;
       }
       s.catchClause?.block.statements.forEach((x) => this.collectHoisting(x));
+      s.finallyBlock?.statements.forEach((x) => this.collectHoisting(x));
     }
   }
 
@@ -3289,7 +3356,7 @@ class Compiler {
       return;
     }
     if (ts.isTryStatement(s)) {
-      if (s.finallyBlock !== undefined) throw this.error(s.finallyBlock, "a `finally` around a call or a phase() cannot be compiled — put what it does after the `try`, in both the path that succeeds and the `catch`");
+      if (s.finallyBlock !== undefined) return this.lowerFinally(s, s.finallyBlock);
       const clause = s.catchClause!;
       const binding = clause.variableDeclaration?.name;
       const param = binding !== undefined && ts.isIdentifier(binding) ? this.hoistedOf(this.checker.getSymbolAtLocation(binding)!)?.name : undefined;
@@ -3312,6 +3379,109 @@ class Compiler {
     }
     if (ts.isForInStatement(s)) throw this.error(s, "a `for…in` loop that is cut cannot be compiled — iterate `Object.keys(…)` with `for…of`");
     throw this.error(s, "a phase() or a call cannot be cut here — make it a statement of its own, directly in the script's control flow");
+  }
+
+  /**
+   * `try { … } catch { … } finally { … }` that is cut — see {@link FinallyFrame}. What was thrown is
+   * thrown again as itself where nothing cuts the `finally`; across a cut a scope keeps what an error
+   * says (`__heldError`), since it can keep no `Error`.
+   *
+   * A run that is stopped does not run it: a stopped run can be resumed, and is then still in the `try`.
+   */
+  private lowerFinally(s: TS.TryStatement, body: TS.Block): void {
+    const { ts } = this;
+    const f = ts.factory;
+    const line = this.lineOf(s);
+    const cut = body.statements.some((x) => this.containsCut(x));
+    const how = this.syntheticVar("how", { type: "integer" } as JsonSchema).name;
+    const value = this.syntheticVar("value", undefined).name;
+    const error = this.syntheticVar("thrown", undefined);
+    error.catchParam = true;
+    const held = cut ? this.syntheticVar("held", undefined).name : error.name;
+    const last = this.newBlock(this.lineOf(body));
+    const thrown = this.newBlock(line);
+    const done = this.newBlock(line);
+    const join = this.newBlock(line);
+    const frame: FinallyFrame = { loopDepth: this.loops.length, handlerDepth: this.handlers.length, line, value, jumps: [] };
+
+    this.finallies.push(frame);
+    this.handlers.push({ id: this.handlerCount++, block: thrown.id, param: error.name, rethrows: true });
+    const start = this.newBlock(line);
+    this.end({ kind: "goto", to: start.id });
+    this.cur = start;
+    if (s.catchClause !== undefined) this.lower(f.createTryStatement(s.tryBlock, s.catchClause, undefined));
+    else this.lowerList(s.tryBlock.statements);
+    this.end({ kind: "goto", to: done.id });
+    this.handlers.pop();
+    this.finallies.pop();
+
+    // The ways in. Each says every variable the way out reads, so none is carried into the `try`.
+    const undefinedValue = (): TS.Expression => f.createIdentifier("undefined");
+    const enter = (block: number, way: number): void => {
+      this.cur = this.blocks[block]!;
+      this.emit(assign(ts, how, f.createNumericLiteral(way)), body, [how]);
+      if (way === THROWN) {
+        if (cut) this.emit(assign(ts, held, f.createCallExpression(hookRef(ts, "__heldError"), undefined, [vRef(ts, error.name)])), body, [held]);
+      } else this.emit(assign(ts, held, undefinedValue()), body, [held]);
+      if (way !== RETURNED) this.emit(assign(ts, value, undefinedValue()), body, [value]);
+      this.end({ kind: "goto", to: last.id });
+    };
+    enter(done.id, 0);
+    enter(thrown.id, THROWN);
+    if (frame.returns !== undefined) enter(frame.returns, RETURNED);
+    frame.jumps.forEach((jump, i) => enter(jump.block, JUMPED + i));
+
+    this.cur = last;
+    this.lowerList(body.statements);
+
+    // The way out.
+    const leaving = (way: number, leave: () => void): void => {
+      const taken = this.newBlock(line);
+      const next = this.newBlock(line);
+      this.end({ kind: "branch", cond: f.createBinaryExpression(vRef(ts, how), ts.SyntaxKind.EqualsEqualsEqualsToken, f.createNumericLiteral(way)), then: taken.id, else: next.id });
+      this.cur = taken;
+      leave();
+      this.cur = next;
+    };
+    leaving(THROWN, () => {
+      this.verbatim(f.createThrowStatement(cut ? f.createCallExpression(hookRef(ts, "__thrownAgain"), undefined, [vRef(ts, held)]) : vRef(ts, held)), s);
+      this.end({ kind: "goto", to: join.id });
+    });
+    if (frame.returns !== undefined) {
+      leaving(RETURNED, () => {
+        this.verbatim(f.createReturnStatement(vRef(ts, value)), s);
+        this.end({ kind: "goto", to: join.id });
+      });
+    }
+    frame.jumps.forEach((jump, i) => leaving(JUMPED + i, () => this.end({ kind: "goto", to: this.leaveTo(jump.target, jump.loop) })));
+    this.end({ kind: "goto", to: join.id });
+    this.cur = join;
+  }
+
+  /** A block a `finally` is entered through, made while its `try` is being lowered — and outside it. */
+  private entrance(frame: FinallyFrame): number {
+    const handlers = this.handlers;
+    this.handlers = handlers.slice(0, frame.handlerDepth);
+    const block = this.newBlock(frame.line);
+    this.handlers = handlers;
+    return block.id;
+  }
+
+  /** Where a jump to `target` — a way out of `loops[loop]` — goes: there, or through the `finally` between. */
+  leaveTo(target: number, loop: number): number {
+    const frame = this.finallies[this.finallies.length - 1];
+    if (frame === undefined || loop >= frame.loopDepth) return target;
+    let jump = frame.jumps.find((j) => j.target === target);
+    if (jump === undefined) frame.jumps.push((jump = { block: this.entrance(frame), target, loop }));
+    return jump.block;
+  }
+
+  /** The block a `return` goes through, and the variable its value waits in, when a `finally` is around it. */
+  returnThrough(): { block: number; value: string } | undefined {
+    const frame = this.finallies[this.finallies.length - 1];
+    if (frame === undefined) return undefined;
+    frame.returns ??= this.entrance(frame);
+    return { block: frame.returns, value: frame.value };
   }
 
   /** Lower a loop body under its jump targets, ending in a jump to `after`. */
@@ -3420,6 +3590,7 @@ class Compiler {
     this.machine = spec.id + 1;
     this.loops = [];
     this.handlers = [];
+    this.finallies = [];
     this.pendingLabels = [];
     const statements = this.mode === "calls" ? this.anfList(spec.statements) : spec.statements;
     for (const s of statements) this.collectHoisting(s);
@@ -3534,8 +3705,10 @@ class Compiler {
         }
         if (controlFlow && functionDepth === 0) {
           if (ts.isReturnStatement(n)) {
-            returns = true;
             const value = n.expression !== undefined ? (visit(n.expression) as TS.Expression) : undefined;
+            const through = compiler.returnThrough();
+            if (through !== undefined) return f.createBlock([assign(ts, through.value, value ?? f.createIdentifier("undefined")), jump(through.block)]);
+            returns = true;
             return f.createReturnStatement(continuation(f, SCRIPT_RETURN, undefined, value));
           }
           if (ts.isBreakStatement(n) || ts.isContinueStatement(n)) {
@@ -3551,7 +3724,7 @@ class Compiler {
                   ? candidates.find((l) => l.continueTo >= 0 || (l as LoweredLoop & { isSwitch?: boolean }).isSwitch === true)
                   : candidates.find((l) => l.continueTo >= 0);
             if (target === undefined || (!isBreak && target.continueTo < 0)) throw compiler.error(original ?? n, `\`${isBreak ? "break" : "continue"}${label ? ` ${label}` : ""}\` has no loop to leave`);
-            return jump(isBreak ? target.breakTo : target.continueTo);
+            return jump(compiler.leaveTo(isBreak ? target.breakTo : target.continueTo, loops.indexOf(target)));
           }
           if (ts.isLabeledStatement(n)) {
             local.push({ kind: "label", label: n.label.text });
@@ -3910,6 +4083,7 @@ class MachineBuilder {
     this.printer = this.ts.createPrinter({ removeComments: false });
     this.phaseSets();
     const phases = this.phaseOrder();
+    this.nameSteps();
     this.liveness();
     const root = this.composite(ROOT, this.spec.stateId, "", this.spec.meta.name ?? this.spec.meta.label ?? this.spec.stateId.split("/").pop()!, "root", [0], 1);
     for (const phase of phases) {
@@ -4012,6 +4186,38 @@ class MachineBuilder {
       this.phaseKeys.set(phase, key);
     }
     return order;
+  }
+
+  /**
+   * Key each labelled call's state by its label (SCRIPTS.md §7), as a phase's is by its title: `draft`,
+   * and `draft_2` for the next one the script calls that. A key says which step it is in every version
+   * of the script, where `call_<n>` says only how many calls are written above it. Two PHASES of one
+   * name are refused, since `phase()` is a place you return to; two calls of one name are two calls.
+   */
+  private nameSteps(): void {
+    const regions = new Map<number, Set<string>>();
+    for (const block of this.c.blocks) {
+      if (block.term?.kind !== "call") continue;
+      const at = regions.get(block.term.site) ?? new Set<string>();
+      for (const region of this.sets.get(block.id) ?? []) at.add(region);
+      regions.set(block.term.site, at);
+    }
+    // The keys the compiler makes itself, which no name may be taken for.
+    const mounts = this.c.sites.filter((s) => s.kind === "mount").map((s) => `${sanitizeKey(s.stateId!.split("/").pop()!)}_${s.id}`);
+    const own = (key: string): boolean => /^(input|call|after|catch|map|handler)(_|$)/.test(key) || /^\d/.test(key) || mounts.some((m) => key === m || key.startsWith(`${m}_`));
+    const taken = new Set<string>();
+    const phaseKeys = new Set(this.phaseKeys.values());
+    for (const site of this.c.sites) {
+      if (site.key !== undefined || site.named === undefined || (site.kind !== "prompt" && site.kind !== "script")) continue;
+      if (!/[a-z0-9]/i.test(site.named)) continue; // nothing a key could be made of: `call_<n>`
+      let base = sanitizeKey(site.named).slice(0, 40).replace(/_+$/, "");
+      if (own(base)) base = `step_${base}`;
+      const inRoot = regions.get(site.id)?.has(ROOT) === true;
+      let key = base;
+      for (let n = 2; taken.has(key) || own(key) || (inRoot && phaseKeys.has(key)); n++) key = `${base}_${n}`;
+      taken.add(key);
+      site.key = key;
+    }
   }
 
   private composite(region: string, id: string, key: string, label: string, kind: Composite["kind"], entries: number[], line: number, element?: ElementSpec): Composite {
@@ -4914,7 +5120,7 @@ class MachineBuilder {
     lines.push(`  const $carry = (): any => ({ ${[...node.out].sort().map((v) => `${v}: ${this.scoped.has(v) ? "$scope" : "$v"}.${v}`).join(", ")} });`);
     if (node.kind === "catch" && node.handler?.param !== undefined) {
       lines.push(
-        `  $v.${node.handler.param} = Object.assign(new Error(String($v._error?.reason ?? "the call failed")), { classification: $v._error?.classification }, typeof $v.${ERROR_SESSION_INPUT} === "string" ? { session: { id: $v.${ERROR_SESSION_INPUT} } } : {});`,
+        `  $v.${node.handler.param} = Object.assign(new Error(String($v._error?.reason ?? "the call failed")), { classification: $v._error?.classification }, typeof $v.${ERROR_SESSION_INPUT} === "string" ? { session: { id: $v.${ERROR_SESSION_INPUT} } } : {}${node.handler.rethrows === true ? ", { $located: true }" : ""});`,
       );
     }
     lines.push("  try {");
@@ -4932,14 +5138,14 @@ class MachineBuilder {
       for (const s of this.termCode(node, block, f)) lines.push(this.print(s));
       if (guarded) {
         const handler = block.handler!;
-        lines.push(`      } catch ($err) { ${handler.param !== undefined ? `$v.${handler.param} = $err; ` : ""}$pc = ${handler.block}; continue $dispatch; }`);
+        lines.push(`      } catch ($err) { ${handler.rethrows === true ? "$rt.__thrownAt($err, $ln); " : ""}${handler.param !== undefined ? `$v.${handler.param} = $err; ` : ""}$pc = ${handler.block}; continue $dispatch; }`);
       }
       lines.push("      }");
     }
     lines.push(`      default: throw new Error("'${node.label.replace(/["\\]/g, "")}' has no entry " + $pc);`);
     lines.push("    }");
     lines.push("  }");
-    lines.push(`  } catch ($e: any) { if ($e && typeof $e === "object" && typeof $e.message === "string" && !$e.$located) { $e.message = ${JSON.stringify(`${this.c.scriptFile}:`)} + $ln + ": " + $e.message; $e.$located = true; } throw $e; }`);
+    lines.push(`  } catch ($e: any) { if ($e && typeof $e === "object" && typeof $e.message === "string" && !$e.$located) { $e.message = ${JSON.stringify(`${this.c.scriptFile}:`)} + ($e.$at ?? $ln) + ": " + $e.message; $e.$located = true; } throw $e; }`);
     lines.push("}");
     lines.splice(declareAt, 0, ...this.tempsLine(segmentPool, "  "));
     lines.push(...this.tracksLine());
@@ -5346,7 +5552,7 @@ function withSessionSchema(value: JsonSchema): JsonSchema {
 }
 
 
-/** A call state's key: `call_<id>`, or the one the site chose (an `input()`'s stable `input`). */
+/** A call state's key: its label's (`Emitter.nameSteps`), an `input()`'s stable `input`, else `call_<id>`. */
 function callKeyOf(site: Pick<CallSite, "id" | "key">): string {
   return site.key ?? `call_${site.id}`;
 }

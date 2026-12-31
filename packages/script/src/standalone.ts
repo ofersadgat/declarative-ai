@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AgentOptions, InputOptions, LlmCall, ScriptHost } from "@declarative-ai/hw/script";
+import { DURATION_FORM, durationMs, sleepUntil, waitUntil, type AgentOptions, type InputOptions, type LlmCall, type ScriptHost } from "@declarative-ai/hw/script";
 import type { JsonSchema, JsonValue } from "@declarative-ai/json";
 import { createModelRouter, executeLlmCall, type ModelRouter } from "@declarative-ai/llm";
 import type { AgentQuery, AgentQueryOptions } from "@declarative-ai/agents-api";
@@ -204,12 +204,9 @@ function stdinReader(): (prompt: string) => Promise<string | null> {
 /** `"4h"`, `"30m"`, `"90s"` or a number of seconds, as milliseconds. */
 export function idleMs(idle: number | string | undefined): number | undefined {
   if (idle === undefined) return undefined;
-  if (typeof idle === "number") return idle * 1000;
-  const m = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?$/.exec(idle.trim());
-  if (m === null) throw new TypeError(`input({ idle }): '${idle}' is not a duration — write seconds, or "30m", "4h"`);
-  const n = Number(m[1]);
-  const unit = m[2] ?? "s";
-  return n * { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[unit]!;
+  const ms = durationMs(idle);
+  if (ms === undefined) throw new TypeError(`input({ idle }): '${idle}' is not a duration — write ${DURATION_FORM}`);
+  return ms;
 }
 
 /** Build the standalone host. */
@@ -353,7 +350,10 @@ export function createStandaloneHost(options: StandaloneOptions = {}): ScriptHos
     read ??= stdinReader();
     const line = read(opts.prompt ?? ">");
     const ms = idleMs(opts.idle);
-    const answer = ms === undefined ? await line : await Promise.race([line, new Promise<"idle">((r) => setTimeout(() => r("idle"), ms).unref?.())]);
+    // Answered in time, the timer goes with it: it would keep the program running.
+    const answered = new AbortController();
+    const answer = ms === undefined ? await line : await Promise.race([line, waitUntil(Date.now() + ms, answered.signal).then(() => "idle" as const)]);
+    answered.abort();
     report?.note("input", { prompt: opts.prompt ?? ">", answer: answer === "idle" ? { idle: true } : answer === null ? null : { text: answer } });
     if (answer === "idle") return { idle: true };
     if (answer === null) return null;
@@ -393,6 +393,13 @@ export function createStandaloneHost(options: StandaloneOptions = {}): ScriptHos
     llm,
     agent,
     input,
+    // In this process alone: a program that is stopped while it waits has stopped (SCRIPTS.md §17).
+    sleep: async (opts) => {
+      const until = sleepUntil(opts, Date.now());
+      write(`▸ ${opts.label ?? "sleeping"} until ${new Date(until).toLocaleString()}`);
+      report?.note("sleep", { until: new Date(until).toISOString(), ...(opts.label !== undefined ? { label: opts.label } : {}) });
+      await waitUntil(until);
+    },
     workflow,
     call: async (ref) => {
       throw new StandaloneCallError(`'${ref}' is a registered function — it exists only where an engine registered it; run this script durably to call it`);

@@ -29,6 +29,7 @@
  * `@declarative-ai/script` installs one that calls models and agents directly). The engine's host
  * always wins inside a run, so one file runs durably under the engine and non-durably under `node`.
  */
+import { DURATION_FORM, durationMs, momentMs } from "./duration.js";
 import type { JsonSchema } from "@declarative-ai/json";
 import type { SessionRef } from "./session.js";
 import { handlerRef, varProp, type UiElement } from "./uiElement.js";
@@ -115,6 +116,24 @@ export type InputAnswer = InputMessage | { idle: true } | null;
 /** The function a durable `input()` dispatches: a host registers the gate under this name. */
 export const INPUT_FUNCTION = "input";
 
+/** What `sleep()` takes besides a plain length of time (SCRIPTS.md §17). */
+export interface SleepOptions {
+  /** How long: seconds, or a string like `"30m"`, `"2 days"`. */
+  for?: number | string;
+  /** The moment to wake at, instead: an ISO date and time, or epoch milliseconds. */
+  until?: number | string;
+  /** A display label for the wait. */
+  label?: string;
+}
+
+/**
+ * The function a durable `sleep()` dispatches, as `{ until }` — an ISO moment, worked out when the
+ * script first slept and recorded, so a run that is stopped and taken up again wakes when it was going
+ * to. A host registers its own to show the wait and to let go of the run while it lasts; without one
+ * the engine waits it out itself.
+ */
+export const SLEEP_FUNCTION = "sleep";
+
 /** What one instance's script run can do — implemented by the engine, per instance. */
 export interface ScriptHost {
   /** One `llm()` call: dispatched (or replayed) at its own site. Throws on failure. */
@@ -123,6 +142,8 @@ export interface ScriptHost {
   agent(prompt: string, options: AgentOptions, schema: JsonSchema | undefined): Promise<unknown>;
   /** One `input()`: wait for a person's next message (SCRIPTS.md §17). */
   input?(options: InputOptions): Promise<unknown>;
+  /** One `sleep()` (SCRIPTS.md §17). Optional — a host without one cannot wait. */
+  sleep?(options: SleepOptions): Promise<void>;
   /** A called state (SCRIPTS.md §10). */
   workflow(ref: unknown, args: unknown): Promise<unknown>;
   /** A registered function a script imported from `$REGISTRY` (SCRIPTS.md §10). */
@@ -323,6 +344,26 @@ export function input(options?: InputOptions | string): Promise<InputAnswer> {
   return h.input(typeof options === "string" ? { prompt: options } : (options ?? {})) as Promise<InputAnswer>;
 }
 
+/**
+ * Wait a length of time — `await sleep("2 days")` — or until a moment, `{ until }` (SCRIPTS.md §17).
+ * Under the engine the wait is durable: the moment it ends is recorded when it begins, so time the run
+ * spent stopped counts, and a wait that ended meanwhile is over as soon as the run is taken up again.
+ */
+export function sleep(time: number | string | SleepOptions): Promise<void> {
+  const h = host("sleep");
+  if (h.sleep === undefined) return Promise.reject(new Error("this host cannot wait"));
+  const options: SleepOptions = time !== null && typeof time === "object" ? time : { for: time };
+  if ((options.for === undefined) === (options.until === undefined)) return Promise.reject(new TypeError("sleep() takes how long, or the moment to wake at — one of them"));
+  if (options.for !== undefined && durationMs(options.for) === undefined) return Promise.reject(new TypeError(`sleep(): ${JSON.stringify(options.for)} is not a length of time — write ${DURATION_FORM}`));
+  if (options.until !== undefined && momentMs(options.until) === undefined) return Promise.reject(new TypeError(`sleep({ until }): ${JSON.stringify(options.until)} is not a moment — write an ISO date and time, or epoch milliseconds`));
+  return h.sleep(options);
+}
+
+/** When a wait that begins at `now` ends — {@link sleep} checked what it was given. */
+export function sleepUntil(options: SleepOptions, now: number): number {
+  return momentMs(options.until) ?? now + (durationMs(options.for) ?? 0);
+}
+
 export function phase(title: string): void {
   host("phase").phase(String(title));
 }
@@ -484,11 +525,51 @@ export function __argsOf<T>(receiver: unknown, name: PropertyKey | undefined, va
   return isForeignReceiver(receiver, name) ? __handedAll(values) : values;
 }
 
+// --- a `finally` that is cut (SCRIPTS.md §7) — what compiled code calls; not for scripts to call by hand ---
+
+/** What was thrown on the way into a `finally`, as a scope can keep it. */
+type HeldError = { error: Record<string, unknown> } | { thrown: unknown };
+
+/** The line an error on its way into a `finally` was thrown at: where it is thrown again says less. */
+export function __thrownAt(error: unknown, line: number): void {
+  if (error === null || typeof error !== "object" || !Object.isExtensible(error) || "$at" in error) return;
+  Object.defineProperty(error, "$at", { value: line, enumerable: false, configurable: true, writable: true });
+}
+
+/** An error as a value a scope keeps: what it says, and its own plain fields — or, not an error, itself. */
+export function __heldError(error: unknown): HeldError {
+  if (error === null || typeof error !== "object" || typeof (error as Error).message !== "string") return { thrown: error };
+  const plain = Object.entries(error).filter(([, v]) => v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean");
+  const session = (error as { session?: { id?: unknown } | null }).session;
+  const at = (error as { $at?: number }).$at;
+  return {
+    error: {
+      ...Object.fromEntries(plain),
+      name: (error as Error).name,
+      message: (error as Error).message,
+      ...(typeof session?.id === "string" ? { session: { id: session.id } } : {}),
+      ...(at !== undefined ? { $at: at } : {}),
+    },
+  };
+}
+
+/** The error {@link __heldError} kept, to throw again. */
+export function __thrownAgain(held: HeldError): unknown {
+  if (!("error" in held)) return held.thrown;
+  const { message, name, $at, $located, ...rest } = held.error;
+  const error = Object.assign(new Error(String(message)), rest);
+  for (const [key, value] of Object.entries({ name, $at, $located })) {
+    if (value !== undefined) Object.defineProperty(error, key, { value, enumerable: false, configurable: true, writable: true });
+  }
+  return error;
+}
+
 /** The module a `require(HOOK_MODULE)` returns. */
 export const hookModule: Readonly<Record<string, unknown>> = Object.freeze({
   llm,
   agent,
   input,
+  sleep,
   parallel,
   pipeline,
   phase,
@@ -513,6 +594,9 @@ export const hookModule: Readonly<Record<string, unknown>> = Object.freeze({
   __recv,
   __argOf,
   __argsOf,
+  __thrownAt,
+  __heldError,
+  __thrownAgain,
 });
 
 /**
@@ -551,6 +635,7 @@ interface HwRenderConfig {
 }
 interface HwSessionRef { id: string }
 interface HwInputOptions { prompt?: string; idle?: number | string; label?: string; [option: string]: unknown }
+interface HwSleepOptions { for?: number | string; until?: number | string; label?: string }
 interface HwMessage { text: string; files?: unknown[]; settings?: Record<string, unknown>; idle?: false }
 interface HwAgentOptions extends Partial<Omit<HwLlmCall, "prompt">> {
   schema?: object;
@@ -569,6 +654,7 @@ ${prefix} function llm<T = string>(call: HwLlmCall): Promise<T>;
 ${prefix} function llm<T = string>(prompt: string, call?: Partial<HwLlmCall>): Promise<T>;
 ${prefix} function agent<T = string>(prompt: string, options?: HwAgentOptions): Promise<T | null>;
 ${prefix} function input(options?: HwInputOptions | string): Promise<HwMessage | { idle: true } | null>;
+${prefix} function sleep(time: number | string | HwSleepOptions): Promise<void>;
 ${prefix} function parallel<T>(thunks: ReadonlyArray<() => Promise<T> | T>): Promise<Array<T | null>>;
 ${prefix} function pipeline(items: readonly any[], ...stages: Array<(prev: any, item: any, index: number) => any>): Promise<any[]>;
 ${prefix} function phase(title: string): void;
