@@ -21,6 +21,7 @@ import type { FileInput } from "./files.js";
 import { generateStructured, type GenerateEnvironment } from "./generate.js";
 import type { LlmCallResult } from "./output.js";
 import { fitReasoning, ModelInfo } from "./model-catalog.js";
+import { executePictureCall, wantsPicture } from "./pictures.js";
 import { promptAsMessages, promptText, type CallPromptInput } from "./prompt.js";
 import { adaptReasoning } from "./reasoning.js";
 import { familyForModel, providerNativeId, type ModelRouter } from "./router.js";
@@ -96,6 +97,7 @@ async function runCall<T>(def: LlmCallDefinition<T>, env: CallDeps, timeoutArg?:
   } catch (e) {
     return failFast<T>(e instanceof Error ? e.message : String(e));
   }
+  if (wantsPicture(def)) return executePictureCall(def as LlmCallDefinition, env, timeoutArg ?? def.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
   // Boundary validation is always against the ORIGINAL schema (the value `postProcess` reconstructs
   // back to), never the provider-adapted one we send.

@@ -59,6 +59,8 @@ export type ArtifactRef = {
   format?: string;
   content?: string;
   path?: string;
+  /** SHA-256 of what is at `path`, in hex. */
+  hash?: string;
 };
 
 export function isArtifactRef(v: unknown): v is ArtifactRef {

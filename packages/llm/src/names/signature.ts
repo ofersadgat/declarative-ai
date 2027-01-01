@@ -4,6 +4,7 @@
  */
 import { splitField } from "./split.js";
 import { readOutput } from "./workflow.js";
+import { makesPictures } from "../pictureRoutes.js";
 import { SIGNATURE_WORDS, SPEECH_ROUTE, type AliasDoc, type CallType, type FamilyLine, type Names, type WorkflowInput } from "./types.js";
 
 export type Medium = "text" | "image" | "sound";
@@ -11,13 +12,17 @@ export type Medium = "text" | "image" | "sound";
 const TAKES: Readonly<Record<CallType, { text: boolean; files?: Medium }>> = {
   text: { text: true },
   image: { text: true },
+  "image[]": { text: true },
   image_edit: { text: true, files: "image" },
   transcribe: { text: false, files: "sound" },
   speak: { text: true },
   upscale: { text: false, files: "image" },
 };
-const GIVES: Readonly<Record<CallType, Medium>> = { text: "text", image: "image", image_edit: "image", transcribe: "text", speak: "sound", upscale: "image" };
+const GIVES: Readonly<Record<CallType, Medium>> = { text: "text", image: "image", "image[]": "image", image_edit: "image", transcribe: "text", speak: "sound", upscale: "image" };
 const MEDIUM_WORDS: Readonly<Record<Medium, string>> = { text: "text", image: "a picture", sound: "sound" };
+
+/** What each type gives back, and whether it is a list of them. */
+export const answerOfType = (type: CallType): { medium: Medium; many: boolean } => ({ medium: GIVES[type], many: type === "image[]" });
 
 /** What a stack gives back, as far as names alone say. `undefined`: nothing says, so nothing is wrong. */
 export function typeOfStack(written: string, names: Names, way: readonly string[] = []): CallType | undefined {
@@ -36,13 +41,22 @@ export function typeOfStack(written: string, names: Names, way: readonly string[
   return type;
 }
 
-/** Only a speech model listens or speaks: where one of the two is wanted, any other that nothing says more of answers in text. */
-export const unsaid = (wanted: CallType | undefined, model: string | undefined): CallType | undefined =>
-  (wanted === "transcribe" || wanted === "speak") && model !== undefined && !model.startsWith(`${SPEECH_ROUTE}/`) ? "text" : undefined;
+/**
+ * Only a speech model listens or speaks, and only some routes make pictures: where one of those is wanted, any
+ * other model that nothing says more of answers in text.
+ */
+export function unsaid(wanted: CallType | undefined, model: string | undefined): CallType | undefined {
+  if (wanted === undefined || wanted === "text" || model === undefined) return undefined;
+  const route = model.includes("/") ? model.slice(0, model.indexOf("/")) : undefined;
+  if (wanted === "transcribe" || wanted === "speak") return route === SPEECH_ROUTE ? undefined : "text";
+  if (route !== undefined && !makesPictures(route)) return "text";
+  // One call gives one: a list is a workflow's to give.
+  return wanted === "image[]" ? "image" : undefined;
+}
 
 /** {@link typeOfStack}, read where `wanted` is asked for. */
 export const typeWhere = (wanted: CallType | undefined, written: string, names: Names): CallType | undefined =>
-  typeOfStack(written, { ...names, typeOf: (model) => names.typeOf?.(model) ?? unsaid(wanted, model) });
+  typeOfStack(written, { ...names, typeOf: (model) => names.typeOf?.(model, wanted) ?? unsaid(wanted, model) });
 
 /** One thing wrong with an alias or family, for the page and for a log. */
 export interface NameProblem {
@@ -148,9 +162,9 @@ export function workflowFit(alias: Pick<AliasDoc, "inputs" | "output">, type: Ca
     problems.push({ input: "", why: `no input gets ${takes.files === "image" ? "the picture" : "the sound"}` });
   }
 
-  const gives = GIVES[type];
+  const { medium: gives, many } = answerOfType(type);
   const names = Object.keys(workflow.outputs);
-  const path = alias.output ?? readOutput(workflow, gives);
+  const path = alias.output ?? readOutput(workflow, gives, many);
   if (path === undefined) problems.push({ output: "", why: names.length === 0 ? "the workflow gives nothing back" : `it gives back ${names.join(", ")}: say which is the answer` });
   else {
     const schema = schemaAt(path, workflow.outputs);
@@ -158,7 +172,9 @@ export function workflowFit(alias: Pick<AliasDoc, "inputs" | "output">, type: Ca
     else if (schema !== "unread") {
       const medium = mediumOf(schema);
       const items = mediumOf(itemsOf(schema));
-      if (medium !== gives) {
+      if (many && items !== gives) {
+        problems.push({ output: path, why: `it is no list, and the answer has to be a list of ${gives === "image" ? "pictures" : gives}` });
+      } else if (!many && medium !== gives) {
         problems.push({ output: path, why: items === gives ? `it is a list; ${path}[0] is the first of it` : `it gives ${medium !== undefined ? MEDIUM_WORDS[medium] : `a ${String(schema["type"] ?? "value")}`}, and the answer has to be ${MEDIUM_WORDS[gives]}` });
       }
     }

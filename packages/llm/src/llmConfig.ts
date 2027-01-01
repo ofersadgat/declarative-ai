@@ -71,6 +71,10 @@ export type ToolDefinition =
       args: Record<string, JsonValue>;
     };
 
+/** What a picture can be asked to be, as a call says it. */
+export const PICTURE_SETTING_KEYS = ["size", "aspectRatio", "resolution", "quality", "background", "outputFormat"] as const;
+export type PictureSettingKey = (typeof PICTURE_SETTING_KEYS)[number];
+
 /** Universal LLM-call params EVERY model accepts (both sampling and reasoning families). */
 export interface LlmConfiguration {
   model: string;
@@ -99,6 +103,20 @@ export interface LlmConfiguration {
   /** Requested OUTPUT modalities (e.g. `["text","image"]`) for models that must be ASKED to emit non-text
    *  output. Gated against the model's `modalities.output` at plan time; forwarded per-provider. */
   outputModalities?: string[];
+
+  // --- A picture: what it is to be, as far as the model takes it (`pictures.ts`). A text call ignores them.
+
+  /** In pixels, `1536x1024`, or the model's own word. */
+  size?: string;
+  /** `16:9`. */
+  aspectRatio?: string;
+  /** How fine: `1K`, `2K`, `4K`. */
+  resolution?: string;
+  quality?: string;
+  /** `transparent`, `opaque`. */
+  background?: string;
+  /** `png`, `jpeg`, `webp`. */
+  outputFormat?: string;
 
   // --- Locally-served models: the knobs that cost MEMORY rather than money ----------
   //
@@ -331,6 +349,10 @@ export function parseLlmConfig(json: JsonValue): LlmCallConfig {
     gpuLayers: parseGpuLayers(j.gpuLayers),
     sequences: numField(j.sequences, "sequences"),
   };
+  for (const key of PICTURE_SETTING_KEYS) {
+    const value = strField(j[key], key);
+    if (value !== undefined) base[key] = value;
+  }
 
   if (j.reasoning !== undefined) {
     const present = SAMPLING_KEYS.filter((k) => j[k] !== undefined);
@@ -372,6 +394,7 @@ const CONFIG_KEYS = new Set<string>([
   "sessionId",
   "providerSessionId",
   "outputModalities",
+  ...PICTURE_SETTING_KEYS,
   "contextSize",
   "gpuLayers",
   "sequences",

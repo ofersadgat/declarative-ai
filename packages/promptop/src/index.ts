@@ -17,5 +17,6 @@ export * from "./executor.js";
 // served by an agent transport instead of by a provider endpoint.
 export * from "./routerExecutor.js";
 export * from "./wrappers.js";
+export * from "./pictures.js";
 export * from "./names.js";
 export * from "./workflowCall.js";

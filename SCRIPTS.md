@@ -530,6 +530,17 @@ data. At run time the call has no type argument, only the schema.
 - **JavaScript has no type arguments.** A `.js` script (every Claude script) says the same thing with
   `output: { schema }`, or Claude's `agent(p, { schema })`.
 
+**A picture is asked for by name.** `output: { kind: "picture" }` asks the `image` family, or
+`image_edit` when the call is given one in `pictures`, and returns the reference to where the picture
+is kept: `{ name, format, path, hash }`. `pictures` goes with any call, and a model that reads is sent
+them beside the prompt.
+
+```ts
+const fox = await llm("a red fox", { output: { kind: "picture" }, aspectRatio: "16:9" });
+const night = await llm("make it night", { output: { kind: "picture" }, pictures: [fox] });
+const words = await llm("Describe this.", { pictures: [night] });
+```
+
 `agent<T>()` takes the same type argument with the same meaning. On an `agent`, `T` and Claude's
 `schema` option are the two spellings of one contract, and the agreement rule above applies.
 

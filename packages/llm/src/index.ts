@@ -17,6 +17,8 @@ export * from "./prompt.js";
 export * from "./llmConfig.js";
 export * from "./generate.js";
 export * from "./call.js";
+export * from "./pictures.js";
+export * from "./pictureRoutes.js";
 export * from "./router.js";
 export * from "./localServer.js";
 export * from "./embedded.js";

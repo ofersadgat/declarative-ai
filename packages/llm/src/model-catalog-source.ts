@@ -34,6 +34,8 @@ import {
   parametersFromNames,
   structuredOutputFromNames,
   type ModelInfoInterface,
+  type PictureAbility,
+  type PicturePrice,
   type ReasoningCapability,
 } from "./model-catalog.js";
 
@@ -63,6 +65,7 @@ export interface CatalogSource {
 }
 
 export const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
+export const OPENROUTER_PICTURES_URL = "https://openrouter.ai/api/v1/images/models";
 export const ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models";
 
 // --- OpenRouter -------------------------------------------------------------
@@ -292,6 +295,121 @@ export function makeOpenRouterSources(fetchText: FetchText, url: string = OPENRO
     },
   };
   return [own, mirrors];
+}
+
+// --- OpenRouter's picture models ----------------------------------------------
+
+/** OpenRouter's name for a setting of a picture → a call's. What is not here (`n`, `output_compression`) a call can't say. */
+const PICTURE_WIRE_NAMES: Readonly<Record<string, string>> = {
+  size: "size",
+  aspect_ratio: "aspectRatio",
+  resolution: "resolution",
+  quality: "quality",
+  background: "background",
+  output_format: "outputFormat",
+  seed: "seed",
+};
+
+/** OpenAI's own endpoint takes a size in pixels, and no shape or fineness by name (checked 2027-01-01). */
+const OPENAI_SIZES = ["auto", "1024x1024", "1536x1024", "1024x1536"];
+
+/**
+ * Parse OpenRouter's `/api/v1/images/models`: what each model that makes pictures takes. Measured 2027-01-01:
+ * 67 rows, each setting as `{type: "enum", values}`, `{type: "range", min, max}` or `{type: "boolean"}`. Seven
+ * of the models also write, and are in `/models` too: this lays `pictures` on the row they have there.
+ */
+export function parseOpenRouterPictures(json: string): ModelInfoInterface[] {
+  let data: unknown;
+  try {
+    data = (JSON.parse(json) as { data?: unknown }).data;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  type Said = { type?: unknown; values?: unknown; min?: unknown; max?: unknown };
+  return (data as Array<Record<string, unknown>>).flatMap((model) => {
+    const id = model["id"];
+    const said = model["supported_parameters"] as Record<string, Said> | undefined;
+    if (typeof id !== "string" || said === undefined || said === null) return [];
+    const properties: Record<string, JsonValue> = {};
+    for (const [wire, one] of Object.entries(said)) {
+      const key = PICTURE_WIRE_NAMES[wire];
+      if (key === undefined) continue;
+      properties[key] = Array.isArray(one.values) ? { enum: one.values.filter((value) => typeof value === "string") } : { type: key === "seed" ? "integer" : "string" };
+    }
+    const from = said["input_references"];
+    const pictures: PictureAbility = {
+      parameters: { type: "object", additionalProperties: false, properties },
+      ...(typeof from?.max === "number" && from.max > 0 ? { from: { min: typeof from.min === "number" ? from.min : 0, max: from.max } } : {}),
+    };
+    const created = model["created"];
+    const name = openRouterName(id, model["name"]);
+    const architecture = model["architecture"] as { input_modalities?: string[]; output_modalities?: string[] } | undefined;
+    return [
+      deriveIdentity({
+        route: "openrouter",
+        model: id,
+        provider: displayProviderFor(id),
+        label: id.slice(id.indexOf("/") + 1),
+        source: "openrouter-models",
+        ...(name !== undefined ? { name } : {}),
+        ...(typeof created === "number" && created > 0 ? { releasedAt: created } : {}),
+        ...(architecture !== undefined ? { modalities: { input: architecture.input_modalities, output: architecture.output_modalities } } : {}),
+        pictures,
+      }),
+    ];
+  });
+}
+
+/** What one model's endpoint charges, from `/images/models/{id}/endpoints`: `[{billable, unit, cost_usd, variant?}]`. */
+export function parseOpenRouterPicturePrices(json: string): PicturePrice[] {
+  try {
+    const answer = JSON.parse(json) as { data?: { endpoints?: unknown }; endpoints?: unknown };
+    const all = (answer.data?.endpoints ?? answer.endpoints) as Array<{ pricing?: unknown }> | undefined;
+    const pricing = all?.[0]?.pricing;
+    if (!Array.isArray(pricing)) return [];
+    return (pricing as Array<Record<string, unknown>>).flatMap(({ billable, unit, cost_usd: usd, variant }) =>
+      typeof billable === "string" && typeof unit === "string" && typeof usd === "number" && usd >= 0 ? [{ of: billable, per: unit, usd, ...(typeof variant === "string" ? { variant } : {}) }] : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** OpenAI's own picture models, as OpenRouter describes them. One that also writes is a chat model there. */
+function openAiPictureMirrors(rows: readonly ModelInfoInterface[]): ModelInfoInterface[] {
+  return rows.flatMap((row) => {
+    if (!row.model.startsWith("openai/") || row.pictures === undefined || row.modalities?.output?.includes("text") === true) return [];
+    const model = row.model.slice("openai/".length);
+    const { aspectRatio: _shape, resolution: _fineness, ...properties } = row.pictures.parameters["properties"] as Record<string, JsonValue>;
+    const parameters: SchemaDocument = { ...row.pictures.parameters, properties: { size: { type: "string", examples: OPENAI_SIZES }, ...properties } };
+    return [{ ...row, route: "openai", model, label: model, pictures: { ...row.pictures, parameters } }];
+  });
+}
+
+/** Prices are asked for a model at a time, and no more than this many at once. */
+const PRICES_AT_ONCE = 8;
+
+/** The models that make pictures, with their prices, and OpenAI's own among them. Lenient. */
+export function makeOpenRouterPictureSource(fetchText: FetchText, url: string = OPENROUTER_PICTURES_URL): CatalogSource {
+  return {
+    name: "openrouter-pictures",
+    lenient: true,
+    async fetchRows() {
+      const rows = parseOpenRouterPictures(await fetchText(url));
+      const left = [...rows];
+      const price = async (): Promise<void> => {
+        for (let row = left.shift(); row !== undefined; row = left.shift()) {
+          // A model whose prices can't be read is still one that can be asked, and keeps those it had.
+          const prices = await fetchText(`${url}/${row.model}/endpoints`).then(parseOpenRouterPicturePrices, () => []);
+          const listed = prices.length > 0 ? prices : ModelInfo.instance.pictures(keyForModel(row))?.prices;
+          if (listed !== undefined) row.pictures = { ...row.pictures!, prices: listed };
+        }
+      };
+      await Promise.all(Array.from({ length: PRICES_AT_ONCE }, price));
+      return [...rows, ...openAiPictureMirrors(rows)];
+    },
+  };
 }
 
 // --- Anthropic ----------------------------------------------------------------

@@ -37,3 +37,21 @@ export interface GeneratedFile {
   mediaType: string;
   bytes: Uint8Array;
 }
+
+/** A generated file where it was put: what a record and a value hold in place of its bytes. */
+export interface KeptFile {
+  name: string;
+  mediaType: string;
+  path: string;
+  /** SHA-256 of its bytes, in hex. */
+  hash: string;
+  size: number;
+}
+
+/** Where generated files go, and where they are read from again. */
+export interface FileKeeper {
+  keep(file: GeneratedFile, made: { model?: string; prompt?: string }): Promise<KeptFile>;
+  read(path: string): Promise<Uint8Array>;
+  /** How a conversation says these files: what stands in its turn, which later turns are given as text. */
+  words?(files: readonly KeptFile[]): string;
+}

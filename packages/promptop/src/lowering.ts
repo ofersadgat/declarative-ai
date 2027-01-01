@@ -15,6 +15,7 @@
  * parameter's KIND is `json`; `text` and `blob` outputs lower to a schema-less (text/bytes) call.
  */
 import type { InlineFamily, JsonSchema, JsonValue, PromptOp, Tool } from "@declarative-ai/exec";
+import { mediumOf } from "@declarative-ai/llm/names";
 import { resolveConfig, type ConfigLayer, type ConfigurationRegistry, type LlmCallDefinition, type ToolDefinition } from "@declarative-ai/llm";
 
 export interface LoweringOptions {
@@ -82,6 +83,10 @@ export function lowerPromptOp(op: PromptOp<InlineFamily>, options: LoweringOptio
   // output onto a parameter whose kind says otherwise. The op's output slot is the authority.
   if (op.output.kind === "json" && op.output.schema !== undefined) definition.schema = op.output.schema;
   else delete definition.schema;
+
+  // A parameter that is a picture asks for one, and for nothing beside it: so the same call is the same
+  // whoever lowers it, to price it or to make it.
+  if (op.output.kind === "blob" && mediumOf(op.output.schema as Record<string, unknown> | undefined) === "image") definition.outputModalities = ["image"];
 
   if (options.tools !== undefined) {
     const toolDefs: ToolDefinition[] = Object.entries(options.tools).map(([name, t]) => ({

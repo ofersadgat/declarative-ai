@@ -5636,7 +5636,11 @@ export class WorkflowEngine {
     if (schema === undefined || Object.keys(schema).length === 0) return undefined; // unconstrained
     if (isArtifactRef(value)) return undefined; // an artifact carries its own identity, not the slot's shape
     const res = this.validator.validateValue(schema, value as JsonValue);
-    return res.ok ? undefined : `${label} failed validation: ${res.errors ?? "invalid"}`;
+    if (res.ok) return undefined;
+    // A file inside a value is its reference, where the schema says a string: a list of pictures is one of these.
+    const named = withNamesForFiles(value);
+    if (named !== value && this.validator.validateValue(schema, named as JsonValue).ok) return undefined;
+    return `${label} failed validation: ${res.errors ?? "invalid"}`;
   }
 
   // --- operations -----------------------------------------------------------
@@ -7102,7 +7106,7 @@ export class WorkflowEngine {
     const producedSlots = index === undefined ? this.producedOutputSlots(instance.def) : {};
     const produced = op.output.kind === "blob" ? undefined : buildOutputSchema(producedSlots, instance.def);
     const resolvedOp: PromptOp<InlineFamily> = {
-      ...op,
+      ...withPictures(instance.def, op, opInputs),
       user: rendered,
       output: { ...op.output, ...(produced !== undefined ? { schema: produced } : {}) },
     };
@@ -8027,11 +8031,46 @@ function buildOutputSchema(slots: Record<string, NamedParameter<InlineFamily>>, 
   return { type: "object", properties, required, additionalProperties: true };
 }
 
+/** A value with each file in it as its name, which is what a schema that asks for a file's text can read. Itself when it holds none. */
+function withNamesForFiles(value: unknown): unknown {
+  if (isArtifactRef(value)) return value.name;
+  if (Array.isArray(value)) {
+    const items = value.map(withNamesForFiles);
+    return items.some((item, i) => item !== value[i]) ? items : value;
+  }
+  if (value === null || typeof value !== "object" || value instanceof Uint8Array || isByteStream(value)) return value;
+  const entries = Object.entries(value).map(([key, one]) => [key, withNamesForFiles(one)] as const);
+  return entries.some(([key, one]) => one !== (value as Record<string, unknown>)[key]) ? Object.fromEntries(entries) : value;
+}
+
+/**
+ * A prompt with the PICTURES it is given written on it, each as its value: text inputs are in the prompt by
+ * now, and a picture goes to the model beside the words.
+ */
+function withPictures(def: LoadedState, op: PromptOp<InlineFamily>, values: Record<string, ResolvedValue>): PromptOp<InlineFamily> {
+  const isPicture = (slot: Parameter<InlineFamily> | undefined): boolean => {
+    const schema = slot?.schema as { items?: { contentMediaType?: unknown }; contentMediaType?: unknown } | undefined;
+    return [schema?.contentMediaType, schema?.items?.contentMediaType].some((type) => typeof type === "string" && type.startsWith("image/"));
+  };
+  const input: Record<string, Parameter<InlineFamily>> = { ...op.input };
+  let any = false;
+  for (const [name, value] of Object.entries(values)) {
+    const slot = op.input[name] ?? def.inputs?.[name];
+    if (slot === undefined || !isPicture(slot) || value === undefined || value === null) continue;
+    input[name] = { kind: slot.kind, schema: slot.schema, binding: { json: value as JsonValue } } as Parameter<InlineFamily>;
+    any = true;
+  }
+  return any ? { ...op, input } : op;
+}
+
 /** Keep event payloads readable: inline artifact contents are elided (or kept, for UI display). */
 function shallowRedactArtifacts(values: Record<string, ResolvedValue>, keepContent = false): Record<string, ResolvedValue> {
   const out: Record<string, ResolvedValue> = {};
   for (const [k, v] of Object.entries(values)) {
-    out[k] = isArtifactRef(v) && !keepContent ? { artifact: true, name: v.name, ...(v.format !== undefined ? { format: v.format } : {}) } : v;
+    if (isArtifactRef(v) && !keepContent) {
+      const { content: _inline, ...reference } = v;
+      out[k] = reference;
+    } else out[k] = v;
   }
   return out;
 }

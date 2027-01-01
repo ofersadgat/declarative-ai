@@ -169,7 +169,7 @@ export const MODEL_ROUTE_KEYS = ["anthropic", "openai", "openrouter", "local", "
 export const ROUTE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   anthropic: ["enabled", "credential"],
   openai: ["enabled", "credential", "baseURL"],
-  openrouter: ["enabled", "credential"],
+  openrouter: ["enabled", "credential", "baseURL"],
   local: ["enabled", "credential", "baseURL", "headers", "supportsStructuredOutputs", "serve"],
   embedded: ["enabled", "weights"],
   ...Object.fromEntries(AGENT_ROUTE_KEYS.map((key) => [key, ["enabled", "credential"]])),
@@ -442,6 +442,8 @@ export function modelRouterOptions(models: ModelsConfig = {}, secret?: SecretLoo
   if (openai?.baseURL !== undefined) options.openAiBaseURL = openai.baseURL;
   const openRouterKey = remoteKeyFor("openrouter");
   if (openRouterKey !== undefined) options.openRouterApiKey = openRouterKey;
+  const openrouter = isRouteEnabled(routes["openrouter"]) ? routes["openrouter"] : undefined;
+  if (openrouter?.baseURL !== undefined) options.openRouterBaseURL = openrouter.baseURL;
 
   const local = isRouteEnabled(routes["local"]) ? routes["local"] : undefined;
   if (local?.baseURL !== undefined) {

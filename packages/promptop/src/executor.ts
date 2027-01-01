@@ -36,7 +36,9 @@ import {
   emptyLlmMetrics, mergeLlmMetrics, entriesOfMessages, providerOf,
   DEFAULT_MODELS,
   ModelInfo,
+  wantsPicture,
   type CallDeps,
+  type FileKeeper,
   type LlmCallResult,
   type LlmMetrics,
   type LlmOutput,
@@ -47,7 +49,9 @@ import {
   type RawMessage,
   type ToolExecutor,
 } from "@declarative-ai/llm";
+import { seesPictures } from "@declarative-ai/llm/names";
 import { lowerPromptOp, type LoweringOptions } from "./lowering.js";
+import { fileOf, picturesOf, referenceTo } from "./pictures.js";
 
 /** The failures a cut can cause: a transport cut short, a deadline, a cancel — what a cancel relabels `interrupted`. */
 const CUT_SHAPED: ReadonlySet<string> = new Set(["network-retriable", "api-retriable", "deadline", "canceled", "interrupted"]);
@@ -181,9 +185,13 @@ function requestTurns(def: LlmCallDefinition): ModelMessage[] {
  * output parameter, not a parallel channel". A json/text parameter ignores it.
  */
 export function projectLlmOutput(op: PromptOp<InlineFamily>, output: LlmOutput | undefined): ResolvedValue | undefined {
-  return op.output.kind === "blob" && output?.files && output.files.length > 0
-    ? (output.files[0]!.bytes as ResolvedValue)
-    : (output?.value as ResolvedValue | undefined);
+  if (op.output.kind === "blob") {
+    const kept = output?.kept?.[0];
+    if (kept !== undefined) return referenceTo(kept);
+    const file = output?.files?.[0];
+    if (file !== undefined) return file.bytes as ResolvedValue;
+  }
+  return output?.value as ResolvedValue | undefined;
 }
 
 /** Adapt core {@link Tool}s (`run(input, ctx)`) into llm {@link ToolExecutor}s (`(input, options)`),
@@ -293,6 +301,14 @@ export class PromptExecutor<Out = ResolvedValue> implements Executor<ExecService
    */
   protected requestTurns(definition: LlmCallDefinition): ModelMessage[] {
     return requestTurns(definition);
+  }
+
+  /**
+   * Whether this transport is given pictures and gives them. An agent is not: it reads the files its message
+   * names, with its own tools, and answers in text.
+   */
+  protected handlesPictures(): boolean {
+    return true;
   }
 
   /** Adapt the resolved `Tool`s into the executable form this transport hands to its call. */
@@ -532,10 +548,24 @@ export class PromptExecutor<Out = ResolvedValue> implements Executor<ExecService
       );
     }
 
+    const picture = wantsPicture(definition);
+    if (picture && !this.handlesPictures()) return refuse(`${definition.model} answers in text, and a picture is asked for here`);
+    const given = this.handlesPictures() ? picturesOf(op) : [];
+    if (given.length > 0) {
+      if (!picture && seesPictures({ modalities: ModelInfo.instance.modalities(definition.model) }) === false) return refuse(`${definition.model} can't see pictures, and ${given.length === 1 ? "one was" : `${given.length} were`} sent with this`);
+      try {
+        definition = { ...definition, attachments: [...(definition.attachments ?? []), ...(await Promise.all(given.map((one) => fileOf(one, ctx))))] };
+      } catch (e) {
+        return refuse(`a picture sent with this could not be read: ${(e as Error).message}`);
+      }
+    }
+
     const session = ctx.session as ResolvedSession<ModelMessage> | undefined;
     /** The request turns this call ADDS beyond the stream it started from — its half of the delta. */
     let sent: ModelMessage[];
-    ({ definition, sent } = await this.applySession(definition, ctx));
+    // A picture is made from its own words: the conversation before them is neither sent nor measured.
+    if (picture) sent = session === undefined ? [] : this.requestTurns(definition);
+    else ({ definition, sent } = await this.applySession(definition, ctx));
 
     const overflow = this.contextOverflow(definition);
     if (overflow !== undefined) return refuse(overflow);
@@ -563,6 +593,16 @@ export class PromptExecutor<Out = ResolvedValue> implements Executor<ExecService
       // is worse than an absent one, because the mirror would then disagree with the remote silently.
       // The wrapper still releases its reservation.
       return lostMetrics(err instanceof Error ? err.message : String(err));
+    }
+
+    const made = call.value;
+    if (made?.files !== undefined && made.files.length > 0 && ctx.files !== undefined) {
+      try {
+        call = { ...call, value: await kept(made, op, ctx.files) };
+      } catch (e) {
+        const { files: _lost, ...value } = made;
+        call = { error: { classification: "permanent", reason: `it was made, and could not be kept: ${(e as Error).message}` }, value: { ...value, finishReason: "error" }, metrics: call.metrics };
+      }
     }
 
     // NOTHING to report. The delta is already on `call.value` — an `LlmOutput` carrying `messages`
@@ -645,6 +685,16 @@ export class PromptExecutor<Out = ResolvedValue> implements Executor<ExecService
     // not we kept them, and not recording them is divergence on the very next call.
     return { error, ...(value !== undefined ? { value } : {}), metrics, ...reported, ...record };
   }
+}
+
+/** A call's output with its files put where `files` keeps them, and its turn saying so. */
+async function kept(output: LlmOutput, op: PromptOp<InlineFamily>, files: FileKeeper): Promise<LlmOutput> {
+  const { files: made, ...rest } = output;
+  const model = output.model;
+  const kept = await Promise.all(made!.map((file) => files.keep(file, { ...(model !== undefined ? { model } : {}), prompt: op.user })));
+  const said = files.words?.(kept) ?? kept.map((file) => file.name).join("\n");
+  const entries = output.entries ?? entriesOfMessages([{ role: "assistant", content: said } as RawMessage], { provider: providerOf(model), at: new Date().toISOString() });
+  return { ...rest, kept, entries };
 }
 
 /**

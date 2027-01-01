@@ -57,9 +57,9 @@ export function withSpeech(names: Names, speech: SpeechConfig | undefined): Name
   return {
     ...names,
     routes: [...new Set([...(names.routes ?? []), SPEECH_ROUTE])],
-    typeOf: (model) => {
+    typeOf: (model, wanted) => {
       const name = speechNameIn(model);
-      if (name === undefined) return typeOf?.(model);
+      if (name === undefined) return typeOf?.(model, wanted);
       const route = has(speech, name) ? speech![name] : undefined;
       return route === undefined ? undefined : speechTaskOf(route);
     },

@@ -45,7 +45,10 @@ export interface LlmCall {
   model?: string;
   /** Knobs merged flat over the call — `temperature`, `reasoning`, `configRef`, … */
   config?: Record<string, unknown>;
-  output?: { schema?: JsonSchema; kind?: "text" | "json" };
+  /** `picture`: the answer is a picture, as the reference to where it is kept. */
+  output?: { schema?: JsonSchema; kind?: "text" | "json" | "picture" };
+  /** Pictures sent with the prompt: what an earlier call or an input gave. */
+  pictures?: readonly unknown[];
   tools?: string[];
   session?: unknown;
   workspace?: unknown;
@@ -607,12 +610,14 @@ export const HOOK_GLOBALS_PATH = "/__hw_script__/globals.d.ts";
 export const HOOK_MODULE_PATH = "/__hw_script__/index.d.ts";
 
 const HOOK_TYPES = `
+interface HwPicture { artifact: boolean; name: string; format?: string; path?: string; hash?: string }
 interface HwLlmCall {
   prompt: string;
   system?: string;
   model?: string;
   config?: Record<string, unknown>;
-  output?: { schema?: object; kind?: "text" | "json" };
+  output?: { schema?: object; kind?: "text" | "json" | "picture" };
+  pictures?: readonly HwPicture[];
   tools?: string[];
   session?: unknown;
   workspace?: unknown;
@@ -648,6 +653,8 @@ interface HwBudget { readonly total: number | null; spent(): number; remaining()
 `;
 
 const HOOK_SIGNATURES = (prefix: string): string => `
+${prefix} function llm(call: HwLlmCall & { output: { kind: "picture" }; withSession?: false }): Promise<HwPicture>;
+${prefix} function llm(prompt: string, call: Partial<HwLlmCall> & { output: { kind: "picture" }; withSession?: false }): Promise<HwPicture>;
 ${prefix} function llm<T = string>(call: HwLlmCall & { withSession: true }): Promise<{ value: T; session: HwSessionRef | null }>;
 ${prefix} function llm<T = string>(prompt: string, call: Partial<HwLlmCall> & { withSession: true }): Promise<{ value: T; session: HwSessionRef | null }>;
 ${prefix} function llm<T = string>(call: HwLlmCall): Promise<T>;

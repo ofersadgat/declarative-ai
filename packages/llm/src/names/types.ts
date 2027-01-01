@@ -3,13 +3,14 @@
  */
 
 /** What a call takes in and gives back, by name. A family is for one; an alias comes to one. */
-export const CALL_TYPES = ["text", "image", "image_edit", "transcribe", "speak", "upscale"] as const;
+export const CALL_TYPES = ["text", "image", "image[]", "image_edit", "transcribe", "speak", "upscale"] as const;
 export type CallType = (typeof CALL_TYPES)[number];
 
 /** Each type's signature, as a person reads it. */
 export const SIGNATURE_WORDS: Readonly<Record<CallType, string>> = Object.freeze({
   text: "a conversation in, text out",
   image: "text in, an image out",
+  "image[]": "text in, a list of images out",
   image_edit: "text and an image in, an image out",
   transcribe: "sound in, text out",
   speak: "text in, sound out",
@@ -22,8 +23,14 @@ export type CallSet = Record<string, unknown>;
 /** What an alias starts from: a name (or several, `a/b`), any model of a type, or a workflow. */
 export type AliasFrom = string | { type: CallType } | { workflow: string };
 
-/** Where one of a workflow's inputs comes from: what the call was given, or always the same value. */
-export type WorkflowInput = { from: "text" | "files" } | { value: unknown };
+/** The conversation's last picture: what `image_edit` starts from when nothing is attached and no alias says otherwise. */
+export const LAST_PICTURE = ".session.images[-1]";
+
+/** What an input is when nothing is sent for it: a value, or an expression over the conversation (`.session.images[-1]`). */
+export type InputDefault = { $expr: string } | string | number | boolean | null | readonly unknown[] | { readonly [key: string]: unknown };
+
+/** Where one of a workflow's inputs comes from: what the call was given, with a default for when it was not, or always the same value. */
+export type WorkflowInput = { from: "text" | "files"; default?: InputDefault } | { value: unknown };
 
 export interface AliasDoc {
   from: AliasFrom;
@@ -31,7 +38,7 @@ export interface AliasDoc {
   set?: CallSet;
   /** Workflow only: the type it acts as. */
   type?: CallType;
-  /** Workflow only: where each of its inputs comes from. */
+  /** Where each of a workflow's inputs comes from. Any other alias has one, `picture`: what it starts from when none is sent. */
   inputs?: Record<string, WorkflowInput>;
   /** Workflow only: which output is the answer, or an expression over them (`.outputs.pictures[0]`). */
   output?: string;
@@ -99,8 +106,8 @@ export interface Names extends NamesConfig {
   counts?: MentionPlace;
   /** Short names and the model each means here: `opus` → `claude-cli/opus`. */
   shorts?: Readonly<Record<string, string>>;
-  /** What a model gives back, where the catalog says. */
-  typeOf?: (model: string) => CallType | undefined;
+  /** What a model gives back, where the catalog says. One that does several things is `wanted`, when that is one of them. */
+  typeOf?: (model: string, wanted?: CallType) => CallType | undefined;
 }
 
 /** The route a served speech model is asked through: `speech/<name>`. */

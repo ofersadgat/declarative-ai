@@ -5,6 +5,7 @@
 import type { ExecServices, Failure, InlineFamily, JsonValue, PromptOp, ResolvedValue } from "@declarative-ai/exec";
 import { SAMPLING_KEYS } from "@declarative-ai/llm";
 import { fillInputs, mediumOf, readAnswer, readOutput, type CallSet, type Medium, type Resolved, type WorkflowSignature } from "@declarative-ai/llm/names";
+import { isPicture, picturesOf, typeAsked } from "./pictures.js";
 
 /** A workflow to run for a call. */
 export interface WorkflowAsk {
@@ -46,7 +47,7 @@ export function askOf(
   config: Record<string, JsonValue>,
   resolved: Resolved,
   asked: string,
-  options: { port: WorkflowPort; unsaid?: CallSet; filesOf?: (message: string) => { text: string; files: string } },
+  options: { port: WorkflowPort; unsaid?: CallSet; filesOf?: (message: string) => { text: string; files: string }; evaluate?: (expression: string) => unknown },
 ): WorkflowAsk | { refused: string } {
   const { name, doc } = resolved.workflow!;
   const { permissions, tools, ...set } = resolved.set;
@@ -56,7 +57,7 @@ export function askOf(
   if (signature === undefined) return { refused: `'${asked}' is the workflow '${name}', and there is none here` };
   const message = typeof op.user === "string" ? op.user : "";
   const { text, files } = options.filesOf?.(message) ?? { text: message, files: "" };
-  const filled = fillInputs(doc, signature, { text, files: files === "" ? [] : [files] });
+  const filled = fillInputs(doc, signature, { text, files: files === "" ? [] : [files], pictures: picturesOf(op), ...(options.evaluate !== undefined ? { evaluate: options.evaluate } : {}) });
   if (filled.missing.length > 0) return { refused: `'${asked}' is the workflow '${name}', which also needs ${quoted(filled.missing)}: an alias of it can say what they are` };
   // What fits a shape is told from the outputs themselves, once they are there.
   const output = doc?.output ?? (op.output.kind === "json" ? undefined : readOutput(signature, wanted(op)));
@@ -89,6 +90,7 @@ export async function answerOf(op: PromptOp<InlineFamily>, ask: WorkflowAsk, out
     if (typeof answer === "number" || typeof answer === "boolean") return { value: String(answer) };
     return { refused: ask.output === undefined ? `${whose} gives back ${quoted(Object.keys(outputs))}, and text is asked for here: an alias of it can say which is the answer` : `${whose} gave something${at} that is not text` };
   }
+  if (typeAsked(op) === "image" || typeAsked(op) === "image_edit") return isPicture(answer) ? { value: answer as ResolvedValue } : { refused: `${whose} gave something${at} that is not a picture` };
   const schema = op.output.schema;
   if (op.output.kind !== "json" || schema === undefined || ctx.validator === undefined) return { value: answer as ResolvedValue };
   // A model is told the shape to answer in; a workflow has its own. One value goes in the one place there is

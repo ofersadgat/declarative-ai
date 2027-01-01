@@ -55,6 +55,25 @@ export interface Modalities {
   output?: readonly string[];
 }
 
+/** One price of a picture model. */
+export interface PicturePrice {
+  /** What is charged for, in the source's word: `output_image`, `input_image`, `input_text`. */
+  of: string;
+  per: "image" | "megapixel" | "token" | (string & {});
+  usd: number;
+  /** The size or quality it is the price of, where there are several. */
+  variant?: string;
+}
+
+/** What a model that makes pictures takes. Its being there is what says the model can be asked for one. */
+export interface PictureAbility {
+  /** A JSON Schema over `PICTURE_SETTING_KEYS` and `seed`: a setting not in it is not taken. */
+  parameters: SchemaDocument;
+  /** How many pictures it starts from. Absent: none. */
+  from?: { readonly min: number; readonly max: number };
+  prices?: readonly PicturePrice[];
+}
+
 /**
  * Everything the runtime knows about ONE model. The rate fields ({@link RateSet}) drive cost; the
  * capability fields drive routing and the structured-output decision. Identity is `route` + `model`
@@ -124,6 +143,8 @@ export interface ModelInfoInterface extends Partial<RateSet> {
   maxOutputTokens?: number;
   /** Input/output modalities (OpenRouter `architecture.input/output_modalities`). */
   modalities?: Modalities;
+  /** What it takes when it is asked for a picture. Absent: it is not one that makes them, or nothing says so. */
+  pictures?: PictureAbility;
   /**
    * What the model may be SENT, and what each value may be — a JSON Schema over the call's model
    * parameters ({@link MODEL_PARAMETER_KEYS}: `LlmCallConfig`'s own field names, never a wire name).
@@ -913,6 +934,11 @@ export class ModelInfo<const Rows extends readonly ModelInfoInterface[] = readon
    *  Used to gate media inputs and validate output-modality requests. */
   modalities(model: ModelKeyOf<Rows>): Modalities | undefined {
     return this.rows.get(model)?.modalities;
+  }
+
+  /** What a model takes when it is asked for a picture, if it is known to make them. */
+  pictures(model: ModelKeyOf<Rows>): PictureAbility | undefined {
+    return this.rows.get(model)?.pictures;
   }
 
   // --- Cost -----------------------------------------------------------------

@@ -559,6 +559,10 @@ export class AgentExecutor extends PromptExecutor {
     return false;
   }
 
+  protected override handlesPictures(): boolean {
+    return false;
+  }
+
   /**
    * The handle, with a REAL event stream behind it.
    *

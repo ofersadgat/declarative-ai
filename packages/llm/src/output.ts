@@ -16,7 +16,7 @@ import type { Pick } from "./names/resolve.js";
 import type { ModelMessage } from "ai";
 import type { Entry } from "./entry.js";
 import type { Failure, JsonValue, ResultWithMetrics } from "@declarative-ai/json";
-import type { GeneratedFile } from "./files.js";
+import type { GeneratedFile, KeptFile } from "./files.js";
 
 /**
  * One non-output segment of the trace, positioned against the output text it accompanies. Everything
@@ -194,6 +194,8 @@ export interface LlmOutput<T = JsonValue> {
   /** FILES the model generated (image/audio/…). They land in a `blob`-kind output parameter; there is
    *  deliberately no parallel `artifacts` channel on the execution result (DESIGN §3.7). */
   files?: GeneratedFile[];
+  /** Those files once they are kept (`FileKeeper`): `files` is gone then, and no bytes go on. */
+  kept?: KeptFile[];
   finishReason: string;
   /**
    * WHICH MODEL answered — the resolved id, after routing and after any default was applied.

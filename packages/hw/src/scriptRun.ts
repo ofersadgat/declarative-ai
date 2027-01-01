@@ -21,6 +21,7 @@ import type { ScriptCallRecord } from "./load.js";
 import { prepareModules } from "./moduleLoader.js";
 import type { Vfs } from "./reference.js";
 import type { AgentOptions, ElementFunction, LlmCall } from "./scriptHooks.js";
+import { pictureAsked, PICTURES_GIVEN } from "./scriptPictures.js";
 import { segmentPath } from "./scriptCompile.js";
 
 /** Where a script's imports resolve, and what an `agent()` call defaults to — the host's seam. */
@@ -173,7 +174,7 @@ export interface LoweredCall {
 }
 
 /** Fields of an `llm()` call that are not operation knobs. */
-const CALL_OWN = new Set(["prompt", "system", "config", "output", "failureValue", "label", "phase", "template", "inputs", "withSession"]);
+const CALL_OWN = new Set(["prompt", "system", "config", "output", "failureValue", "label", "phase", "template", "inputs", "pictures", "withSession"]);
 
 /**
  * Lower one `llm()` call (SCRIPTS.md §9) over the defaults its state resolves in.
@@ -198,7 +199,9 @@ export function lowerLlmCall(stateId: string, defaults: OperationFields | undefi
   }
   if (call.config !== undefined) Object.assign(fields, call.config);
 
-  const written = call.output?.schema;
+  const picture = pictureAsked(call.output);
+  const written = picture === undefined ? call.output?.schema : undefined;
+  if (picture !== undefined) typed = undefined;
   if (typed !== undefined && written !== undefined) {
     const a = isSubschema(typed as Schema, written as Schema);
     const b = isSubschema(written as Schema, typed as Schema);
@@ -208,9 +211,11 @@ export function lowerLlmCall(stateId: string, defaults: OperationFields | undefi
   }
   const schema = written ?? typed;
   // A plain string is text: the model says it, and nothing wraps it as `{ value }`.
-  const text = (schema === undefined || JSON.stringify(schema) === '{"type":"string"}') && call.output?.kind !== "json";
+  const text = picture === undefined && (schema === undefined || JSON.stringify(schema) === '{"type":"string"}') && call.output?.kind !== "json";
   const object = !text && schema !== undefined && (schema as { type?: unknown }).type === "object";
-  const output = text
+  const output = picture !== undefined
+    ? { picture: { kind: "blob", schema: picture } }
+    : text
     ? { text: { kind: "text" } }
     : object || schema === undefined
       ? { value: { kind: "json", ...(schema !== undefined ? { schema } : {}) } }
@@ -221,6 +226,7 @@ export function lowerLlmCall(stateId: string, defaults: OperationFields | undefi
   if (typeof call.template === "string") {
     for (const [name, value] of Object.entries(call.inputs ?? {})) input[name] = { kind: "json", binding: { json: value } };
   } else input.prompt = { kind: "text", binding: { text: call.prompt } };
+  if (call.pictures !== undefined) input.pictures = { kind: "json", schema: PICTURES_GIVEN, binding: { json: call.pictures } };
   const op = desugarOperation(
     {
       ...opFields,

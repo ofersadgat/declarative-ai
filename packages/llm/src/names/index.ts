@@ -20,3 +20,4 @@ export * from "./signature.js";
 export * from "./workflow.js";
 export * from "./fromPresets.js";
 export * from "./speech.js";
+export * from "./pictures.js";

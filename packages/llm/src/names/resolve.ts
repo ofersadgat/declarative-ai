@@ -8,7 +8,7 @@
 import type { ModelAvailability } from "../presets.js";
 import { splitInside, stackText } from "./split.js";
 import { unsaid } from "./signature.js";
-import { KIND_WORDS, SIGNATURE_WORDS, type AliasDoc, type Asker, type Attachment, type CallSet, type CallType, type Condition, type FamilyLine, type Names, type Piece } from "./types.js";
+import { KIND_WORDS, SIGNATURE_WORDS, type AliasDoc, type Asker, type Attachment, type CallSet, type CallType, type Condition, type FamilyLine, type InputDefault, type Names, type Piece } from "./types.js";
 
 /** What is known when a message goes. */
 export interface Facts {
@@ -51,6 +51,8 @@ export interface Resolved {
   /** The model, with its route when one was named. Absent when a workflow answers. */
   model?: string;
   workflow?: { name: string; alias?: string; doc?: AliasDoc };
+  /** What a model starts from when no picture is sent, and the alias that says so. A workflow's is in its `doc`. */
+  picture?: { default: InputDefault; from: string };
   type: CallType;
   set: CallSet;
   /** Which name set each field: `{ model: "opus_deep", system: "checker" }`. */
@@ -83,6 +85,7 @@ interface State {
   /** The route was named by itself, so a model laid later stays on it. */
   routeStays?: boolean;
   workflow?: Resolved["workflow"];
+  picture?: Resolved["picture"];
   /** The model an agent asks when nothing else names one. */
   fallback?: { model: string; from: string };
   type?: CallType;
@@ -94,6 +97,8 @@ interface Walk {
   names: Names;
   facts: Facts;
   picks: Pick[];
+  /** What is asked for here: a model that does several things is this one of them. */
+  wanted?: CallType | undefined;
 }
 
 const empty = (): State => ({ set: {}, from: {} });
@@ -232,6 +237,7 @@ function layState(state: State, over: State): void {
     if (over.routeStays === true) state.routeStays = true;
     else delete state.routeStays;
   }
+  if (over.picture !== undefined) state.picture = over.picture;
   if (over.fallback !== undefined) state.fallback = over.fallback;
   if (over.type !== undefined) state.type = over.type;
   Object.assign(state.set, over.set);
@@ -248,7 +254,7 @@ function pieceState(piece: Piece, walk: Walk, way: readonly string[]): State {
       state.id = piece.id;
       if (piece.route !== undefined) state.route = piece.route;
       state.from["model"] = piece.name;
-      const type = names.typeOf?.(piece.route === undefined ? piece.id : `${piece.route}/${piece.id}`);
+      const type = names.typeOf?.(piece.route === undefined ? piece.id : `${piece.route}/${piece.id}`, walk.wanted);
       if (type !== undefined) state.type = type;
       return state;
     }
@@ -285,6 +291,8 @@ function pieceState(piece: Piece, walk: Walk, way: readonly string[]): State {
       for (const key of ["model", "route"]) if (state.from[key] !== undefined) state.from[key] = piece.name;
       if (state.workflow !== undefined) state.from["model"] = piece.name;
       into(state, doc.set, piece.name);
+      const picture = state.workflow === undefined ? doc.inputs?.["picture"] : undefined;
+      if (picture !== undefined && "from" in picture && picture.default !== undefined) state.picture = { default: picture.default, from: piece.name };
       return state;
     }
     case "family": {
@@ -294,7 +302,7 @@ function pieceState(piece: Piece, walk: Walk, way: readonly string[]): State {
       const passed: PassedLine[] = [];
       const { line, then } = chooseLine(doc.lines, walk, inside, [], passed);
       walk.picks.push({ family: piece.name, line, then, passed });
-      const chosen = stackState(then, walk, inside);
+      const chosen = stackState(then, { ...walk, wanted: doc.type }, inside);
       const gives = givenBy(chosen, doc.type);
       if (gives !== undefined && gives !== doc.type) {
         throw new Refused(`line ${lineWords(line)} of '${piece.name}' is '${then}', which is ${SIGNATURE_WORDS[gives]}; the family is ${SIGNATURE_WORDS[doc.type]}`);
@@ -337,7 +345,7 @@ function modelOf(state: State): string | undefined {
 
 /** What `written` comes to. `written` may be empty: then the family called by the type answers. */
 export function resolveNames(written: string | readonly Piece[] | undefined, names: Names, options: ResolveOptions = {}): Resolution {
-  const walk: Walk = { names, facts: options.facts ?? {}, picks: [] };
+  const walk: Walk = { names, facts: options.facts ?? {}, picks: [], wanted: options.type };
   try {
     const state = empty();
     if (options.over?.model !== undefined) layState(state, stackState(options.over.model, walk, []));
@@ -365,6 +373,7 @@ export function resolveNames(written: string | readonly Piece[] | undefined, nam
     return {
       ...(model !== undefined ? { model } : {}),
       ...(state.workflow !== undefined ? { workflow: state.workflow } : {}),
+      ...(state.picture !== undefined && state.workflow === undefined ? { picture: state.picture } : {}),
       type,
       set: state.set,
       from: state.from,

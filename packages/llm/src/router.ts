@@ -1,3 +1,4 @@
+import { openAiPictures, openRouterPictures, type PictureSource } from "./pictures.js";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { FetchFunction } from "@ai-sdk/provider-utils";
@@ -200,6 +201,8 @@ export interface ModelRouter {
    * answers "nothing known".
    */
   transportOf?(modelId: string): ModelTransport | undefined;
+  /** What makes a picture for a model (`pictures.ts`). Throws for a route that makes none, and for one with no key. */
+  picturesFrom?(modelId: string): PictureSource;
 }
 
 /**
@@ -244,6 +247,8 @@ export interface ModelRouterOptions {
    */
   openAiBaseURL?: string;
   openRouterApiKey?: string;
+  /** Where the `openrouter` route points, when it is not OpenRouter itself: a gateway in front of it. */
+  openRouterBaseURL?: string;
   /** Skip installing the long-timeout undici dispatcher (tests with mock models). */
   skipDispatcher?: boolean;
   /**
@@ -499,6 +504,7 @@ export function createModelRouter(options: ModelRouterOptions = {}): ModelRouter
     }
     openrouter ??= createOpenRouter({
       apiKey: options.openRouterApiKey ?? process.env.OPENROUTER_API_KEY,
+      ...(options.openRouterBaseURL !== undefined ? { baseURL: options.openRouterBaseURL } : {}),
     });
     // Usage accounting => OpenRouter returns the real charged cost in
     // providerMetadata.openrouter.usage.cost, which generateStructured prefers over the
@@ -519,8 +525,32 @@ export function createModelRouter(options: ModelRouterOptions = {}): ModelRouter
     });
   };
 
+  const picturesFrom = (modelId: string): PictureSource => {
+    const { route, providerId } = parseModelRoute(modelId);
+    const keyed = (apiKey: string | undefined): string => {
+      if (apiKey === undefined || apiKey === "") throw new Error(`${modelId} can't be asked: the ${route} route has no key`);
+      return apiKey;
+    };
+    if (route === "openrouter") {
+      return openRouterPictures({ baseURL: options.openRouterBaseURL ?? "https://openrouter.ai/api/v1", apiKey: keyed(options.openRouterApiKey ?? process.env.OPENROUTER_API_KEY) });
+    }
+    if (route === "openai") {
+      return openAiPictures({ baseURL: options.openAiBaseURL ?? "https://api.openai.com/v1", apiKey: keyed(options.openAiApiKey ?? process.env.OPENAI_API_KEY) });
+    }
+    const server = route !== "local" ? undefined : typeof options.local === "function" ? options.local(providerId) : options.local;
+    if (server === undefined) throw new Error(route === "local" ? `${modelId} can't be asked: no server is set for the local route` : `${modelId} answers in text, and can't make a picture`);
+    const supervisor = supervisorFor(server);
+    return openAiPictures({
+      baseURL: server.baseURL,
+      ...(server.apiKey !== undefined ? { apiKey: server.apiKey } : {}),
+      ...(server.headers !== undefined ? { headers: server.headers } : {}),
+      ...(supervisor !== undefined ? { fetch: readyGatedFetch(supervisor, server.fetch) as typeof fetch } : server.fetch !== undefined ? { fetch: server.fetch as typeof fetch } : {}),
+    });
+  };
+
   return {
     resolveModel,
+    picturesFrom,
     // Route-based (§5.1): the explicit `{route}/…` prefix decides native-vs-OpenRouter, so a claude model
     // reached via `openrouter/anthropic/claude-…` is correctly treated as non-native (route "openrouter").
     isAnthropic: (modelId: string) => parseModelRoute(modelId).route === "anthropic",

@@ -62,6 +62,7 @@ import {
 import { dirOf, resolveSpecifier, type ModuleResolveOptions } from "./moduleLoader.js";
 import { DATA_EXTENSIONS, parseReferencedFile } from "./reference.js";
 import { HOOK_GLOBALS_PATH, HOOK_MODULE, HOOK_MODULE_PATH } from "./scriptHooks.js";
+import { PICTURE_VALUE, pictureAsked, PICTURES_GIVEN } from "./scriptPictures.js";
 import { instrumentWrites, TempPool, type CallClass } from "./scriptWrites.js";
 import { UI_HANDLER_EVENT } from "./uiElement.js";
 import { awaited, createScriptProgram, loadSignatureContext, readSignature, type SignatureContext } from "./signature.js";
@@ -2560,6 +2561,10 @@ class Compiler {
         const v = this.typedValue(valueOf, undefined, held, "session");
         inputVars.session = v;
         op.session = { $expr: `.inputs.${v}` };
+      } else if (name === "pictures") {
+        const v = this.typedValue(valueOf, undefined, held, "pictures");
+        inputVars.pictures = v;
+        op.input = { pictures: { kind: "json", schema: PICTURES_GIVEN, binding: { $expr: `.inputs.${v}` } } };
       } else if (["tools", "workspace", "permissions", "conversation"].includes(name)) {
         const value = this.staticValue(valueOf, true);
         if (value === undefined) return undefined;
@@ -2568,15 +2573,18 @@ class Compiler {
     }
     if (prompt === undefined) return undefined;
     pre.push(...held);
-    const written = output?.schema as JsonSchema | undefined;
+    const picture = pictureAsked(output);
+    const written = picture === undefined ? (output?.schema as JsonSchema | undefined) : undefined;
+    if (picture !== undefined) typed = undefined;
     if (typed !== undefined && written !== undefined) this.checkAgreement(typed, written, call);
     const schema = written ?? typed;
     // A plain string is text: the model says it, and nothing wraps it as `{ value }`.
-    const text = (schema === undefined || JSON.stringify(schema) === '{"type":"string"}') && output?.kind !== "json";
+    const text = picture === undefined && (schema === undefined || JSON.stringify(schema) === '{"type":"string"}') && output?.kind !== "json";
     const object = !text && schema !== undefined && (schema as { type?: unknown }).type === "object";
     op.prompt = `{{.inputs.${CALL_INPUT}.prompt}}`;
-    op.output = text ? { text: { kind: "text" } } : object || schema === undefined ? { value: { kind: "json", ...(schema !== undefined ? { schema } : {}) } } : { value: { schema } };
-    const resultSchema = (text ? { type: "string" } : (schema ?? {})) as JsonSchema;
+    if (picture !== undefined) op.output = { picture: { kind: "blob", schema: picture } };
+    else op.output = text ? { text: { kind: "text" } } : object || schema === undefined ? { value: { kind: "json", ...(schema !== undefined ? { schema } : {}) } } : { value: { schema } };
+    const resultSchema = picture !== undefined ? PICTURE_VALUE : (text ? { type: "string" } : (schema ?? {})) as JsonSchema;
     return {
       kind: "prompt",
       label: named?.label ?? this.labelOf([prompt], "llm").label,

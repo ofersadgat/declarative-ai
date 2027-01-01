@@ -1,6 +1,6 @@
 /** `models.aliases` and `models.families`, read strictly: a misspelt field is an alias that quietly does nothing. */
 import { nameRefusal } from "./split.js";
-import { CALL_TYPES, type AliasDoc, type AliasFrom, type CallType, type Condition, type FamilyDoc, type FamilyLine, type NamesConfig, type WorkflowInput } from "./types.js";
+import { CALL_TYPES, type AliasDoc, type AliasFrom, type CallType, type Condition, type FamilyDoc, type FamilyLine, type InputDefault, type NamesConfig, type WorkflowInput } from "./types.js";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -39,16 +39,37 @@ function parseFrom(value: unknown, at: string): AliasFrom {
 
 function parseInput(value: unknown, at: string): WorkflowInput {
   const input = record(value, at);
-  only(input, ["from", "value"], at);
+  only(input, "value" in input ? ["value"] : ["from", "default"], at);
   if (("from" in input) === ("value" in input)) throw new Error(`${at} must be { "from": "text" | "files" } or { "value": … }`);
-  return "from" in input ? { from: oneOf(input["from"], ["text", "files"], `${at}.from`) } : { value: input["value"] };
+  return "from" in input ? { from: oneOf(input["from"], ["text", "files"], `${at}.from`), ...parseDefault(input, at) } : { value: input["value"] };
+}
+
+function parseDefault(input: Record<string, unknown>, at: string): { default?: InputDefault } {
+  const value = input["default"];
+  if (value === undefined) return {};
+  if (isRecord(value) && "$expr" in value) {
+    only(value, ["$expr"], `${at}.default`);
+    return { default: { $expr: text(value["$expr"], `${at}.default.$expr`) } };
+  }
+  return { default: value as InputDefault };
+}
+
+/** The one input of an alias that is no workflow's: `{ "picture": { "default": … } }`. */
+function parsePicture(value: unknown, at: string): Record<string, WorkflowInput> {
+  const inputs = record(value, at);
+  only(inputs, ["picture"], at);
+  if (inputs["picture"] === undefined) return {};
+  const here = `${at}.picture`;
+  const input = parseInput({ from: "files", ...record(inputs["picture"], here) }, here);
+  if (!("from" in input) || input.from !== "files" || input.default === undefined) throw new Error(`${here} must say its "default": what is sent with a message is used without saying so`);
+  return { picture: input };
 }
 
 export function parseAlias(value: unknown, at: string): AliasDoc {
   const doc = record(value, at);
   const from = parseFrom(doc["from"], `${at}.from`);
   const workflow = typeof from === "object" && "workflow" in from;
-  only(doc, workflow ? ["from", "set", "type", "inputs", "output"] : ["from", "set"], at);
+  only(doc, workflow ? ["from", "set", "type", "inputs", "output"] : ["from", "set", "inputs"], at);
   const alias: AliasDoc = { from };
   if (doc["set"] !== undefined) {
     const set = record(doc["set"], `${at}.set`);
@@ -60,7 +81,7 @@ export function parseAlias(value: unknown, at: string): AliasDoc {
     alias.type = typeOf(doc["type"], `${at}.type`);
     if (doc["inputs"] !== undefined) alias.inputs = Object.fromEntries(Object.entries(record(doc["inputs"], `${at}.inputs`)).map(([name, input]) => [name, parseInput(input, `${at}.inputs.${name}`)]));
     if (doc["output"] !== undefined) alias.output = text(doc["output"], `${at}.output`);
-  }
+  } else if (doc["inputs"] !== undefined) alias.inputs = parsePicture(doc["inputs"], `${at}.inputs`);
   return alias;
 }
 

@@ -831,6 +831,13 @@ export interface OperationFields extends ExecEnvironmentDecl {
   toolChoice?: JsonValue;
   providerOptions?: Record<string, JsonValue>;
   outputModalities?: Bindable<string[]>;
+  /** How a picture is to be, where one is asked for. Mirrors `llm`'s `PICTURE_SETTING_KEYS`; what a model takes is its catalog row's business. */
+  size?: Bindable<string>;
+  aspectRatio?: Bindable<string>;
+  resolution?: Bindable<string>;
+  quality?: Bindable<string>;
+  background?: Bindable<string>;
+  outputFormat?: Bindable<string>;
   temperature?: Bindable<number>;
   topP?: Bindable<number>;
   topK?: Bindable<number>;
@@ -859,6 +866,12 @@ export const CONFIG_FIELD_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   seed: { type: "integer" },
   maxSteps: { type: "integer" },
   outputModalities: { type: "array", items: { type: "string" } },
+  size: { type: "string" },
+  aspectRatio: { type: "string" },
+  resolution: { type: "string" },
+  quality: { type: "string" },
+  background: { type: "string" },
+  outputFormat: { type: "string" },
   temperature: { type: "number" },
   topP: { type: "number" },
   topK: { type: "integer" },
