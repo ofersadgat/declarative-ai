@@ -62,7 +62,8 @@ export interface SpeechEngineChoice {
 export interface FoundSpeechEngine {
   kind: SpeechEngineKind;
   path: string;
-  origin: "store" | "unsloth" | "path" | "homebrew";
+  /** `named`: nobody's usual place; the path a person gave, for as long as it is the one in use. */
+  origin: "store" | "unsloth" | "path" | "homebrew" | "named";
   /** `audio.cpp v0.9.8-mr3-acemusic-unsloth.1`, `whisper.cpp b5907`. */
   version?: string;
   backend?: EngineBackend;
@@ -128,6 +129,8 @@ export interface CachedSpeechModel {
   path?: string;
   /** The snapshot it is in. */
   revision?: string;
+  /** The cache folder it is in. */
+  cacheDir?: string;
 }
 
 /**

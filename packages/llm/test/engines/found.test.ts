@@ -176,6 +176,17 @@ describe("findEngines", () => {
     expect(engine!.detail).toMatch(/not bundled and was not found here, so it runs on the CPU/);
   });
 
+  it("looks where a person said an engine is, while that one is in use and there", async () => {
+    const store = new EngineStore({ directory: path.join(home, "store") });
+    const at = path.join(home, "somewhere", exe);
+    store.use({ kind: "external", path: at });
+    expect(await findEngines({ home, env: { PATH: "" }, run: scripted(), store })).toEqual([]);
+    touch(at);
+    expect(await findEngines({ home, env: { PATH: "" }, run: scripted(), store })).toMatchObject([{ path: at, origin: "named", runs: true }]);
+    // One the PATH has too is the PATH's.
+    expect(await findEngines({ home, env: { PATH: path.dirname(at), PATHEXT: ".EXE" }, run: scripted(), store })).toMatchObject([{ origin: "path" }]);
+  });
+
   it("reports the store's installs first, then the PATH's, each real path once", async () => {
     const storeDir = path.join(home, "store");
     const folder = path.join(storeDir, "ggml-org-b13526-windows-x64-cpu");

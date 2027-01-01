@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findSpeechEngines, probeSpeechEngine } from "../../src/engines/speechFound.js";
+import { SpeechEngineStore } from "../../src/engines/speechStore.js";
 import type { EngineRunner } from "../../src/engines/types.js";
 
 /**
@@ -72,6 +73,14 @@ describe("findSpeechEngines", () => {
     const [engine] = await findSpeechEngines({ home, env: { PATH: "" }, run: scripted() });
     expect(engine).toMatchObject({ kind: "audiocpp", runs: true });
     expect(engine!.detail).toMatch(/neither beside it nor in Unsloth Studio's Python/);
+  });
+
+  it("looks where a person said an engine is, for its own kind", async () => {
+    const directory = path.join(home, "speech");
+    const at = path.join(home, "somewhere", exe("whisper-server"));
+    touch(at);
+    new SpeechEngineStore({ directory }).use("whisper", { kind: "external", path: at });
+    expect(await findSpeechEngines({ home, env: { PATH: "" }, directory, run: scripted() })).toMatchObject([{ kind: "whisper", path: at, origin: "named" }]);
   });
 
   it("reports the store's installs first, then the PATH's, each once", async () => {

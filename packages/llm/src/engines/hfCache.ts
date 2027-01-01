@@ -143,8 +143,13 @@ function modelsInRepo(repoDir: string, repo: string): CachedGguf[] {
  * found here under the same quant, label and alias.
  */
 export function cachedGgufsInSnapshot(snapshot: string, repo: string, revision: string): CachedGguf[] {
+  return ggufModels(snapshot, walk(snapshot, SNAPSHOT_DEPTH), repo, revision);
+}
+
+/** The models among `files`, which are all under `snapshot` and all of one repo. */
+export function ggufModels(snapshot: string, found: readonly string[], repo: string, revision: string): CachedGguf[] {
   const toAbs = (rel: string) => path.join(snapshot, ...rel.split("/"));
-  const entries = walk(snapshot, SNAPSHOT_DEPTH).map((file) => ({ path: path.relative(snapshot, file).split(path.sep).join("/"), item: file }));
+  const entries = found.map((file) => ({ path: path.relative(snapshot, file).split(path.sep).join("/"), item: file }));
   const { groups, projectors } = groupGgufs(entries, repo);
   const mmproj = pickProjector(projectors)?.item;
   const drafters = draftersIn(groups);
@@ -244,7 +249,7 @@ function repoBlobOf(file: string): string | undefined {
 }
 
 /** Every `.gguf` under `root`, `depth` folders down, links followed (they are how the cache works). */
-function walk(root: string, depth: number): string[] {
+export function walk(root: string, depth: number): string[] {
   const out: string[] = [];
   for (const entry of safeReaddir(root)) {
     const full = path.join(root, entry.name);

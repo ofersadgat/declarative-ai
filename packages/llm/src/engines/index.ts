@@ -13,7 +13,8 @@ export { listEngineBuilds, parseEngineRelease, chooseEngineBuilds, buildLabel, t
 export { EngineStore, tarExtract, profileKey, type EngineStoreOptions } from "./store.js";
 export { findEngines, probeEngine, parseBuildInfo, type FindEnginesOptions, type EngineProbe } from "./found.js";
 export { findCachedGgufs, huggingFaceCacheDirs, huggingFaceCacheDir, quantOf, modelFit, type FindCachedOptions } from "./hfCache.js";
-export { hubToken, hubEndpoint, searchHub, readHubRepo, readRepoFiles, type ReadHubRepoOptions, type RepoFiles } from "./hub.js";
+export { modelFolders, findFolderGgufs, typedCounts, extraModelPaths, type ModelFoldersOptions } from "./modelFolders.js";
+export { hubToken, hubEndpoint, freeBytes, searchHub, readHubRepo, readRepoFiles, type ReadHubRepoOptions, type RepoFiles } from "./hub.js";
 export { downloadQuant, downloadRepoFiles, removeCachedGguf, type DownloadSeams } from "./download.js";
 export {
   XetClient,

@@ -337,6 +337,13 @@ export async function findEngines(options: FindEnginesOptions): Promise<FoundEng
     if (isFile(file)) add({ path: file, origin: "winget" });
   }
 
+  try {
+    const chosen = options.store?.inUse();
+    if (chosen?.kind === "external" && isFile(chosen.path)) add({ path: chosen.path, origin: "named" });
+  } catch (error) {
+    log.debug("reading the engine in use failed", { error: String(error) });
+  }
+
   return Promise.all(
     candidates.map(async (candidate): Promise<FoundEngine> => {
       let probe: EngineProbe;

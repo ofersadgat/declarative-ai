@@ -276,6 +276,12 @@ export async function findSpeechEngines(options: FindSpeechEnginesOptions): Prom
         if (isFile(file)) add({ kind, path: file, origin: "homebrew" });
       }
     }
+    try {
+      const chosen = options.directory === undefined ? undefined : new SpeechEngineStore({ directory: options.directory }).inUse(kind);
+      if (chosen?.kind === "external" && isFile(chosen.path)) add({ kind, path: chosen.path, origin: "named" });
+    } catch (error) {
+      log.debug("reading the speech engine in use failed", { error: String(error) });
+    }
   }
 
   return Promise.all(

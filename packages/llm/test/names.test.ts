@@ -431,7 +431,7 @@ describe("an @ in a conversation", () => {
   });
   it("takes the place of the start before it where it is one, and leaves what was laid over that", () => {
     const more: Names = { ...names, aliases: { ...names.aliases, quick: { from: "gpt-6-luna" } } };
-    const on = (under: string, text: string) => movedBy(under, (readMentions(text, more).mentions[0] as { pieces: [] }).pieces, more);
+    const on = (under: string, text: string) => movedBy(under, (readMentions(text, more).mentions[0] as unknown as { pieces: [] }).pieces, more);
     expect(on("deep/checker", "@quick hi")).toMatchObject({ model: "checker/quick" });
     expect(on("text", "@quick hi")).toMatchObject({ model: "quick" });
     expect(on("quick", "@text hi")).toMatchObject({ model: "text" });

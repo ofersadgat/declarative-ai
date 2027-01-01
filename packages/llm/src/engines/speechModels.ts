@@ -318,6 +318,7 @@ export function findCachedSpeechModels(options: FindCachedSpeechOptions): Cached
           complete,
           bytes,
           revision: snap.revision,
+          cacheDir: cache,
           ...(complete ? { path: path.join(snap.dir, ...speechEntryPath(entry).split("/")) } : {}),
         };
         if (best === undefined || (complete && !best.complete) || (complete === best.complete && bytes > best.bytes)) best = found;

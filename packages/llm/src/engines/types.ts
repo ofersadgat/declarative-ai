@@ -147,7 +147,8 @@ export interface FoundEngine {
   /** Absolute path to `llama-server`. */
   path: string;
   /** Who put it there: Unsloth Studio, the PATH (unknown who), Homebrew, winget, or this app's own store. */
-  origin: "unsloth" | "path" | "homebrew" | "winget" | "store";
+  /** `named`: nobody's usual place; the path a person gave, for as long as it is the one in use. */
+  origin: "unsloth" | "path" | "homebrew" | "winget" | "store" | "named";
   /** `llama-server --version`'s version line: `b13171-mix-036ab38` or `6123 (abc1234)`. */
   version?: string;
   /** What it is built for, where that could be read (Unsloth's BUILD_INFO.txt says; `--list-devices` shows). */
@@ -207,6 +208,26 @@ export interface CachedGguf {
   sharedStore?: { path: string; alsoUsedBy: string[] };
   /** Drafters for speculative decoding in the same snapshot (`dspark-…gguf`, `mtp-…gguf`): paths, smallest first. */
   drafters?: string[];
+  /** The model folder it was found in (`ModelFolder.path`), where several were read. */
+  folder?: string;
+}
+
+/** Whose a model folder is: Hugging Face's cache, another app's, or one the person named. */
+export type ModelFolderOwner = "huggingface" | "lmstudio" | "unsloth" | "comfyui" | "webui" | "added";
+
+/** A folder models are loaded from. Another app's is read and never written. */
+export interface ModelFolder {
+  path: string;
+  owner: ModelFolderOwner;
+  label: string;
+  /** It is there now. */
+  exists: boolean;
+  /** Models are kept in Hugging Face's own layout, so one may be installed there and removed from it. */
+  installable: boolean;
+  /** Pictures' models and their parts, each type's folders by ComfyUI's name for it (`checkpoints`, `loras`, `vae`). */
+  types?: Record<string, string[]>;
+  /** New models go here. */
+  forNew?: true;
 }
 
 /** Whether a model fits, as the page says it: in the GPU, in memory beside it, or only read from disk as it runs. */
