@@ -9,7 +9,7 @@
  * What the call states itself is laid over what its names say, field by field.
  */
 import { finishedHandle, permanentFailure, wrapHandle, type ExecMetrics, type ExecServices, type Executor, type InlineFamily, type JsonValue, type Operation, type PromptOp } from "@declarative-ai/exec";
-import { readMentions, resolveNames, type Facts, type Names, type Resolved } from "@declarative-ai/llm/names";
+import { readMentions, resolveNames, type CallSet, type Facts, type Names, type Resolved } from "@declarative-ai/llm/names";
 
 export interface NamesOptions {
   /** Every name there is, read at each call: settings change while an app runs. */
@@ -18,6 +18,8 @@ export interface NamesOptions {
   facts?: (op: PromptOp<InlineFamily>, ctx?: ExecServices) => Facts;
   /** What a call that names nothing asks, when there is no family called after its type. */
   fallback?: string;
+  /** What a call is asked with where neither it nor its names say: an alias's word for the steps of the workflow it runs. */
+  unsaid?: () => CallSet | undefined;
   /** A call that names nothing goes on as it is, whatever the families say: there is one place it can go. */
   pinned?: boolean;
   /**
@@ -77,7 +79,8 @@ export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ct
   const asked = [under, written].filter((name) => name !== undefined).join("/") || "text";
   if (resolved.model === undefined) return { refused: `'${asked}' is the workflow '${resolved.workflow?.name}', and a model is asked for here` };
 
-  const { system, prompt, permissions, tools, ...set } = resolved.set as Record<string, JsonValue>;
+  const { system: unsaidSystem, ...unsaid } = (options.unsaid?.() ?? {}) as Record<string, JsonValue>;
+  const { system = unsaidSystem, prompt, permissions, tools, ...set } = { ...unsaid, ...resolved.set } as Record<string, JsonValue>;
   let call: PromptOp<InlineFamily> = { ...op, config: { ...set, ...own, model: resolved.model } };
   if (typeof system === "string" && own["system"] === undefined) {
     if (call.system === undefined) call = { ...call, system };

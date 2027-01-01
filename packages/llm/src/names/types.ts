@@ -87,6 +87,8 @@ export interface Names extends NamesConfig {
   agents?: Readonly<Record<string, AgentPiece>>;
   permissionSets?: readonly string[];
   workflows?: readonly string[];
+  /** Why a workflow named by its own id, as it is, can't stand where a type is asked for; nothing when it can. */
+  workflowFits?: (workflow: string, type: CallType) => string | undefined;
   routes?: readonly string[];
   /** Models known here, with or without their route: `claude-cli/claude-opus-5-6`, `gpt-5.5`. */
   models?: readonly string[];

@@ -3,9 +3,10 @@
  * workflow says its inputs and outputs, and an alias says which of them stand for the type's.
  */
 import { splitField } from "./split.js";
+import { readOutput } from "./workflow.js";
 import { SIGNATURE_WORDS, type AliasDoc, type CallType, type FamilyLine, type Names, type WorkflowInput } from "./types.js";
 
-type Medium = "text" | "image" | "sound";
+export type Medium = "text" | "image" | "sound";
 /** What each type is given, and what it gives back. */
 const TAKES: Readonly<Record<CallType, { text: boolean; files?: Medium }>> = {
   text: { text: true },
@@ -70,7 +71,9 @@ export function nameProblems(names: Names): NameProblem[] {
         const why =
           missing(line.then) ??
           (last !== undefined
-            ? `'${last.name}' is a workflow: say which of its inputs and outputs stand for the family's`
+            ? names.workflowFits === undefined
+              ? `'${last.name}' is a workflow: say which of its inputs and outputs stand for the family's`
+              : names.workflowFits(last.name, doc.type)
             : type !== undefined && type !== doc.type
               ? `'${line.then}' is ${SIGNATURE_WORDS[type]}; the family is ${SIGNATURE_WORDS[doc.type]}`
               : undefined);
@@ -94,14 +97,14 @@ export interface WorkflowFit {
   problems: Array<{ input: string; why: string } | { output: string; why: string }>;
 }
 
-function mediumOf(schema: Schema | undefined): Medium | undefined {
+export function mediumOf(schema: Schema | undefined): Medium | undefined {
   if (schema === undefined || schema["type"] !== "string") return undefined;
   const media = schema["contentMediaType"];
   if (typeof media !== "string") return "text";
   return media.startsWith("image") ? "image" : media.startsWith("audio") ? "sound" : "text";
 }
 
-const itemsOf = (schema: Schema | undefined): Schema | undefined => (schema?.["type"] === "array" && typeof schema["items"] === "object" && schema["items"] !== null ? (schema["items"] as Schema) : undefined);
+export const itemsOf = (schema: Schema | undefined): Schema | undefined => (schema?.["type"] === "array" && typeof schema["items"] === "object" && schema["items"] !== null ? (schema["items"] as Schema) : undefined);
 
 /** The schema at a plain path, `.outputs.pictures[0]`. `"unread"` for anything more: that is checked when it runs. */
 function schemaAt(path: string, outputs: WorkflowSignature["outputs"]): Schema | undefined | "unread" {
@@ -139,7 +142,7 @@ export function workflowFit(alias: Pick<AliasDoc, "inputs" | "output">, type: Ca
 
   const gives = GIVES[type];
   const names = Object.keys(workflow.outputs);
-  const path = alias.output ?? (names.length === 1 ? `.outputs.${names[0]}` : undefined);
+  const path = alias.output ?? readOutput(workflow, gives);
   if (path === undefined) problems.push({ output: "", why: names.length === 0 ? "the workflow gives nothing back" : `it gives back ${names.join(", ")}: say which is the answer` });
   else {
     const schema = schemaAt(path, workflow.outputs);

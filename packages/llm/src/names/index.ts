@@ -16,4 +16,5 @@ export * from "./mentions.js";
 export * from "./moved.js";
 export * from "./trial.js";
 export * from "./signature.js";
+export * from "./workflow.js";
 export * from "./fromPresets.js";

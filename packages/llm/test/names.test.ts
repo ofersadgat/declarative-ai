@@ -4,7 +4,7 @@ import { isSubschema } from "../../validate/src/subtype.js";
 import { chooseFirstAvailable, chooseMostLeft } from "../src/presets.js";
 import {
   movedBy,
-  conditionHolds, everyModel, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, movedNames, namesOver, restartAliases, tryNames,
+  conditionHolds, everyModel, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, fillInputs, readAnswer, readInputs, readOutput, movedNames, namesOver, restartAliases, tryNames,
   type Facts, type Names, type NamesConfig, type Piece, type Resolved, type WorkflowSignature,
 } from "../src/names/index.js";
 
@@ -437,5 +437,60 @@ describe("an @ in a conversation", () => {
     expect(at("deep", "@open hi")).toEqual({ model: "deep", permissions: { set: "open", from: "open" }, says: ["permissions"] });
     expect(at(undefined, "@deep/open hi")).toMatchObject({ model: "deep", permissions: { set: "open", from: "open" } });
     expect(at(undefined, "@open hi")).not.toHaveProperty("model");
+  });
+});
+
+describe("a workflow asked as a model is", () => {
+  const notes: WorkflowSignature = {
+    inputs: {
+      since: { schema: { type: "string" } },
+      request: { schema: { type: "string" }, required: true },
+      audience: { schema: { type: "string", enum: ["users", "developers"] }, required: true },
+      screenshots: { schema: { type: "array", items: { type: "string", contentMediaType: "image/png" } } },
+    },
+    outputs: { notes: { schema: { type: "string" } }, version: { schema: { type: "number" } } },
+  };
+
+  it("reads where a message goes from what it declares", () => {
+    expect(readInputs(notes)).toEqual({ request: { from: "text" }, screenshots: { from: "files" } });
+    expect(readInputs({ inputs: { tone: { schema: { type: "string" } } }, outputs: {} })).toEqual({ tone: { from: "text" } });
+    expect(readInputs({ inputs: { on: { schema: { type: "boolean" }, required: true } }, outputs: {} })).toEqual({});
+  });
+
+  it("fills them, and says what it still needs", () => {
+    expect(fillInputs(undefined, notes, { text: "the phone view" })).toEqual({ inputs: { request: "the phone view" }, from: { request: "text" }, missing: ["audience"] });
+    expect(fillInputs(undefined, notes, { text: "x", files: ["a", "b"] }, { audience: "users" })).toEqual({
+      inputs: { request: "x", audience: "users", screenshots: ["a", "b"] }, from: { request: "text", audience: "given", screenshots: "files" }, missing: [],
+    });
+  });
+
+  it("is filled as its alias says, and what was asked for has the last word", () => {
+    const alias = { inputs: { request: { from: "text" as const }, audience: { value: "users" }, since: { value: "the last tag" } } };
+    expect(fillInputs(alias, notes, { text: "x" })).toMatchObject({ inputs: { request: "x", audience: "users", since: "the last tag" }, missing: [] });
+    expect(fillInputs(alias, notes, { text: "x" }, { audience: "developers" }).inputs).toMatchObject({ audience: "developers" });
+  });
+
+  it("says when the words of a message go nowhere, and when there are none", () => {
+    expect(fillInputs({ inputs: {} }, notes, { text: "x" })).toMatchObject({ textLost: true, missing: ["request", "audience"] });
+    expect(fillInputs(undefined, notes, { text: "" }).missing).toEqual(["request", "audience"]);
+  });
+
+  it("finds the answer in what came back", () => {
+    expect(readOutput(notes)).toBe(".outputs.notes");
+    expect(readOutput({ inputs: {}, outputs: { a: {}, b: {} } })).toBeUndefined();
+    const outputs = { notes: "done", pictures: [{ path: "a.png" }] };
+    expect(readAnswer(".outputs.notes", outputs)).toBe("done");
+    expect(readAnswer(".outputs.pictures[0].path", outputs)).toBe("a.png");
+    expect(readAnswer(".outputs.pictures[4].path", outputs)).toBeUndefined();
+    expect(readAnswer(undefined, outputs)).toBe(outputs);
+    expect(() => readAnswer(".outputs.notes | trim", outputs)).toThrow("more than a path");
+    expect(readAnswer(".outputs.notes | trim", outputs, (expression) => expression)).toBe(".outputs.notes | trim");
+  });
+
+  it("stands in a family as it is where the host says it fits", () => {
+    const names = { workflows: ["docs/cover"], families: { image: { type: "image" as const, lines: [{ then: "docs/cover" }] } } };
+    expect(nameProblems(names)[0]?.why).toContain("say which of its inputs");
+    expect(nameProblems({ ...names, workflowFits: () => undefined })).toEqual([]);
+    expect(nameProblems({ ...names, workflowFits: () => "it gives text" })[0]?.why).toBe("it gives text");
   });
 });
