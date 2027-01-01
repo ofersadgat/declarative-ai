@@ -125,3 +125,26 @@ describe("outside the repair loop and the memo", () => {
     expect(seen).toHaveLength(2);
   });
 });
+
+describe("a message somebody typed", () => {
+  const typed = { typed: () => true };
+  it("is asked without its @s, and wrapped only by a template one of them brings", () => {
+    expect(applied({ model: "deep/checker" }, typed, { user: "@deep/checker is it?" }).user).toBe("Check this: is it?");
+    expect(applied({ model: "deep/checker" }, typed, { user: "@checker, @deep: is it?" }).user).toBe("Check this: is it?");
+    expect(applied({ model: "deep/checker" }, typed, { user: "@deep is it?" }).user).toBe("is it?");
+    expect(applied({ model: "deep/checker" }, typed, { user: "and @checker?" }).user).toBe("and @checker?");
+    expect(applied({ temperature: 1 }, typed, { user: "@deep is it?" }).user).toBe("is it?");
+  });
+  it("is left alone when its @ is no name here", () => {
+    expect(applied({ model: "deep/checker" }, typed, { user: "@src/a.ts is it?" }).user).toBe("@src/a.ts is it?");
+  });
+  it("hears what the names say first after what the conversation says", () => {
+    expect(applied({ model: "deep/checker" }, typed, { system: "Mine.", user: "x" }).system).toBe("Mine.\n\nYou check claims.");
+  });
+  it("puts its files where the template says, or after it", () => {
+    expect(wrapMessage("Of {{files}}: {{text}}", "is it?", "a.ts")).toBe("Of a.ts: is it?");
+    expect(wrapMessage("Look: {{text}}", "is it?", "a.ts")).toBe("Look: is it?\n\na.ts");
+    const filesOf = (message: string) => ({ text: message.split("|")[0]!, files: message.split("|")[1] ?? "" });
+    expect(applied({ model: "deep/checker" }, { ...typed, filesOf }, { user: "@checker is it?|a.ts" }).user).toBe("Check this: is it?\n\na.ts");
+  });
+});

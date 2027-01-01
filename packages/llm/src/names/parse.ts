@@ -173,7 +173,9 @@ function refuseCircles(config: NamesConfig, where: string): void {
     const alias = Object.hasOwn(config.aliases ?? {}, name) ? config.aliases![name] : undefined;
     const lines = config.families?.[name]?.lines ?? [];
     const to = alias !== undefined ? (typeof alias.from === "string" ? [alias.from] : []) : [...thensOf(lines), ...asksOf(lines)];
-    return to.flatMap((stack) => stack.split("/")).filter(has);
+    // What follows a word that is no name here may be a model on that route: `coder` may ask `local/coder`. A
+    // circle behind one is refused when it is read (`resolveNames`), where the routes are known.
+    return to.map((stack) => stack.split("/")).flatMap((words) => (has(words[0]!) ? words.filter(has) : []));
   };
   const done = new Set<string>();
   const visit = (name: string, way: readonly string[]): void => {

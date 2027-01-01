@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isSubschema } from "../../validate/src/subtype.js";
 import { chooseFirstAvailable, chooseMostLeft } from "../src/presets.js";
 import {
+  movedBy,
   conditionHolds, everyModel, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, movedNames, namesOver, restartAliases, tryNames,
   type Facts, type Names, type NamesConfig, type Piece, type Resolved, type WorkflowSignature,
 } from "../src/names/index.js";
@@ -393,5 +394,48 @@ describe("trying a message", () => {
     expect(tryNames("hello", names, facts, () => "The CLI")).toMatchObject({ asked: "text", model: "opus", through: "The CLI", set: { seed: 1 }, from: { model: "deep", seed: "deep" }, text: "hello", picks: [{ family: "text", line: [2] }] });
     expect(tryNames("@a-1 hello", names, facts)).toMatchObject({ asked: "a-1", refused: expect.stringContaining("no key"), text: "hello" });
     expect(tryNames("@deeep hello", names, facts)).toMatchObject({ refused: expect.stringContaining("did you mean 'deep'"), text: "@deeep hello" });
+  });
+});
+
+it("an alias may be called what the model it asks is called, after its route", () => {
+  const mine = parseNames({ aliases: { mine: { from: "local/mine" } } });
+  expect(resolveNames("mine", { ...mine, routes: ["local"] })).toMatchObject({ model: "local/mine" });
+  expect(() => parseNames({ aliases: { a: { from: "b" }, b: { from: "a" } } })).toThrow("comes back to itself");
+  const hidden = { ...parseNames({ aliases: { a: { from: "read-only/a" } } }), permissionSets: ["read-only"] };
+  expect(resolveNames("a", hidden)).toMatchObject({ refused: expect.stringContaining("comes back to itself") });
+});
+
+describe("an @ in a conversation", () => {
+  const names: Names = {
+    ...parseNames({
+      aliases: {
+        deep: { from: "claude-opus-5-6", set: { reasoning: { effort: "high" } } },
+        checker: { from: { type: "text" }, set: { system: "You check.", permissions: "read-only" } },
+      },
+      families: { text: { type: "text", lines: [{ then: "deep" }] } },
+    }),
+    permissionSets: ["read-only", "open"],
+    routes: ["local"],
+  };
+  const at = (under: string | undefined, text: string) => {
+    const first = readMentions(text, names).mentions[0]!;
+    return movedBy(under, "pieces" in first ? first.pieces : [], names);
+  };
+  it("is laid over what the conversation asks, and says only what it names", () => {
+    expect(at("deep", "@checker hi")).toEqual({ model: "deep/checker", permissions: { set: "read-only", from: "checker" }, says: ["system", "permissions"] });
+    expect(at("deep/checker", "@local/qwen hi")).toEqual({ model: "deep/checker/local/qwen", says: ["model"] });
+    expect(at(undefined, "@checker hi")).toMatchObject({ model: "checker" });
+  });
+  it("takes the place of the start before it where it is one, and leaves what was laid over that", () => {
+    const more: Names = { ...names, aliases: { ...names.aliases, quick: { from: "gpt-6-luna" } } };
+    const on = (under: string, text: string) => movedBy(under, (readMentions(text, more).mentions[0] as { pieces: [] }).pieces, more);
+    expect(on("deep/checker", "@quick hi")).toMatchObject({ model: "checker/quick" });
+    expect(on("text", "@quick hi")).toMatchObject({ model: "quick" });
+    expect(on("quick", "@text hi")).toMatchObject({ model: "text" });
+  });
+  it("gives a permission set to the conversation, not to its model", () => {
+    expect(at("deep", "@open hi")).toEqual({ model: "deep", permissions: { set: "open", from: "open" }, says: ["permissions"] });
+    expect(at(undefined, "@deep/open hi")).toMatchObject({ model: "deep", permissions: { set: "open", from: "open" } });
+    expect(at(undefined, "@open hi")).not.toHaveProperty("model");
   });
 });

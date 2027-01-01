@@ -6,7 +6,7 @@
  * comes in as {@link Facts}, and a fact left out is unknown, which never makes a line hold.
  */
 import type { ModelAvailability } from "../presets.js";
-import { splitField, stackText } from "./split.js";
+import { splitInside, stackText } from "./split.js";
 import { KIND_WORDS, SIGNATURE_WORDS, type AliasDoc, type Asker, type Attachment, type CallSet, type CallType, type Condition, type FamilyLine, type Names, type Piece } from "./types.js";
 
 /** What is known when a message goes. */
@@ -70,6 +70,8 @@ export interface ResolveOptions {
    * none, for a page that shows what a name sets.
    */
   check?: "all" | "chosen" | "none";
+  /** Only what was written: a stack that names no model keeps none, and nothing of its type's family is under it. */
+  bare?: boolean;
 }
 
 class Refused extends Error {}
@@ -307,7 +309,7 @@ function refuseCircle(name: string, way: readonly string[]): void {
 function stackState(written: string | readonly Piece[], walk: Walk, way: readonly string[]): State {
   let pieces: readonly Piece[];
   if (typeof written === "string") {
-    const split = splitField(written, walk.names);
+    const split = splitInside(written, walk.names, way[way.length - 1]);
     if ("unknown" in split) throw new Refused(notFound(split.unknown, split.near, written));
     pieces = split.pieces;
   } else pieces = written;
@@ -337,7 +339,7 @@ export function resolveNames(written: string | readonly Piece[] | undefined, nam
     if (options.over?.model !== undefined) layState(state, stackState(options.over.model, walk, []));
     if (written !== undefined && written.length > 0) layState(state, stackState(written, walk, []));
     const type = state.type ?? options.type ?? "text";
-    if (modelOf(state) === undefined && state.workflow === undefined) {
+    if (options.bare !== true && modelOf(state) === undefined && state.workflow === undefined) {
       // Nothing named a model: the type's own family does, under everything that was said.
       if (names.families === undefined || !Object.hasOwn(names.families, type)) throw new Refused(`nothing names a model for ${SIGNATURE_WORDS[type]}: there is no family called '${type}'`);
       const under = stackState([{ kind: "family", name: type }], walk, []);
@@ -383,7 +385,7 @@ export function everyModel(written: string, names: Names): { models: string[] } 
     }));
   const thens = (lines: readonly FamilyLine[]): string[] => lines.flatMap((line) => (typeof line.then === "string" ? [line.then] : thens(line.then)));
   const states = (stack: string, way: readonly string[]): State[] => {
-    const split = splitField(stack, names);
+    const split = splitInside(stack, names, way[way.length - 1]);
     if ("unknown" in split) throw new Refused(notFound(split.unknown, split.near, stack));
     return split.pieces.reduce<State[]>((so, piece) => {
       const from = piece.kind === "alias" ? names.aliases![piece.name]!.from : undefined;

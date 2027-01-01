@@ -13,6 +13,7 @@ export * from "./parse.js";
 export * from "./resolve.js";
 export * from "./stack.js";
 export * from "./mentions.js";
+export * from "./moved.js";
 export * from "./trial.js";
 export * from "./signature.js";
 export * from "./fromPresets.js";

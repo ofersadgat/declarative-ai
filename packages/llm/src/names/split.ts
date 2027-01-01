@@ -114,6 +114,17 @@ export function splitField(written: string, names: Names): Split {
   return strict;
 }
 
+/**
+ * The names of what the alias or family `inside` leads to. Its own name after a route is that route's model,
+ * never itself again: `coder` may ask `local/coder`.
+ */
+export function splitInside(written: string, names: Names, inside: string | undefined): Split {
+  const slash = written.indexOf("/");
+  const route = slash < 0 ? undefined : named(names.routes, written.slice(0, slash));
+  const id = written.slice(slash + 1);
+  return route !== undefined && id === inside ? { pieces: [{ kind: "model", name: written, id, route }] } : splitField(written, names);
+}
+
 export const stackText = (pieces: readonly Piece[]): string => pieces.map((piece) => piece.name).join("/");
 
 /** Every name there is, for a menu or a near miss. */
