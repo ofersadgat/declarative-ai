@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { isSubschema } from "../../validate/src/subtype.js";
 import { chooseFirstAvailable, chooseMostLeft } from "../src/presets.js";
 import {
-  conditionHolds, everyModel, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, presetsAsNames, restartAliases,
-  type Facts, type Names, type Piece, type Resolved, type WorkflowSignature,
+  conditionHolds, everyModel, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, movedNames, namesOver, restartAliases, tryNames,
+  type Facts, type Names, type NamesConfig, type Piece, type Resolved, type WorkflowSignature,
 } from "../src/names/index.js";
 
 const config = parseNames({
@@ -216,7 +216,7 @@ describe("a family's lines", () => {
 describe("conditions stand in for the preset rules", () => {
   const ids = ["a-1", "b-2", "c-3"];
   const family = (lines: object[]): Names => ({ ...parseNames({ families: { f: { type: "text", lines } } }), models: ids });
-  const moved = (choose: string, rest = {}) => presetsAsNames({ f: { model: { candidates: ids, choose }, ...rest } });
+  const moved = (choose: string, rest = {}) => movedNames({ presets: { f: { model: { candidates: ids, choose }, ...rest } } });
   const first = family(moved("first-available").families["f"]!.lines);
   const most = family(moved("most-left").families["f"]!.lines);
   it("keep a preset's name and its settings, and are valid settings themselves", () => {
@@ -224,8 +224,8 @@ describe("conditions stand in for the preset rules", () => {
       aliases: { f_a_1: { from: "a-1", set: { temperature: 0 } }, f_b_2: { from: "b-2", set: { temperature: 0 } }, f_c_3: { from: "c-3", set: { temperature: 0 } } },
       families: { f: { type: "text", lines: [{ when: { left: "f_c_3", moreThan: ["f_a_1", "f_b_2"] }, then: "f_c_3" }, { when: { left: "f_b_2", moreThan: "f_a_1" }, then: "f_b_2" }, { then: "f_a_1" }] } },
     });
-    expect(presetsAsNames({ one: { model: "x-1", seed: 1 }, none: { seed: 2 } }).aliases).toEqual({ one: { from: "x-1", set: { seed: 1 } }, none: { from: { type: "text" }, set: { seed: 2 } } });
-    expect(presetsAsNames({ f: { model: "x-1" } }, { aliases: { f: { from: "y-2" } } }).aliases["f"]).toEqual({ from: "y-2" });
+    expect(movedNames({ presets: { one: { model: "x-1", seed: 1 }, none: { seed: 2 } } }).aliases).toEqual({ one: { from: "x-1", set: { seed: 1 } }, none: { from: { type: "text" }, set: { seed: 2 } } });
+    expect(movedNames({ presets: { f: { model: "x-1" } } }, { aliases: { f: { from: "y-2" } } }).aliases["f"]).toEqual({ from: "y-2" });
     expect(() => parseNames(moved("most-left", { temperature: 0 }))).not.toThrow();
   });
   it("say every one that was tried, when none can answer", () => {
@@ -245,6 +245,65 @@ describe("conditions stand in for the preset rules", () => {
     }
   });
   it("says a comparison nobody can make is unknown", () => expect(conditionHolds({ left: "a-1", moreThan: "b-2" }, {}, first)).toMatchObject({ holds: false, unknown: true }));
+});
+
+describe("a settings layer moved to names", () => {
+  // What ships, as the layers above it find it.
+  const shipped = parseNames({
+    aliases: { coder_opus: { from: "claude-opus-5-6", set: { reasoning: { effort: "high" } } }, mine: { from: "x-1", set: { seed: 1 } } },
+    families: { coder: { type: "text", lines: [{ when: { canAnswer: "coder_opus" }, then: "coder_opus" }, { then: "gpt-6.2-sol" }] }, text: { type: "text", lines: [{ then: "coder" }] } },
+  });
+  const moved = (old: Parameters<typeof movedNames>[0], own = {}) => {
+    const out = movedNames(old, own, shipped);
+    const all = namesOver(shipped, out);
+    expect(() => parseNames(all), JSON.stringify(out)).not.toThrow();
+    return { out, all };
+  };
+  it("lays settings with no model over whatever answers to the name below", () => {
+    const { out } = moved({ presets: { coder: { temperature: 0 }, mine: { topK: 3 } } });
+    expect(out).toEqual({
+      aliases: { coder_opus: { set: { temperature: 0 } }, coder_gpt_6_2_sol: { from: "gpt-6.2-sol", set: { temperature: 0 } }, mine: { set: { topK: 3 } } },
+      families: { coder: { type: "text", lines: [{ when: { canAnswer: "coder_opus" }, then: "coder_opus" }, { then: "coder_gpt_6_2_sol" }] } },
+    });
+  });
+  it("keeps a name the kind it has below, with the settings it had there", () => {
+    const { out, all } = moved({ presets: { coder: { model: "claude-sonnet-5-6" }, mine: { model: { candidates: ["a-1", "b-2"], choose: "first-available" } } } });
+    expect(out.families["coder"]).toEqual({ type: "text", lines: [{ then: "coder_sonnet" }] });
+    expect(all.aliases["coder_sonnet"]).toEqual({ from: "claude-sonnet-5-6", set: { reasoning: { effort: "high" } } });
+    expect(out.aliases["mine"]).toEqual({ from: "mine_models" });
+    expect(all.aliases[all.families["mine_models"]!.lines[1]!.then as string]).toEqual({ from: "b-2", set: { seed: 1 } });
+  });
+  it("uses the alias there is when it says the same", () => {
+    expect(moved({ presets: { coder: { model: { candidates: ["claude-opus-5-6"], choose: "most-left" } } } }).out).toEqual({ aliases: {}, families: { coder: { type: "text", lines: [{ then: "coder_opus" }] } } });
+  });
+  it("makes the settings of a call that names nothing an alias, which the text family asks", () => {
+    expect(moved({ defaults: { model: "coder", temperature: 0.2 } }).out).toEqual({ aliases: { everyday: { from: "coder", set: { temperature: 0.2 } } }, families: { text: { type: "text", lines: [{ then: "everyday" }] } } });
+    // With no model they go over what answers.
+    expect(moved({ defaults: { temperature: 0.2 } }).out).toEqual({ aliases: { text_coder: { from: "coder", set: { temperature: 0.2 } } }, families: { text: { type: "text", lines: [{ then: "text_coder" }] } } });
+    expect(movedNames({ defaults: { seed: 1 } })).toEqual({ aliases: { everyday: { from: { type: "text" }, set: { seed: 1 } } }, families: {} });
+  });
+  it("keeps what answered first in front, unless a default model beat it", () => {
+    expect(moved({ first: ["local/qwen"] }).out.families["text"]!.lines).toEqual([{ when: { canAnswer: "local/qwen" }, then: "local/qwen" }, { then: "coder" }]);
+    expect(moved({ first: ["local/qwen"], defaults: { model: "x-1" } }).out.families["text"]!.lines).toEqual([{ then: "everyday" }]);
+    const under = namesOver(shipped, movedNames({ defaults: { model: "x-1" } }, {}, shipped));
+    expect(movedNames({ first: ["local/qwen"] }, {}, under)).toEqual({ aliases: {}, families: {} });
+  });
+  it("takes out what a null takes out of the names below", () => {
+    const under: NamesConfig = { aliases: { deep: { from: "a-1", set: { reasoning: { effort: "high" }, seed: 1 } } }, families: { careful: { type: "text", lines: [{ when: { canAnswer: "deep" }, then: "deep" }, { then: "b-2" }] } } };
+    expect(movedNames({ presets: { careful: { reasoning: null, temperature: 0.4 } } }, {}, under).aliases).toEqual({ deep: { from: "a-1", set: { seed: 1, temperature: 0.4 } }, careful_b_2: { from: "b-2", set: { temperature: 0.4 } } });
+    expect(movedNames({ presets: { careful: { model: "c-3", reasoning: null } } }, {}, under)).toMatchObject({ aliases: { careful_c_3: { from: "c-3", set: { seed: 1 } } }, families: { careful: { lines: [{ then: "careful_c_3" }] } } });
+  });
+  it("renames a preset called what a route is, which its models' ids start with", () => {
+    const out = movedNames({ presets: { local: { model: "local/qwen", seed: 1 } }, defaults: { model: "local" }, reserved: ["local"] });
+    expect(out).toEqual({ aliases: { local_model: { from: "local/qwen", set: { seed: 1 } }, everyday: { from: "local_model" } }, families: { text: { type: "text", lines: [{ then: "everyday" }] } } });
+    expect(() => parseNames(out)).not.toThrow();
+  });
+  it("leaves what the layer already says as names, and changes nothing twice", () => {
+    const own = { families: { coder: { type: "text" as const, lines: [{ then: "a-1" }] } } };
+    expect(moved({ presets: { coder: { model: "b-2" } } }, own).out).toEqual({ aliases: {}, ...own });
+    const once = moved({ presets: { coder: { model: "b-2", seed: 1 } } }).out;
+    expect(movedNames({}, once, shipped)).toEqual(once);
+  });
 });
 
 describe("every model a name may come to", () => {
@@ -324,5 +383,15 @@ describe("a workflow standing for a type", () => {
     expect(why(good, ".outputs.gone")[0]).toContain("no such thing");
     expect(why(good)[0]).toContain("say which is the answer");
     expect(why(good, ".outputs.pictures[0]", "image_edit")).toEqual([": no input gets the picture"]);
+  });
+});
+
+describe("trying a message", () => {
+  const names: Names = { aliases: { deep: { from: "cli/opus", set: { seed: 1 } } }, families: { text: { type: "text", lines: [{ when: { canAnswer: "a-1" }, then: "a-1" }, { then: "deep" }] } }, routes: ["cli"], models: ["a-1"] };
+  const facts: Facts = { canAnswer: (model) => (model.startsWith("cli/") ? { available: true, route: "cli" } : { available: false, why: "no key" }) };
+  it("says what it would be sent as, through what, and why", () => {
+    expect(tryNames("hello", names, facts, () => "The CLI")).toMatchObject({ asked: "text", model: "opus", through: "The CLI", set: { seed: 1 }, from: { model: "deep", seed: "deep" }, text: "hello", picks: [{ family: "text", line: [2] }] });
+    expect(tryNames("@a-1 hello", names, facts)).toMatchObject({ asked: "a-1", refused: expect.stringContaining("no key"), text: "hello" });
+    expect(tryNames("@deeep hello", names, facts)).toMatchObject({ refused: expect.stringContaining("did you mean 'deep'"), text: "@deeep hello" });
   });
 });

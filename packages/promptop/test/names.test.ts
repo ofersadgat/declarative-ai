@@ -44,6 +44,11 @@ describe("a call's names, applied", () => {
     expect(applied({ configRef: "deep" }).config).toMatchObject({ model: "claude-opus-5-6", maxOutputTokens: 9000 });
     expect(applied({ configRef: "deep", model: "gpt-5.5" }).config).toEqual({ model: "gpt-5.5", reasoning: { effort: "high" }, maxOutputTokens: 9000 });
   });
+  it("leave a call that names nothing as it is where there is one place it can go", () => {
+    const text = () => ({ families: { text: { type: "text" as const, lines: [{ then: "claude-opus-5-6" }] } } });
+    expect(applied({ temperature: 1 }, { names: text, pinned: true }).config).toEqual({ temperature: 1 });
+    expect(applied({ temperature: 1 }, { names: text }).config).toMatchObject({ model: "claude-opus-5-6" });
+  });
   it("leave a call that names nothing to whoever fills it in, or to the fallback", () => {
     expect(applied({ temperature: 1 }).config).toEqual({ temperature: 1 });
     expect(applied({ temperature: 1 }, { fallback: "deep" }).config).toMatchObject({ model: "claude-opus-5-6", temperature: 1 });

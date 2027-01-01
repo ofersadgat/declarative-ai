@@ -18,6 +18,8 @@ export interface NamesOptions {
   facts?: (op: PromptOp<InlineFamily>, ctx?: ExecServices) => Facts;
   /** What a call that names nothing asks, when there is no family called after its type. */
   fallback?: string;
+  /** A call that names nothing goes on as it is, whatever the families say: there is one place it can go. */
+  pinned?: boolean;
   /**
    * Hold a call to the permission set and the tools its names say. Only the host knows what they are. With
    * none given, a call whose names say either is refused: it would otherwise run with more than was asked.
@@ -43,7 +45,7 @@ export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ct
   const { model, configRef, [WRAPPED_KEY]: wrapped, ...own } = isObject(op.config) ? op.config : {};
   const names = options.names();
   const under = named(configRef);
-  const hasDefault = Object.hasOwn(names.families ?? {}, "text");
+  const hasDefault = options.pinned !== true && Object.hasOwn(names.families ?? {}, "text");
   const written = named(model) ?? (under === undefined && !hasDefault ? options.fallback : undefined);
   if (written === undefined && under === undefined && !hasDefault) return wrapped === undefined ? { op } : { op: { ...op, config: own } };
 

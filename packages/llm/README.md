@@ -28,7 +28,7 @@ message, `grownStack` keeps a conversation's names from piling up, and `workflow
 stand for a type. `withNames` in `@declarative-ai/promptop` applies names to a call: put it outside the router,
 the repair loop and the memo.
 
-`./presets` is the form before this one. `presetsAsNames` says a `presets` block as aliases and families.
+`./presets` is the form before this one. `movedNames` says one settings layer's `presets` and default settings as aliases and families, for an app's move. `tryNames(message, names, facts)` says what a message would come to with nothing sent, for a settings page.
 
 ## The models block
 

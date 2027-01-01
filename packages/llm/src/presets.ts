@@ -1,8 +1,8 @@
 /**
  * A preset's MODEL — which model a call that picks the preset runs on, and how it is chosen
  * (`@declarative-ai/llm/presets`: pure, with no imports, so a browser or native client can read
- * presets too). From JaiRA's `presetModels.ts`; the executor that applies a preset to a call is
- * `withPresetModels` in `@declarative-ai/promptop`.
+ * presets too). Nothing runs a preset any more: `./names` took its place, and `movedNames` there says an
+ * old block as names. What is left is what a settings page that still writes presets (topodiff's) reads.
  *
  * A preset's `model` is one of two things:
  *

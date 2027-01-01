@@ -23,12 +23,11 @@ failure that reads like provider slowness. The wait is reported separately as `m
 npm i @declarative-ai/promptop
 ```
 
-## Presets
+## Names
 
-`withPresetModels(options, defaults, inner)` expands a call's `configRef` preset before it is routed
-(the defaults, then the preset, then the call's own config), turns a preset's model into a model id —
-a candidate list is chosen from when a session starts, and the session keeps that choice — and fails a
-call none of whose candidates can run here, naming each and why.
+`withNames(options, inner)` turns what a call's `model` names (an alias, a family, several as `a/b`) into one
+model and the settings over it, before the call is routed, repaired or remembered. What a name comes to is
+`@declarative-ai/llm/names`. A call that names nothing asks the family `text`, unless `pinned`.
 
 ## Where it sits
 
