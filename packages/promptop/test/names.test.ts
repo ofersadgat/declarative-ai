@@ -95,6 +95,16 @@ describe("outside the repair loop and the memo", () => {
     expect(resolved.map((one) => one.picks[0]!.line)).toEqual([[1], [2]]);
   });
 
+  it("keeps how a name came to its model on the record, and only there", async () => {
+    const { executor } = leaf(() => ({ value: "ok", record: { value: "ok", model: "m" }, metrics: { durationMs: 0 } }) as ExecResult<ResolvedValue>);
+    const named = withNames({ names: NAMES, facts: () => ({ gpu: "busy" }) }, executor);
+    const record = async (model: string, returnRecord: boolean) => ((await named.start(call({ model }), { returnRecord } as ExecServices).result) as { record?: unknown }).record;
+    expect(await record("fast", true)).toMatchObject({ model: "m", named: { asked: "fast", from: { model: "claude-haiku-4-5" }, picks: [{ family: "fast", line: [2], passed: [{ line: [1], why: "the graphics card is busy" }] }] } });
+    expect(await record("deep/checker", true)).toMatchObject({ named: { asked: "deep/checker", from: { model: "deep", system: "checker" } } });
+    expect(await record("gpt-5.5", true)).not.toHaveProperty("named");
+    expect(await record("fast", false)).not.toHaveProperty("named");
+  });
+
   it("asks again when an alias has changed, and not when it hasn't", async () => {
     const kept = new Map<string, unknown>();
     const cache = { get: async (key: string) => kept.get(key), set: async (key: string, value: unknown) => void kept.set(key, value), put: async (key: string, value: unknown) => void kept.set(key, value) };

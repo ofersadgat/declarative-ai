@@ -8,7 +8,7 @@
  *
  * What the call states itself is laid over what its names say, field by field.
  */
-import { finishedHandle, permanentFailure, type ExecMetrics, type ExecServices, type Executor, type InlineFamily, type JsonValue, type Operation, type PromptOp } from "@declarative-ai/exec";
+import { finishedHandle, permanentFailure, wrapHandle, type ExecMetrics, type ExecServices, type Executor, type InlineFamily, type JsonValue, type Operation, type PromptOp } from "@declarative-ai/exec";
 import { resolveNames, type Facts, type Names, type Resolved } from "@declarative-ai/llm/names";
 
 export interface NamesOptions {
@@ -39,7 +39,7 @@ export function wrapMessage(template: string, text: string): string {
 }
 
 /** One call with its names applied, or why it can't run. `resolved` is absent when nothing was named. */
-export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecServices): { op: PromptOp<InlineFamily>; resolved?: Resolved } | { refused: string } {
+export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecServices): { op: PromptOp<InlineFamily>; resolved?: Resolved; asked?: string } | { refused: string } {
   const { model, configRef, [WRAPPED_KEY]: wrapped, ...own } = isObject(op.config) ? op.config : {};
   const names = options.names();
   const under = named(configRef);
@@ -55,7 +55,8 @@ export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ct
     check: "chosen",
   });
   if ("refused" in resolved) return { refused: resolved.refused };
-  if (resolved.model === undefined) return { refused: `'${written ?? under ?? "text"}' is the workflow '${resolved.workflow?.name}', and a model is asked for here` };
+  const asked = [under, written].filter((name) => name !== undefined).join("/") || "text";
+  if (resolved.model === undefined) return { refused: `'${asked}' is the workflow '${resolved.workflow?.name}', and a model is asked for here` };
 
   const { system, prompt, permissions, tools, ...set } = resolved.set as Record<string, JsonValue>;
   let call: PromptOp<InlineFamily> = { ...op, config: { ...set, ...own, model: resolved.model } };
@@ -67,7 +68,7 @@ export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ct
     if ("refused" in bound) return bound;
     call = bound;
   }
-  return { op: call, resolved };
+  return { op: call, resolved, asked };
 }
 
 const quoted = (names: readonly (string | undefined)[]): string => [...new Set(names.filter((name) => name !== undefined))].map((name) => `'${name}'`).join(" and ");
@@ -90,8 +91,16 @@ export function withNames<M extends ExecMetrics = ExecMetrics>(options: NamesOpt
       if (op.kind !== "prompt") return inner.start(op, ctx);
       const applied = applyNames(op, options, ctx);
       if ("refused" in applied) return finishedHandle(permanentFailure<M>(applied.refused));
-      if (applied.resolved !== undefined) options.onResolved?.(applied.resolved, applied.op, ctx);
-      return inner.start(applied.op, ctx);
+      const { resolved, asked } = applied;
+      if (resolved === undefined) return inner.start(applied.op, ctx);
+      options.onResolved?.(resolved, applied.op, ctx);
+      // A model named outright explains itself: the record keeps how only where there is something to say.
+      if (ctx.returnRecord !== true || (resolved.picks.length === 0 && resolved.from["model"] === asked)) return inner.start(applied.op, ctx);
+      return wrapHandle<M>(async (ctl) => {
+        const result = await ctl.started(inner.start(applied.op, ctx)).result;
+        const record = (result as { record?: unknown }).record;
+        return isObject(record) ? ({ ...result, record: { ...record, named: { asked, from: resolved.from, picks: resolved.picks } } } as unknown as typeof result) : result;
+      });
     },
   };
 }

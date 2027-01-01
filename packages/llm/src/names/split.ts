@@ -28,7 +28,9 @@ function modelPiece(text: string, names: Names, after?: string): Piece | undefin
     const listed = named(names.models, `${after}/${text}`) ?? named(names.models, text);
     if (listed !== undefined) return { kind: "model", name: text, id: listed.startsWith(`${after}/`) ? listed.slice(after.length + 1) : listed };
     const maker = text.split("/");
-    const loose = maker.length === 1 || (maker.length === 2 && kindOf(maker[0]!, names) === undefined);
+    // `openrouter/anthropic/claude-…`: after a route, a maker that is also a route is the maker.
+    const first = maker.length === 2 ? kindOf(maker[0]!, names) : undefined;
+    const loose = maker.length <= 2 && (first === undefined || first.kind === "route");
     if (own(names.shorts, text.toLowerCase()) || text === "default" || (loose && modelFamilyOf(text) !== undefined)) return { kind: "model", name: text, id: text };
     return undefined;
   }
@@ -104,7 +106,8 @@ export function splitField(written: string, names: Names): Split {
   if (route === undefined && strict.near !== undefined && /^[A-Za-z][A-Za-z0-9_]*$/.test(segments[0]!)) return strict;
   for (let to = start + 1; to <= segments.length; to++) {
     const rest = to === segments.length ? { pieces: [] } : splitNames(segments.slice(to).join("/"), names);
-    if (!("pieces" in rest)) continue;
+    // A model cannot follow an id here: `acme/claude-x` is one id from a maker, not two models.
+    if (!("pieces" in rest) || rest.pieces[0]?.kind === "model") continue;
     const id = segments.slice(start, to).join("/");
     return { pieces: [{ kind: "model", name: route !== undefined ? `${route}/${id}` : id, id, ...(route !== undefined ? { route } : {}) }, ...rest.pieces] };
   }

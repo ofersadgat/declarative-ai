@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isSubschema } from "../../validate/src/subtype.js";
 import { chooseFirstAvailable, chooseMostLeft } from "../src/presets.js";
 import {
-  conditionHolds, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, presetsAsNames,
+  conditionHolds, everyModel, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, presetsAsNames, restartAliases,
   type Facts, type Names, type Piece, type Resolved, type WorkflowSignature,
 } from "../src/names/index.js";
 
@@ -70,6 +70,8 @@ describe("reading a stack", () => {
   it("reads a route and the model after it as that model on that route", () => {
     expect(pieces("claude-cli/claude-opus-5-6")).toEqual([{ kind: "model", name: "claude-cli/claude-opus-5-6", id: "claude-opus-5-6", route: "claude-cli" }]);
     expect(pieces("openrouter/gpt-5.5/checker")).toEqual([{ kind: "model", name: "openrouter/gpt-5.5", id: "gpt-5.5", route: "openrouter" }, { kind: "alias", name: "checker" }]);
+    expect(pieces("openrouter/openai/gpt-5.5")).toMatchObject([{ kind: "model", id: "openai/gpt-5.5", route: "openrouter" }]);
+    expect(pieces("openrouter/opus_deep")).toMatchObject([{ kind: "route" }, { kind: "alias" }]);
     expect(pieces("opus")).toEqual([{ kind: "model", name: "opus", id: "claude-opus-5-6", route: "claude-cli" }]);
     expect(pieces("openrouter")).toEqual([{ kind: "route", name: "openrouter" }]);
   });
@@ -85,6 +87,7 @@ describe("reading a stack", () => {
   it("lets a model field hold a model nothing has heard of, with names after it", () => {
     expect(splitField("ollama/my-own:7b", names)).toEqual({ pieces: [{ kind: "model", name: "ollama/my-own:7b", id: "my-own:7b", route: "ollama" }] });
     expect(splitField("openrouter/acme/newest-1/checker", names)).toMatchObject({ pieces: [{ kind: "model", id: "acme/newest-1", route: "openrouter" }, { kind: "alias", name: "checker" }] });
+    expect(splitField("acme/claude-next", { ...names, models: undefined })).toEqual({ pieces: [{ kind: "model", name: "acme/claude-next", id: "acme/claude-next" }] });
     expect(splitField("brand-new-model", names)).toMatchObject({ pieces: [{ kind: "model", id: "brand-new-model" }] });
     expect(splitField("opus_deep/cheker", names)).toEqual({ unknown: "cheker", near: "checker" });
   });
@@ -126,6 +129,15 @@ describe("settings, read strictly", () => {
   it("refuse what comes back to itself, through lines and through what a line asks about", () => {
     fails({ aliases: { a: { from: "b/c" }, b: { from: "a" } } }, "a → b → a comes back to itself");
     fails({ families: { f: { type: "text", lines: [{ when: { canAnswer: "f" }, then: "x" }, { then: "y" }] } } }, "f → f comes back to itself");
+  });
+});
+
+describe("an alias in two settings layers", () => {
+  const over = { models: { aliases: { a: { from: "y" }, b: { set: { seed: 2 } } } } };
+  const merged = { other: 1, models: { aliases: { a: { from: "y", set: { seed: 1 } }, b: { from: "x", set: { seed: 2 } } } } };
+  it("is the stronger layer's whole when that one says where it starts, and is added to otherwise", () => {
+    expect(restartAliases(merged, over)).toEqual({ other: 1, models: { aliases: { a: { from: "y" }, b: { from: "x", set: { seed: 2 } } } } });
+    expect(restartAliases(merged, undefined)).toBe(merged);
   });
 });
 
@@ -233,6 +245,15 @@ describe("conditions stand in for the preset rules", () => {
     }
   });
   it("says a comparison nobody can make is unknown", () => expect(conditionHolds({ left: "a-1", moreThan: "b-2" }, {}, first)).toMatchObject({ holds: false, unknown: true }));
+});
+
+describe("every model a name may come to", () => {
+  it("reads all its lines, with what is laid over them", () => {
+    expect(everyModel("coder", names)).toEqual({ models: ["gemini-3-pro", "ollama/qwen3-coder", "claude-opus-5-6"] });
+    expect(everyModel("coder/openrouter", names)).toEqual({ models: ["openrouter/gemini-3-pro", "openrouter/qwen3-coder", "openrouter/claude-opus-5-6"] });
+    expect(everyModel("checker", names)).toEqual({ models: [] });
+    expect(everyModel("opus_deep/cheker", names)).toEqual({ refused: "nothing here is called 'cheker' (in 'opus_deep/cheker'); did you mean 'checker'?" });
+  });
 });
 
 describe("a conversation's stack", () => {

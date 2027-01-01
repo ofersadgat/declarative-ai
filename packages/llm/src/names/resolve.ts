@@ -369,6 +369,38 @@ export function resolveNames(written: string | readonly Piece[] | undefined, nam
   }
 }
 
+/**
+ * Every model `written` may come to, whatever its lines say: what a check before a run asks about. None when
+ * it names no model, or a workflow answers.
+ */
+export function everyModel(written: string, names: Names): { models: string[] } | { refused: string } {
+  const walk: Walk = { names, facts: {}, picks: [] };
+  const over = (under: State[], on: State[]): State[] =>
+    under.flatMap((one) => on.map((next) => {
+      const state: State = { ...one, set: { ...one.set }, from: { ...one.from } };
+      layState(state, next);
+      return state;
+    }));
+  const thens = (lines: readonly FamilyLine[]): string[] => lines.flatMap((line) => (typeof line.then === "string" ? [line.then] : thens(line.then)));
+  const states = (stack: string, way: readonly string[]): State[] => {
+    const split = splitField(stack, names);
+    if ("unknown" in split) throw new Refused(notFound(split.unknown, split.near, stack));
+    return split.pieces.reduce<State[]>((so, piece) => {
+      const from = piece.kind === "alias" ? names.aliases![piece.name]!.from : undefined;
+      if (piece.kind === "family" || typeof from === "string") refuseCircle(piece.name, way);
+      if (piece.kind === "family") return over(so, thens(names.families![piece.name]!.lines).flatMap((then) => states(then, [...way, piece.name])));
+      if (typeof from === "string") return over(so, states(from, [...way, piece.name]));
+      return over(so, [pieceState(piece, walk, way)]);
+    }, [empty()]);
+  };
+  try {
+    return { models: [...new Set(states(written, []).map(modelOf).filter((model) => model !== undefined))] };
+  } catch (error) {
+    if (error instanceof Refused) return { refused: error.message };
+    throw error;
+  }
+}
+
 /** A model that was chosen and can't answer: the line that chose it, and why not. */
 function cannot(model: string, why: string, from: string | undefined, picks: readonly Pick[]): string {
   const last = picks[picks.length - 1];

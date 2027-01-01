@@ -12,6 +12,7 @@
  * record — `CallOutcome` had its own `CallFailure` (field-for-field identical to `Failure`) and its own
  * metrics, so a provider failure had to be re-classified on its way anywhere useful.
  */
+import type { Pick } from "./names/resolve.js";
 import type { ModelMessage } from "ai";
 import type { Entry } from "./entry.js";
 import type { Failure, JsonValue, ResultWithMetrics } from "@declarative-ai/json";
@@ -204,6 +205,11 @@ export interface LlmOutput<T = JsonValue> {
    * consumer resuming that conversation has to guess which model it was talking to.
    */
   model?: string;
+  /**
+   * How a NAME came to that model (`./names`), when the call asked one: what was asked, which name set each
+   * field, and for each family the line that held and why those before it did not. Put here by `withNames`.
+   */
+  named?: { asked: string; from: Record<string, string>; picks: Pick[] };
   /** Provider-assigned handle to resume from, when the provider is stateful. This is the ONLY honest
    *  session field: it is something the call PRODUCED. The execution envelope used to carry a
    *  `session.id` that was just the caller's own logical key echoed back, read by nobody. */

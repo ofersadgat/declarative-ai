@@ -203,3 +203,20 @@ export function parseNames(raw: { aliases?: unknown; families?: unknown }, where
   refuseCircles(config, where);
   return config;
 }
+
+/**
+ * `merged` is settings layers laid key by key, the last of them `over`. An alias whose `from` that layer states
+ * is that layer's whole: what was set for another start may mean nothing for this one.
+ */
+export function restartAliases(merged: unknown, over: unknown): unknown {
+  const aliasesIn = (doc: unknown): Record<string, unknown> | undefined => {
+    const models = isRecord(doc) ? doc["models"] : undefined;
+    const aliases = isRecord(models) ? models["aliases"] : undefined;
+    return isRecord(aliases) ? aliases : undefined;
+  };
+  const restarted = Object.entries(aliasesIn(over) ?? {}).filter(([, alias]) => isRecord(alias) && alias["from"] !== undefined && alias["from"] !== null);
+  const aliases = aliasesIn(merged);
+  if (restarted.length === 0 || aliases === undefined) return merged;
+  const doc = merged as { models: Record<string, unknown> };
+  return { ...doc, models: { ...doc.models, aliases: { ...aliases, ...Object.fromEntries(restarted) } } };
+}
