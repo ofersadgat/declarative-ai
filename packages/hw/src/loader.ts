@@ -1817,6 +1817,18 @@ function expandOutputSpreads(state: LoadedState, states: Record<string, LoadedSt
   if (Object.keys(slotMeta).length > 0) state.slotMeta = slotMeta;
 }
 
+/**
+ * The picture a prompt is asked for when all its state gives back is one. A picture is no field of a JSON
+ * answer, so nothing else could be meant. An SVG is words, and a model that writes words can write it.
+ */
+function pictureAnswered(outputs: Record<string, NamedParameterDecl> | undefined): NamedParameter<InlineFamily> | undefined {
+  const open = Object.entries(outputs ?? {}).filter(([, slot]) => slot.binding === undefined);
+  const [name, slot] = open[0] ?? [];
+  const media = slot?.schema?.contentMediaType;
+  if (name === undefined || open.length !== 1 || kindOf(slot!) !== "blob" || typeof media !== "string" || !media.startsWith("image/") || media.startsWith("image/svg")) return undefined;
+  return { name, kind: "blob", schema: slot!.schema! };
+}
+
 /** Lower the merged operation, keeping an incomplete one as a reportable error rather than a throw. */
 function describeOperation(
   split: { op: OperationFields } | undefined,
@@ -1826,7 +1838,9 @@ function describeOperation(
 ): { operation?: Operation<InlineFamily>; error?: string } {
   if (split === undefined) return {};
   try {
-    return { operation: desugarOperation(split.op, id, outputs, lower) };
+    const operation = desugarOperation(split.op, id, outputs, lower);
+    const picture = operation.kind === "prompt" && split.op.output === undefined ? pictureAnswered(outputs) : undefined;
+    return { operation: picture !== undefined ? { ...operation, output: picture } : operation };
   } catch (e) {
     if (e instanceof WorkflowLoadError) return { error: e.message.replace(`${id}: `, "") };
     throw e;

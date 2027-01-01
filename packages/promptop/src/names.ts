@@ -72,6 +72,8 @@ export interface Applied {
   resolved?: Resolved;
   asked?: string;
   ask?: WorkflowAsk;
+  /** A message asked for a picture where its call wants words: the answer is said in words. */
+  inWords?: true;
 }
 
 /** One call with its names applied, or why it can't run. */
@@ -88,6 +90,7 @@ function namesOf(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecSe
   let { model, configRef, [WRAPPED_KEY]: wrapped, ...own } = isObject(op.config) ? op.config : {};
   const names = options.names();
   const facts = options.facts?.(op, ctx) ?? {};
+  let inWords: { inWords: true } | undefined;
   const typed = options.typed?.(op, ctx) === true && typeof op.user === "string" ? countedMentions(op.user, names, options.filesOf?.(op.user).text.length) : undefined;
   if (typed !== undefined) {
     const sent = options.messagePictures?.(op, ctx) ?? [];
@@ -99,7 +102,7 @@ function namesOf(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecSe
       // This message is the picture's, and no other: nothing the conversation is asked with is said to it.
       const { system: _conversation, ...rest } = op;
       op = askingPicture({ ...rest, config: {}, ...(options.filesOf !== undefined ? { user: options.filesOf(op.user).text } : {}) });
-      [model, configRef, own] = [drawn[0]!.written, undefined, {}];
+      [model, configRef, own, inWords] = [drawn[0]!.written, undefined, {}, { inWords: true }];
     }
   }
   const under = named(configRef);
@@ -125,7 +128,7 @@ function namesOf(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecSe
     if (options.workflows === undefined) return { refused: `'${asked}' is the workflow '${resolved.workflow?.name}', and a model is asked for here` };
     const unsaid = options.unsaid?.();
     const ask = askOf(op, own, resolved, asked, { port: options.workflows, evaluate, ...(unsaid !== undefined ? { unsaid } : {}), ...(options.filesOf !== undefined ? { filesOf: options.filesOf } : {}) });
-    return "refused" in ask ? ask : { op, resolved, asked, ask };
+    return "refused" in ask ? ask : { op, resolved, asked, ask, ...inWords };
   }
 
   if (picturesOf(op).length === 0) {
@@ -154,7 +157,7 @@ function namesOf(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecSe
     if ("refused" in bound) return bound;
     call = bound;
   }
-  return { op: call, resolved, asked };
+  return { op: call, resolved, asked, ...inWords };
 }
 
 /** What a stack of names gives back, as far as it says. */
@@ -184,15 +187,22 @@ async function runFor<M extends ExecMetrics>(applied: Applied & { ask: WorkflowA
   if ("failure" in end) return { error: end.failure, metrics };
   const answer = await answerOf(op, ask, end.outputs, port, ctx);
   if ("refused" in answer) return permanentFailure<M>(answer.refused, metrics);
-  const said = typeof answer.value === "string" ? answer.value : isPicture(answer.value) && !(answer.value instanceof Uint8Array) ? (ctx.files?.words?.([keptOf(answer.value)]) ?? answer.value.path) : (JSON.stringify(answer.value) ?? "");
+  const content = typeof answer.value === "string" ? answer.value : isPicture(answer.value) && !(answer.value instanceof Uint8Array) ? wordsOf(answer.value, ctx) : (JSON.stringify(answer.value) ?? "");
   return {
     value: answer.value,
     metrics,
     // The conversation goes on from this turn as from any other.
-    session: { messages: [{ role: "user", content: ask.message }, { role: "assistant", content: said }] },
+    session: { messages: [{ role: "user", content: ask.message }, { role: "assistant", content }] },
     ...(ctx.returnRecord === true ? { record: { value: answer.value, finishReason: "stop", named: { ...(how({ resolved: resolved!, asked: asked! }) as Record<string, JsonValue>), workflow: ask.workflow } } } : {}),
   } as unknown as ExecResult<ResolvedValue, M>;
 }
+
+/** `result` with its picture said in words, where words were wanted. */
+function inWordsOf<M extends ExecMetrics>(result: ExecResult<ResolvedValue, M>, inWords: true | undefined, ctx: ExecServices): ExecResult<ResolvedValue, M> {
+  const { value } = result as { value?: unknown };
+  return inWords === true && isPicture(value) && !(value instanceof Uint8Array) ? ({ ...result, value: wordsOf(value, ctx) } as unknown as ExecResult<ResolvedValue, M>) : result;
+}
+const wordsOf = (picture: Parameters<typeof keptOf>[0], ctx: ExecServices): string => ctx.files?.words?.([keptOf(picture)]) ?? picture.path;
 
 /** Put names in front of a prompt executor, and of everything wrapped around it. See the module comment. */
 export function withNames<M extends ExecMetrics = ExecMetrics>(options: NamesOptions, inner: Executor<ExecServices, M>): Executor<ExecServices, M> {
@@ -215,20 +225,22 @@ export function withNames<M extends ExecMetrics = ExecMetrics>(options: NamesOpt
       if (op.kind !== "prompt") return inner.start(op, ctx);
       const applied = applyNames(op, options, ctx);
       if ("refused" in applied) return finishedHandle(permanentFailure<M>(applied.refused));
-      const { resolved, asked, ask } = applied;
+      const { resolved, asked, ask, inWords } = applied;
       if (ask !== undefined) {
         options.onResolved?.(resolved!, applied.op, ctx);
         return wrapHandle<M>(
-          async (ctl) => (ctl.canceled() ? canceledFailure<M>("canceled") : await runFor<M>({ ...applied, ask }, options.workflows!, ctx, ctl.signal)),
+          async (ctl) => (ctl.canceled() ? canceledFailure<M>("canceled") : inWordsOf(await runFor<M>({ ...applied, ask }, options.workflows!, ctx, ctl.signal), inWords, ctx)),
           ctx.abortSignal !== undefined ? { signal: ctx.abortSignal } : {},
         );
       }
       if (resolved === undefined) return inner.start(applied.op, ctx);
       options.onResolved?.(resolved, applied.op, ctx);
       // A model named outright explains itself: the record keeps how only where there is something to say.
-      if (ctx.returnRecord !== true || (resolved.picks.length === 0 && resolved.from["model"] === asked)) return inner.start(applied.op, ctx);
+      const plain = ctx.returnRecord !== true || (resolved.picks.length === 0 && resolved.from["model"] === asked);
+      if (plain && inWords !== true) return inner.start(applied.op, ctx);
       return wrapHandle<M>(async (ctl) => {
-        const result = await ctl.started(inner.start(applied.op, ctx)).result;
+        const result = inWordsOf(await ctl.started(inner.start(applied.op, ctx)).result, inWords, ctx);
+        if (plain) return result;
         const record = (result as { record?: unknown }).record;
         return isObject(record) ? ({ ...result, record: { ...record, named: how({ resolved, asked: asked! }) } } as unknown as typeof result) : result;
       });

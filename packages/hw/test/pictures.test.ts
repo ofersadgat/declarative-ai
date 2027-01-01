@@ -33,6 +33,17 @@ afterEach(() => {
 });
 
 describe("a picture through a workflow", () => {
+  it("is asked for by a step that gives back nothing else, and says so nowhere but there", () => {
+    const outputOf = (outputs: object, operation: object = {}): unknown => {
+      const root = loadBundle({ root: { label: "Root", outputs, operation: { kind: "prompt", prompt: "a fox", ...operation } } } as unknown as Record<string, StateDef>, "root").states["root"]!;
+      return (root.operation as { output: unknown }).output;
+    };
+    expect(outputOf({ picture: { schema: PICTURE } })).toEqual({ name: "picture", kind: "blob", schema: PICTURE });
+    const words = { name: "output", kind: "json" };
+    expect(outputOf({ picture: { schema: PICTURE }, words: { schema: { type: "string" } } })).toEqual(words);
+    expect(outputOf({ drawing: { schema: { type: "string", contentMediaType: "image/svg+xml" } } })).toEqual(words);
+  });
+
   it("is its reference everywhere, goes beside the words of the step given it, and is not made twice by a run taken up again", async () => {
     dir = mkdtempSync(join(tmpdir(), "hw-pictures-"));
     const journal = join(dir, "run.jsonl");
