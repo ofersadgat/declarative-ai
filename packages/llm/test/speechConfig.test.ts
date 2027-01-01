@@ -32,14 +32,16 @@ const kokoro = {
 };
 
 describe("models.speech", () => {
-  it("parses both routes and keeps them as written", () => {
-    const models = parseModelsConfig({ speech: { transcribe: whisper, speak: kokoro } });
-    expect(models.speech).toEqual({ transcribe: whisper, speak: kokoro });
+  it("parses routes by name and keeps them as written", () => {
+    const speech = { "whisper-small.en": whisper, "kokoro-82m": kokoro, listen: whisper };
+    expect(parseModelsConfig({ speech }).speech).toEqual(speech);
+    const old = { transcribe: whisper, speak: kokoro };
+    expect(parseModelsConfig({ speech: old }).speech).toEqual(old);
     expect(parseModelsConfig({}).speech).toBeUndefined();
   });
 
   it("refuses what is not a speech route, naming the field", () => {
-    expect(() => parseSpeechConfig({ listen: whisper })).toThrow(/config\.models\.speech\.listen is not a speech task/);
+    expect(() => parseSpeechConfig({ "a/b": whisper })).toThrow(/config\.models\.speech\.a\/b is not a speech model's name/);
     expect(() => parseSpeechConfig({ transcribe: { ...whisper, port: 1 } })).toThrow(/transcribe\.port is not a speech route setting/);
     expect(() => parseSpeechConfig({ transcribe: { ...whisper, kind: "vosk" } })).toThrow(/kind must be "whisper" or "audiocpp"/);
     expect(() => parseSpeechConfig({ transcribe: { ...whisper, baseURL: "127.0.0.1:1" } })).toThrow(/baseURL must be an http/);

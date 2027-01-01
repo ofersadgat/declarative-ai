@@ -1,6 +1,5 @@
 /**
- * HOW A SPEECH MODEL IS SERVED — the route a settings file keeps for `speech.transcribe` / `speech.speak`:
- * the server to start, with what, and where to call it.
+ * HOW A SPEECH MODEL IS SERVED — the route a settings file keeps as `speech.<name>`: the server to start, with what, and where to call it.
  *
  *  - **whisper-server** gets the model file, a port on 127.0.0.1, and a secret `--request-path`
  *    (32 hex digits): it has no authentication, so only a caller that knows the path reaches it, and
@@ -30,6 +29,8 @@ const CPU_MAX_THREADS = 16;
 export interface SpeechRouteOptions {
   port: number;
   task: SpeechTask;
+  /** What the route is kept as: its server's config has a file of its own by it. Default: the task. */
+  name?: string;
   /** Text to speech: the voice when the caller names none. Default: the entry's first. */
   voice?: string;
   /** The speech store's folder: links, server configs and audio.cpp's home go under it. */
@@ -183,7 +184,7 @@ export function speechRouteFor(engine: SpeechRouteEngine, model: CachedSpeechMod
   const served = linkSpeechModel(model, options.directory);
   const modelId = `speech-${randomBytes(6).toString("hex")}`;
   const backend = !gpu ? "cpu" : engine.backend === "rocm" ? "hip" : engine.backend === "cuda" || engine.backend === "vulkan" || engine.backend === "metal" ? engine.backend : "cpu";
-  const runDir = path.join(options.directory, "run", `audiocpp-${options.task}`);
+  const runDir = path.join(options.directory, "run", `audiocpp-${options.name ?? options.task}`);
   const configFile = path.join(runDir, "server.json");
   const home = audioCppHome(options.directory);
   const config: Record<string, unknown> = {

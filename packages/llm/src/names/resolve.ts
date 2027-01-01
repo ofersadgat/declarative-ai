@@ -7,6 +7,7 @@
  */
 import type { ModelAvailability } from "../presets.js";
 import { splitInside, stackText } from "./split.js";
+import { unsaid } from "./signature.js";
 import { KIND_WORDS, SIGNATURE_WORDS, type AliasDoc, type Asker, type Attachment, type CallSet, type CallType, type Condition, type FamilyLine, type Names, type Piece } from "./types.js";
 
 /** What is known when a message goes. */
@@ -237,6 +238,8 @@ function layState(state: State, over: State): void {
   Object.assign(state.from, over.from);
 }
 
+const givenBy = (state: State, wanted: CallType | undefined): CallType | undefined => state.type ?? unsaid(wanted, modelOf(state));
+
 function pieceState(piece: Piece, walk: Walk, way: readonly string[]): State {
   const state = empty();
   const { names } = walk;
@@ -292,8 +295,9 @@ function pieceState(piece: Piece, walk: Walk, way: readonly string[]): State {
       const { line, then } = chooseLine(doc.lines, walk, inside, [], passed);
       walk.picks.push({ family: piece.name, line, then, passed });
       const chosen = stackState(then, walk, inside);
-      if (chosen.type !== undefined && chosen.type !== doc.type) {
-        throw new Refused(`line ${lineWords(line)} of '${piece.name}' is '${then}', which is ${SIGNATURE_WORDS[chosen.type]}; the family is ${SIGNATURE_WORDS[doc.type]}`);
+      const gives = givenBy(chosen, doc.type);
+      if (gives !== undefined && gives !== doc.type) {
+        throw new Refused(`line ${lineWords(line)} of '${piece.name}' is '${then}', which is ${SIGNATURE_WORDS[gives]}; the family is ${SIGNATURE_WORDS[doc.type]}`);
       }
       layState(state, chosen);
       state.type = doc.type;
@@ -346,9 +350,10 @@ export function resolveNames(written: string | readonly Piece[] | undefined, nam
       layState(under, state);
       Object.assign(state, under);
     }
-    if (options.type !== undefined && state.type !== undefined && state.type !== options.type) {
+    const gives = givenBy(state, options.type);
+    if (options.type !== undefined && gives !== undefined && gives !== options.type) {
       const what = typeof written === "string" ? written : written !== undefined ? stackText(written) : type;
-      throw new Refused(`'${what}' is ${SIGNATURE_WORDS[state.type]}; this asks for ${SIGNATURE_WORDS[options.type]}`);
+      throw new Refused(`'${what}' is ${SIGNATURE_WORDS[gives]}; this asks for ${SIGNATURE_WORDS[options.type]}`);
     }
     const model = modelOf(state);
     if (model !== undefined && state.id === undefined && state.route === undefined && state.fallback !== undefined) state.from["model"] = state.fallback.from;

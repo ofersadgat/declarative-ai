@@ -103,6 +103,9 @@ export interface Names extends NamesConfig {
   typeOf?: (model: string) => CallType | undefined;
 }
 
+/** The route a served speech model is asked through: `speech/<name>`. */
+export const SPEECH_ROUTE = "speech";
+
 export type Piece =
   | { kind: "alias" | "family" | "agent" | "permissions" | "workflow" | "route"; name: string }
   | { kind: "model"; name: string; id: string; route?: string };

@@ -258,6 +258,8 @@ describe("speechRouteFor", () => {
     expect(route.serve.env).toEqual({ HOME: route.serve.cwd, USERPROFILE: route.serve.cwd, APPDATA: route.serve.cwd, LOCALAPPDATA: route.serve.cwd });
     // Linking again leaves the same files.
     expect(linkSpeechModel(model, store)).toBe(served);
+    const named = speechRouteFor({ kind: "audiocpp", path: "/a/audiocpp_server", espeak: true }, model, { port: 1, task: "speak", directory: store, name: "kokoro-82m" });
+    expect(named.serve.args[1]).toBe(path.join(store, "run", "audiocpp-kokoro-82m", "server.json"));
     const cpu = speechRouteFor({ kind: "audiocpp", path: "/a/audiocpp_server", backend: "cuda" }, model, { port: 1, task: "speak", directory: store, gpu: false, voice: "alba" });
     expect((cpu.serve.config as { backend: string }).backend).toBe("cpu");
   });

@@ -60,9 +60,9 @@ async function whisperRoute(extra: Partial<SpeechRoute["serve"]> = {}): Promise<
   };
 }
 
-async function audioRoute(task: "transcribe" | "speak", extra: Partial<SpeechRoute["serve"]> = {}): Promise<SpeechRoute> {
+async function audioRoute(task: "transcribe" | "speak", extra: Partial<SpeechRoute["serve"]> = {}, name: string = task): Promise<SpeechRoute> {
   const port = await freePort();
-  const config = path.join(dir, "run", `audiocpp-${task}`, "server.json");
+  const config = path.join(dir, "run", `audiocpp-${name}`, "server.json");
   return {
     kind: "audiocpp",
     model: "/models/kokoro-82m-q8_0.gguf",
@@ -165,7 +165,18 @@ describe("createSpeechRouter", () => {
     expect(audio.sampleRate).toBe(24_000);
     expect(audio.data[0]!.length).toBeGreaterThan(0);
     await expect(r.speak("Hello", { voice: "nobody" })).rejects.toThrow(/speaking failed \(HTTP 400\): unknown voice nobody/);
-    await expect(r.transcribe(new Uint8Array(10))).rejects.toThrow(/no speech-to-text route/);
+    await expect(r.transcribe(new Uint8Array(10))).rejects.toThrow(/no speech model is called 'transcribe' here/);
+  });
+
+  it("serves several models by name, each with a server of its own", { timeout: 30_000 }, async () => {
+    const r = router({ "kokoro-82m": await audioRoute("speak", {}, "kokoro-82m"), piper: await audioRoute("speak", {}, "piper"), "qwen3-asr-0.6b": await audioRoute("transcribe", {}, "qwen3-asr-0.6b") });
+    expect(r.tasks).toEqual(["transcribe", "speak"]);
+    await r.speak("Hello", { route: "piper", voice: "af_bella" });
+    expect(r.running()).toEqual(["piper"]);
+    await Promise.all([r.speak("Hello", { route: "kokoro-82m" }), r.transcribe(encodeWav16(new Float32Array(1600), 16_000), { route: "qwen3-asr-0.6b" })]);
+    expect(r.running()).toEqual(["kokoro-82m", "piper", "qwen3-asr-0.6b"]);
+    await expect(r.speak("Hello", { route: "qwen3-asr-0.6b" })).rejects.toThrow(/'qwen3-asr-0.6b' does not read aloud/);
+    await expect(r.speak("Hello", { route: "supertonic" })).rejects.toThrow(/no speech model is called 'supertonic'/);
   });
 
   it("starts on another port when the route's port is taken by something else", { timeout: 30_000 }, async () => {
@@ -191,7 +202,7 @@ describe("createSpeechRouter", () => {
 
   it("refuses a whisper speak route and calls after close", async () => {
     const r = router({ speak: await whisperRoute() });
-    await expect(r.speak("hi")).rejects.toThrow(/whisper.cpp cannot speak/);
+    await expect(r.speak("hi")).rejects.toThrow(/'speak' does not read aloud/);
     await r.close();
     const s = router({ transcribe: await whisperRoute() });
     await s.close();

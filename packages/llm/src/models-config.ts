@@ -78,9 +78,9 @@ export interface ModelsConfig {
   /** Lines that choose between names, by name; the ones named after a type are its defaults. */
   families?: Record<string, FamilyDoc>;
   /**
-   * Speech on this machine: the server that turns speech into text (`transcribe`) and the one that reads
-   * text aloud (`speak`), as `speechRouteFor` (`@declarative-ai/llm/engines`) writes them. Checked field
-   * by field and kept as written; `serve.config` (audio.cpp's server config) is kept unchecked.
+   * Speech on this machine: the servers that turn speech into text or read text aloud, by the name each is
+   * asked as (`speech/<name>`), as `speechRouteFor` (`@declarative-ai/llm/engines`) writes them. Checked
+   * field by field and kept as written; `serve.config` (audio.cpp's server config) is kept unchecked.
    */
   speech?: SpeechConfig;
   /** Where models are read from besides the folders found by themselves, and where new ones go. */
@@ -290,7 +290,7 @@ function stringArray(value: unknown, where: string): string[] {
 }
 
 /**
- * Parse one speech route (`models.speech.transcribe` / `.speak`). Like `routes.local.serve`: each field's
+ * Parse one speech route (`models.speech.<name>`). Like `routes.local.serve`: each field's
  * type is checked and a field it does not have is refused; what passes is kept as written.
  */
 export function parseSpeechRoute(value: unknown, where: string): SpeechRoute {
@@ -348,18 +348,16 @@ export function parseSpeechRoute(value: unknown, where: string): SpeechRoute {
   };
 }
 
-/** Parse `models.speech`: a `transcribe` route and a `speak` route, either optional. */
+/** Parse `models.speech`: speech routes by name. One called `speak` must be able to. */
 export function parseSpeechConfig(value: unknown, where = "config.models.speech"): SpeechConfig {
   const raw = plainObject(value, where);
   const speech: SpeechConfig = {};
   for (const key of Object.keys(raw)) {
-    if (key !== "transcribe" && key !== "speak") throw new Error(`${where}.${key} is not a speech task — it takes transcribe, speak`);
-  }
-  if (raw["transcribe"] !== undefined) speech.transcribe = parseSpeechRoute(raw["transcribe"], `${where}.transcribe`);
-  if (raw["speak"] !== undefined) {
-    const route = parseSpeechRoute(raw["speak"], `${where}.speak`);
-    if (route.kind !== "audiocpp") throw new Error(`${where}.speak must be an audio.cpp route: whisper.cpp cannot speak`);
-    speech.speak = route;
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(key)) throw new Error(`${where}.${key} is not a speech model's name — letters, digits, '.', '_' and '-'`);
+    if (raw[key] === undefined) continue;
+    const route = parseSpeechRoute(raw[key], `${where}.${key}`);
+    if (key === "speak" && route.kind !== "audiocpp") throw new Error(`${where}.speak must be an audio.cpp route: whisper.cpp cannot speak`);
+    speech[key] = route;
   }
   return speech;
 }

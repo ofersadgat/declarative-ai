@@ -4,7 +4,7 @@
  */
 import { splitField } from "./split.js";
 import { readOutput } from "./workflow.js";
-import { SIGNATURE_WORDS, type AliasDoc, type CallType, type FamilyLine, type Names, type WorkflowInput } from "./types.js";
+import { SIGNATURE_WORDS, SPEECH_ROUTE, type AliasDoc, type CallType, type FamilyLine, type Names, type WorkflowInput } from "./types.js";
 
 export type Medium = "text" | "image" | "sound";
 /** What each type is given, and what it gives back. */
@@ -35,6 +35,14 @@ export function typeOfStack(written: string, names: Names, way: readonly string[
   }
   return type;
 }
+
+/** Only a speech model listens or speaks: where one of the two is wanted, any other that nothing says more of answers in text. */
+export const unsaid = (wanted: CallType | undefined, model: string | undefined): CallType | undefined =>
+  (wanted === "transcribe" || wanted === "speak") && model !== undefined && !model.startsWith(`${SPEECH_ROUTE}/`) ? "text" : undefined;
+
+/** {@link typeOfStack}, read where `wanted` is asked for. */
+export const typeWhere = (wanted: CallType | undefined, written: string, names: Names): CallType | undefined =>
+  typeOfStack(written, { ...names, typeOf: (model) => names.typeOf?.(model) ?? unsaid(wanted, model) });
 
 /** One thing wrong with an alias or family, for the page and for a log. */
 export interface NameProblem {
@@ -67,7 +75,7 @@ export function nameProblems(names: Names): NameProblem[] {
         if (typeof line.then !== "string") return read(line.then, here);
         const split = splitField(line.then, names);
         const last = "pieces" in split ? split.pieces.filter((piece) => piece.kind === "workflow").pop() : undefined;
-        const type = typeOfStack(line.then, names);
+        const type = typeWhere(doc.type, line.then, names);
         const why =
           missing(line.then) ??
           (last !== undefined

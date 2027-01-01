@@ -134,8 +134,8 @@ export interface CachedSpeechModel {
 }
 
 /**
- * What a speech route is, as the settings file keeps it (`speech.transcribe`, `speech.speak` in the
- * models config): the server to start and how to call it. Written by `speechRouteFor`; read by
+ * What a speech route is, as the settings file keeps it (`speech.<name>` in the models config): the
+ * server to start and how to call it. Written by `speechRouteFor`; read by
  * `createSpeechRouter`.
  */
 export interface SpeechRoute {
@@ -171,12 +171,15 @@ export interface SpeechRoute {
   };
 }
 
-export interface SpeechConfig {
-  transcribe?: SpeechRoute;
-  speak?: SpeechRoute;
-}
+/**
+ * The served speech models by name, each asked for as `speech/<name>` (`../names/speech.ts`). One called
+ * `transcribe` or `speak` is what a call that names none asks.
+ */
+export type SpeechConfig = Partial<Record<string, SpeechRoute>>;
 
 export interface TranscribeOptions {
+  /** Which speech model, by its name in the config. Left out: the one called `transcribe`. */
+  route?: string;
   /** ISO code, or absent for the model to tell. */
   language?: string;
   /** Words to expect (names in the book). */
@@ -192,6 +195,8 @@ export interface Transcript {
 }
 
 export interface SpeakOptions {
+  /** Which speech model, by its name in the config. Left out: the one called `speak`. */
+  route?: string;
   voice?: string;
   speed?: number;
   language?: string;
@@ -204,7 +209,7 @@ export interface SpeechRouter {
   transcribe(audio: Uint8Array, options?: TranscribeOptions): Promise<Transcript>;
   /** WAV bytes. */
   speak(text: string, options?: SpeakOptions): Promise<Uint8Array>;
-  /** Which tasks have a route. */
+  /** What the speech models here do, among them all. */
   readonly tasks: SpeechTask[];
   close(): Promise<void>;
 }

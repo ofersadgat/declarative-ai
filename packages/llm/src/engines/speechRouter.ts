@@ -1,6 +1,6 @@
 /**
- * THE SPEECH ROUTER — calls the `speech.transcribe` and `speech.speak` routes, starting each one's server
- * on its first call, stopping it after a while without one, and stopping everything it started on
+ * THE SPEECH ROUTER — calls the `speech.<name>` routes, starting each one's server on its
+ * first call, stopping it after a while without one, and stopping everything it started on
  * `close()`.
  *
  * Starting is `ManagedServer`'s (localServer.ts): spawn, poll until ready, kill on failure. What is
@@ -19,6 +19,7 @@ import net from "node:net";
 import path from "node:path";
 import { createLogger } from "@declarative-ai/log";
 import { ManagedServer, type SpawnServer } from "../localServer.js";
+import { speechTaskOf } from "../names/speech.js";
 import { freePort } from "./serve.js";
 import { wavTo16kMono } from "./speechWav.js";
 import type { SpeakOptions, SpeechConfig, SpeechRoute, SpeechRouter, SpeechTask, TranscribeOptions, Transcript } from "./speechTypes.js";
@@ -73,7 +74,7 @@ class RouteRunner {
   private closed = false;
 
   constructor(
-    readonly task: SpeechTask,
+    readonly name: string,
     readonly route: SpeechRoute,
     private readonly options: SpeechRouterOptions,
   ) {}
@@ -95,7 +96,7 @@ class RouteRunner {
       } catch (error) {
         // The server went away under the call (it crashed, or was killed): the next call starts it again.
         if (error instanceof TypeError && this.live !== undefined) {
-          log.warn("a speech server stopped answering; it is restarted on the next call", { task: this.task, error: String(error) });
+          log.warn("a speech server stopped answering; it is restarted on the next call", { name: this.name, error: String(error) });
           await this.stop();
         }
         throw error;
@@ -132,7 +133,7 @@ class RouteRunner {
     if (!Number.isInteger(port) || port <= 0 || (await portInUse(port))) {
       const taken = port;
       port = await freePort();
-      log.debug("a speech route's port is taken; starting on another", { task: this.task, taken, port });
+      log.debug("a speech route's port is taken; starting on another", { name: this.name, taken, port });
     }
     url.port = String(port);
     const baseURL = url.toString().replace(/\/$/, "");
@@ -198,7 +199,7 @@ class RouteRunner {
       throw new Error("the speech router is closed");
     }
     this.live = { baseURL, ...(modelId !== undefined ? { modelId } : {}) };
-    log.debug("speech server ready", { task: this.task, kind: route.kind, port });
+    log.debug("speech server ready", { name: this.name, kind: route.kind, port });
     return this.live;
   }
 
@@ -236,33 +237,35 @@ class RouteRunner {
 
 /** A speech router with a look at its servers, for a status line and tests. */
 export interface SpeechRouterWithStatus extends SpeechRouter {
-  /** The tasks whose server is running now. */
-  running(): SpeechTask[];
+  /** The names of the routes whose server is running now. */
+  running(): string[];
 }
 
 /**
- * A router over `config`'s routes. Nothing starts until a call: `transcribe` starts the transcribe
- * route's server, `speak` the speak route's (one server when both routes are the same audio.cpp
- * process is not attempted: each route is its own).
+ * A router over `config`'s routes. Nothing starts until a call, which starts the server of the route it
+ * names. Each route's server is its own.
  */
 export function createSpeechRouter(config: SpeechConfig, options: SpeechRouterOptions = {}): SpeechRouterWithStatus {
-  const runners: Partial<Record<SpeechTask, RouteRunner>> = {};
-  if (config.transcribe !== undefined) runners.transcribe = new RouteRunner("transcribe", config.transcribe, options);
-  if (config.speak !== undefined) runners.speak = new RouteRunner("speak", config.speak, options);
+  const runners = new Map(Object.entries(config).flatMap(([name, route]) => (route === undefined ? [] : [[name, new RouteRunner(name, route, options)] as const])));
+  const runnerFor = (task: SpeechTask, name: string): RouteRunner => {
+    const runner = runners.get(name);
+    if (runner === undefined) throw new Error(`no speech model is called '${name}' here (models.speech)`);
+    if (speechTaskOf(runner.route) !== task) throw new Error(`the speech model '${name}' ${task === "speak" ? "does not read aloud" : "does not take dictation"}`);
+    return runner;
+  };
   const fetchImpl = (): typeof globalThis.fetch => options.fetch ?? globalThis.fetch;
 
   return {
     get tasks(): SpeechTask[] {
-      return (["transcribe", "speak"] as SpeechTask[]).filter((t) => runners[t] !== undefined);
+      return (["transcribe", "speak"] as SpeechTask[]).filter((task) => [...runners.values()].some((runner) => speechTaskOf(runner.route) === task));
     },
 
-    running(): SpeechTask[] {
-      return (["transcribe", "speak"] as SpeechTask[]).filter((t) => runners[t]?.running === true);
+    running(): string[] {
+      return [...runners.values()].flatMap((runner) => (runner.running ? [runner.name] : []));
     },
 
     async transcribe(audio: Uint8Array, opts: TranscribeOptions = {}): Promise<Transcript> {
-      const runner = runners.transcribe;
-      if (runner === undefined) throw new Error("no speech-to-text route is set (models.speech.transcribe)");
+      const runner = runnerFor("transcribe", opts.route ?? "transcribe");
       const wav = wavTo16kMono(audio);
       return runner.use(async ({ baseURL, modelId }) => {
         const form = new FormData();
@@ -298,9 +301,7 @@ export function createSpeechRouter(config: SpeechConfig, options: SpeechRouterOp
     },
 
     async speak(text: string, opts: SpeakOptions = {}): Promise<Uint8Array> {
-      const runner = runners.speak;
-      if (runner === undefined) throw new Error("no text-to-speech route is set (models.speech.speak)");
-      if (runner.route.kind !== "audiocpp") throw new Error("whisper.cpp cannot speak: the speak route must be audio.cpp's");
+      const runner = runnerFor("speak", opts.route ?? "speak");
       if (text.trim().length === 0) throw new Error("there is no text to speak");
       return runner.use(async ({ baseURL, modelId }) => {
         const voice = opts.voice ?? runner.route.voice;
@@ -326,7 +327,7 @@ export function createSpeechRouter(config: SpeechConfig, options: SpeechRouterOp
     },
 
     async close(): Promise<void> {
-      await Promise.all(Object.values(runners).map((r) => r?.close()));
+      await Promise.all([...runners.values()].map((runner) => runner.close()));
     },
   };
 }
