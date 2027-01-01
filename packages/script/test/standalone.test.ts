@@ -98,7 +98,7 @@ export default async function main(): Promise<unknown> { return await workflow("
     const paths = Object.fromEntries(
       readdirSync(packages).flatMap((pkg) => [
         [`@declarative-ai/${pkg}`, [join(packages, pkg, "src", "index.ts")]],
-        [`@declarative-ai/${pkg}/*`, [join(packages, pkg, "src", "*.ts")]],
+        [`@declarative-ai/${pkg}/*`, [join(packages, pkg, "src", "*.ts"), join(packages, pkg, "src", "*", "index.ts")]],
       ]),
     );
     const root = dir({
