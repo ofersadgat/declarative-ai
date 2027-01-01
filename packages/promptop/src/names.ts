@@ -8,8 +8,9 @@
  *
  * What the call states itself is laid over what its names say, field by field.
  */
-import { finishedHandle, permanentFailure, wrapHandle, type ExecMetrics, type ExecServices, type Executor, type InlineFamily, type JsonValue, type Operation, type PromptOp } from "@declarative-ai/exec";
-import { readMentions, resolveNames, type CallSet, type Facts, type Names, type Resolved } from "@declarative-ai/llm/names";
+import { canceledFailure, finishedHandle, permanentFailure, wrapHandle, type Capabilities, type ExecMetrics, type ExecResult, type ExecServices, type Executor, type InlineFamily, type JsonValue, type Operation, type PromptOp, type ResolvedValue } from "@declarative-ai/exec";
+import { readMentions, resolveNames, type CallSet, type Facts, type MentionPlace, type Names, type Resolved } from "@declarative-ai/llm/names";
+import { answerOf, askOf, type WorkflowAsk, type WorkflowPort } from "./workflowCall.js";
 
 export interface NamesOptions {
   /** Every name there is, read at each call: settings change while an app runs. */
@@ -34,8 +35,14 @@ export interface NamesOptions {
    * what the call says, which is the conversation's own.
    */
   typed?: (op: PromptOp<InlineFamily>, ctx?: ExecServices) => boolean;
+  /** Where an @ counts in a typed message. At its start only, when left out. */
+  place?: () => MentionPlace;
   /** A message's own words, apart from the files that go with it, for a template that places both. */
   filesOf?: (message: string) => { text: string; files: string };
+  /** Runs the workflow a call's names come to. Without one, such a call is refused. */
+  workflows?: WorkflowPort;
+  /** Only a workflow is acted on: a call whose names come to a model goes on as it was written. For a scripted run, which answers every model alike. */
+  workflowsOnly?: boolean;
   /** Told what a call's names came to, as it starts. */
   onResolved?: (resolved: Resolved, op: PromptOp<InlineFamily>, ctx: ExecServices) => void;
 }
@@ -56,11 +63,25 @@ export function wrapMessage(template: string, text: string, files = ""): string 
   return [filled, ...(places.text ? [] : [text]), ...(places.files ? [] : [files])].filter((part) => part !== "").join("\n\n");
 }
 
-/** One call with its names applied, or why it can't run. `resolved` is absent when nothing was named. */
-export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecServices): { op: PromptOp<InlineFamily>; resolved?: Resolved; asked?: string } | { refused: string } {
+/** One call with its names applied: `resolved` is absent when nothing was named, and `ask` is there when a workflow answers it. */
+export interface Applied {
+  op: PromptOp<InlineFamily>;
+  resolved?: Resolved;
+  asked?: string;
+  ask?: WorkflowAsk;
+}
+
+/** One call with its names applied, or why it can't run. */
+export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecServices): Applied | { refused: string } {
+  const written = op;
+  const applied = namesOf(op, options, ctx);
+  return options.workflowsOnly === true && ("refused" in applied || applied.ask === undefined) ? { op: written } : applied;
+}
+
+function namesOf(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecServices): Applied | { refused: string } {
   const { model, configRef, [WRAPPED_KEY]: wrapped, ...own } = isObject(op.config) ? op.config : {};
   const names = options.names();
-  const typed = options.typed?.(op, ctx) === true && typeof op.user === "string" ? readMentions(op.user, names) : undefined;
+  const typed = options.typed?.(op, ctx) === true && typeof op.user === "string" ? readMentions(op.user, names, options.place?.()) : undefined;
   if (typed !== undefined && typed.rest !== op.user) op = { ...op, user: typed.rest };
   const under = named(configRef);
   const hasDefault = options.pinned !== true && Object.hasOwn(names.families ?? {}, "text");
@@ -77,7 +98,12 @@ export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ct
   });
   if ("refused" in resolved) return { refused: resolved.refused };
   const asked = [under, written].filter((name) => name !== undefined).join("/") || "text";
-  if (resolved.model === undefined) return { refused: `'${asked}' is the workflow '${resolved.workflow?.name}', and a model is asked for here` };
+  if (resolved.model === undefined) {
+    if (options.workflows === undefined) return { refused: `'${asked}' is the workflow '${resolved.workflow?.name}', and a model is asked for here` };
+    const unsaid = options.unsaid?.();
+    const ask = askOf(op, own, resolved, asked, { port: options.workflows, ...(unsaid !== undefined ? { unsaid } : {}), ...(options.filesOf !== undefined ? { filesOf: options.filesOf } : {}) });
+    return "refused" in ask ? ask : { op, resolved, asked, ask };
+  }
 
   const { system: unsaidSystem, ...unsaid } = (options.unsaid?.() ?? {}) as Record<string, JsonValue>;
   const { system = unsaidSystem, prompt, permissions, tools, ...set } = { ...unsaid, ...resolved.set } as Record<string, JsonValue>;
@@ -108,17 +134,42 @@ function said(pieces: Parameters<typeof resolveNames>[0], names: Names, facts: F
 
 const quoted = (names: readonly (string | undefined)[]): string => [...new Set(names.filter((name) => name !== undefined))].map((name) => `'${name}'`).join(" and ");
 
+/** How a name came to what answered, for the call's record. */
+const how = ({ resolved, asked }: { resolved: Resolved; asked: string }): JsonValue => ({ asked, from: resolved.from, picks: resolved.picks }) as unknown as JsonValue;
+
+/** A call answered by the workflow its names came to. */
+async function runFor<M extends ExecMetrics>(applied: Applied & { ask: WorkflowAsk }, port: WorkflowPort, ctx: ExecServices, signal: AbortSignal): Promise<ExecResult<ResolvedValue, M>> {
+  const { op, ask, resolved, asked } = applied;
+  const started = Date.now();
+  const end = await port.run(ask, ctx, signal);
+  const metrics = { durationMs: Date.now() - started } as M;
+  if ("failure" in end) return { error: end.failure, metrics };
+  const answer = await answerOf(op, ask, end.outputs, port, ctx);
+  if ("refused" in answer) return permanentFailure<M>(answer.refused, metrics);
+  const said = typeof answer.value === "string" ? answer.value : (JSON.stringify(answer.value) ?? "");
+  return {
+    value: answer.value,
+    metrics,
+    // The conversation goes on from this turn as from any other.
+    session: { messages: [{ role: "user", content: ask.message }, { role: "assistant", content: said }] },
+    ...(ctx.returnRecord === true ? { record: { value: answer.value, finishReason: "stop", named: { ...(how({ resolved: resolved!, asked: asked! }) as Record<string, JsonValue>), workflow: ask.workflow } } } : {}),
+  } as unknown as ExecResult<ResolvedValue, M>;
+}
+
 /** Put names in front of a prompt executor, and of everything wrapped around it. See the module comment. */
 export function withNames<M extends ExecMetrics = ExecMetrics>(options: NamesOptions, inner: Executor<ExecServices, M>): Executor<ExecServices, M> {
   const perOp = inner.capabilitiesFor;
+  const capable = (op: Operation<InlineFamily>): Capabilities => perOp?.call(inner, op) ?? inner.capabilities;
   return {
     capabilities: inner.capabilities,
     metrics: inner.metrics,
-    ...(perOp !== undefined
+    ...(perOp !== undefined || options.workflows !== undefined
       ? {
           capabilitiesFor: (op: Operation<InlineFamily>) => {
             const applied = op.kind === "prompt" ? applyNames(op, options) : { op };
-            return perOp.call(inner, "op" in applied ? applied.op : op);
+            // What a workflow does is its own steps' to say: nothing is promised for it here.
+            if ("ask" in applied && applied.ask !== undefined) return { ...capable(op), readOnly: false, memoizable: false };
+            return capable("op" in applied ? applied.op : op);
           },
         }
       : {}),
@@ -126,7 +177,14 @@ export function withNames<M extends ExecMetrics = ExecMetrics>(options: NamesOpt
       if (op.kind !== "prompt") return inner.start(op, ctx);
       const applied = applyNames(op, options, ctx);
       if ("refused" in applied) return finishedHandle(permanentFailure<M>(applied.refused));
-      const { resolved, asked } = applied;
+      const { resolved, asked, ask } = applied;
+      if (ask !== undefined) {
+        options.onResolved?.(resolved!, applied.op, ctx);
+        return wrapHandle<M>(
+          async (ctl) => (ctl.canceled() ? canceledFailure<M>("canceled") : await runFor<M>({ ...applied, ask }, options.workflows!, ctx, ctl.signal)),
+          ctx.abortSignal !== undefined ? { signal: ctx.abortSignal } : {},
+        );
+      }
       if (resolved === undefined) return inner.start(applied.op, ctx);
       options.onResolved?.(resolved, applied.op, ctx);
       // A model named outright explains itself: the record keeps how only where there is something to say.
@@ -134,7 +192,7 @@ export function withNames<M extends ExecMetrics = ExecMetrics>(options: NamesOpt
       return wrapHandle<M>(async (ctl) => {
         const result = await ctl.started(inner.start(applied.op, ctx)).result;
         const record = (result as { record?: unknown }).record;
-        return isObject(record) ? ({ ...result, record: { ...record, named: { asked, from: resolved.from, picks: resolved.picks } } } as unknown as typeof result) : result;
+        return isObject(record) ? ({ ...result, record: { ...record, named: how({ resolved, asked: asked! }) } } as unknown as typeof result) : result;
       });
     },
   };

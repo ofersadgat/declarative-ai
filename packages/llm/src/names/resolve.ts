@@ -372,10 +372,10 @@ export function resolveNames(written: string | readonly Piece[] | undefined, nam
 }
 
 /**
- * Every model `written` may come to, whatever its lines say: what a check before a run asks about. None when
- * it names no model, or a workflow answers.
+ * Every model `written` may come to, whatever its lines say, and every workflow: what a check before a run
+ * asks about. Neither when it names no more than settings.
  */
-export function everyModel(written: string, names: Names): { models: string[] } | { refused: string } {
+export function everyModel(written: string, names: Names): { models: string[]; workflows: string[] } | { refused: string } {
   const walk: Walk = { names, facts: {}, picks: [] };
   const over = (under: State[], on: State[]): State[] =>
     under.flatMap((one) => on.map((next) => {
@@ -396,7 +396,11 @@ export function everyModel(written: string, names: Names): { models: string[] } 
     }, [empty()]);
   };
   try {
-    return { models: [...new Set(states(written, []).map(modelOf).filter((model) => model !== undefined))] };
+    const every = states(written, []);
+    return {
+      models: [...new Set(every.map(modelOf).filter((model) => model !== undefined))],
+      workflows: [...new Set(every.flatMap((state) => (state.workflow !== undefined ? [state.workflow.name] : [])))],
+    };
   } catch (error) {
     if (error instanceof Refused) return { refused: error.message };
     throw error;

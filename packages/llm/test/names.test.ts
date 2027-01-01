@@ -309,9 +309,11 @@ describe("a settings layer moved to names", () => {
 
 describe("every model a name may come to", () => {
   it("reads all its lines, with what is laid over them", () => {
-    expect(everyModel("coder", names)).toEqual({ models: ["gemini-3-pro", "ollama/qwen3-coder", "claude-opus-5-6"] });
-    expect(everyModel("coder/openrouter", names)).toEqual({ models: ["openrouter/gemini-3-pro", "openrouter/qwen3-coder", "openrouter/claude-opus-5-6"] });
-    expect(everyModel("checker", names)).toEqual({ models: [] });
+    expect(everyModel("coder", names)).toEqual({ models: ["gemini-3-pro", "ollama/qwen3-coder", "claude-opus-5-6"], workflows: [] });
+    expect(everyModel("coder/openrouter", names)).toEqual({ models: ["openrouter/gemini-3-pro", "openrouter/qwen3-coder", "openrouter/claude-opus-5-6"], workflows: [] });
+    expect(everyModel("checker", names)).toEqual({ models: [], workflows: [] });
+    const both = { ...names, families: { ...names.families, either: { type: "text" as const, lines: [{ when: { gpu: "free" as const }, then: "drawn_by_hand" }, { then: "claude-opus-5-6" }] } }, aliases: { ...names.aliases, drawn_by_hand: { from: { workflow: "docs/draw" }, type: "text" as const } } };
+    expect(everyModel("either", both)).toEqual({ models: ["claude-opus-5-6"], workflows: ["docs/draw"] });
     expect(everyModel("opus_deep/cheker", names)).toEqual({ refused: "nothing here is called 'cheker' (in 'opus_deep/cheker'); did you mean 'checker'?" });
   });
 });

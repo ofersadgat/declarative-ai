@@ -18,3 +18,4 @@ export * from "./executor.js";
 export * from "./routerExecutor.js";
 export * from "./wrappers.js";
 export * from "./names.js";
+export * from "./workflowCall.js";
