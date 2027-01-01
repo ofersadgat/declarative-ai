@@ -83,6 +83,14 @@ export interface ModelsConfig {
    * by field and kept as written; `serve.config` (audio.cpp's server config) is kept unchecked.
    */
   speech?: SpeechConfig;
+  /** Where models are read from besides the folders found by themselves, and where new ones go. */
+  folders?: ModelFoldersSetting;
+}
+
+/** Folders of models a person added (`load`), and the one new models are put in (`install`); each a whole path, or `~/…`. */
+export interface ModelFoldersSetting {
+  load?: string[];
+  install?: string;
 }
 
 /**
@@ -386,7 +394,23 @@ export function parseModelsConfig(value: unknown, where = "config.models"): Mode
   }
   Object.assign(models, parseNames(raw, where));
   if (raw["speech"] !== undefined) models.speech = parseSpeechConfig(raw["speech"], `${where}.speech`);
+  if (raw["folders"] !== undefined) models.folders = parseModelFolders(raw["folders"], `${where}.folders`);
   return models;
+}
+
+function parseModelFolders(value: unknown, where: string): ModelFoldersSetting {
+  const { load, install, ...other } = plainObject(value, where);
+  const [unknown] = Object.keys(other);
+  if (unknown !== undefined) throw new Error(`${where}.${unknown} is not a setting of model folders: it has load and install`);
+  const path = (one: unknown, at: string): string => {
+    if (typeof one !== "string" || !/^(?:[A-Za-z]:[\\/]|[\\/]|~[\\/])/.test(one)) throw new Error(`${at} must be a folder's whole path`);
+    return one;
+  };
+  if (load !== undefined && !Array.isArray(load)) throw new Error(`${where}.load must be a list of folders`);
+  return {
+    ...(load !== undefined ? { load: load.map((one, i) => path(one, `${where}.load[${i}]`)) } : {}),
+    ...(install !== undefined ? { install: path(install, `${where}.install`) } : {}),
+  };
 }
 
 /** A secret's value by name, from wherever the app keeps them (a keychain, `.env` files, the environment). */

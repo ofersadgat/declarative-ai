@@ -20,6 +20,14 @@ describe("the models block", () => {
     expect(() => parseModelsConfig({ routes: 3 }, "settings.models")).toThrow("settings.models.routes must be an object");
   });
 
+  it("reads the folders models are in, each a whole path", () => {
+    const folders = { load: ["D:\\models", "/srv/models", "~/models"], install: "E:/new" };
+    expect(parseModelsConfig({ folders })).toEqual({ folders });
+    expect(() => parseModelsConfig({ folders: { load: ["models"] } })).toThrow("config.models.folders.load[0] must be a folder's whole path");
+    expect(() => parseModelsConfig({ folders: { load: "D:\\models" } })).toThrow("must be a list");
+    expect(() => parseModelsConfig({ folders: { from: "x" } })).toThrow("folders.from is not a setting");
+  });
+
   it("turns routes into the router's options, with keys from the app's secrets", () => {
     const secrets: Record<string, string> = { ANTHROPIC_API_KEY: "a-key", OPENROUTER_API_KEY: "or-key", LOCAL_KEY: "l-key" };
     const lookup = (name: string): string | undefined => secrets[name];
