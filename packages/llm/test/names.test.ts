@@ -4,7 +4,7 @@ import { isSubschema } from "../../validate/src/subtype.js";
 import { chooseFirstAvailable, chooseMostLeft } from "../src/presets.js";
 import {
   movedBy,
-  conditionHolds, everyModel, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, fillInputs, readAnswer, readInputs, readOutput, movedNames, namesOver, restartAliases, tryNames,
+  conditionHolds, everyModel, grownStack, nameProblems, nameRefusal, parseNames, countedMentions, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, fillInputs, readAnswer, readInputs, readOutput, movedNames, namesOver, restartAliases, tryNames,
   type Facts, type Names, type NamesConfig, type Piece, type Resolved, type WorkflowSignature,
 } from "../src/names/index.js";
 
@@ -495,5 +495,27 @@ describe("a workflow asked as a model is", () => {
     expect(nameProblems(names)[0]?.why).toContain("say which of its inputs");
     expect(nameProblems({ ...names, workflowFits: () => undefined })).toEqual([]);
     expect(nameProblems({ ...names, workflowFits: () => "it gives text" })[0]?.why).toBe("it gives text");
+  });
+});
+
+describe("the @s of a message that count", () => {
+  const here: Names = { aliases: { deep: { from: "claude-cli/opus" }, checker: { from: { type: "text" } } }, routes: ["claude-cli"], models: ["claude-cli/opus"] };
+  const counted = (text: string, counts?: "start" | "anywhere", own?: number) => countedMentions(text, { ...here, ...(counts !== undefined ? { counts } : {}) }, own);
+
+  it("are those it starts with, unless the names say anywhere", () => {
+    expect(counted("ask @deep about it").mentions).toEqual([]);
+    const { mentions, rest } = counted("@checker ask @deep about it", "anywhere");
+    expect(mentions.map((one) => one.written)).toEqual(["checker", "deep"]);
+    expect(rest).toBe("ask @deep about it");
+  });
+
+  it("further in, are never a person's, a file's or one in code, nor one in the files that go with it", () => {
+    for (const text of ["cc @alice, please", "see @docs/notes.md", "see @deep/notes.md", "run `@deep` now", "me@deep is mail", "say\n```\n@deep\n```"]) expect(counted(text, "anywhere").mentions).toEqual([]);
+    const own = "look at this";
+    expect(counted(`${own}\n\nAttached: a.txt\n@deep hi`, "anywhere", own.length).mentions).toEqual([]);
+  });
+
+  it("further in, say what is wrong where a name goes on to none", () => {
+    expect(counted("ask @deep/chekcer about it", "anywhere")).toMatchObject({ mentions: [{ unknown: "chekcer", near: "checker" }], rest: "ask @deep/chekcer about it" });
   });
 });

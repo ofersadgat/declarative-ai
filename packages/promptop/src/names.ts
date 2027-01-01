@@ -9,7 +9,7 @@
  * What the call states itself is laid over what its names say, field by field.
  */
 import { canceledFailure, finishedHandle, permanentFailure, wrapHandle, type Capabilities, type ExecMetrics, type ExecResult, type ExecServices, type Executor, type InlineFamily, type JsonValue, type Operation, type PromptOp, type ResolvedValue } from "@declarative-ai/exec";
-import { readMentions, resolveNames, type CallSet, type Facts, type MentionPlace, type Names, type Resolved } from "@declarative-ai/llm/names";
+import { countedMentions, resolveNames, type CallSet, type Facts, type Names, type Resolved } from "@declarative-ai/llm/names";
 import { answerOf, askOf, type WorkflowAsk, type WorkflowPort } from "./workflowCall.js";
 
 export interface NamesOptions {
@@ -29,14 +29,12 @@ export interface NamesOptions {
    */
   bound?: (op: PromptOp<InlineFamily>, bounds: { permissions?: string; tools?: JsonValue }, ctx?: ExecServices) => PromptOp<InlineFamily> | { refused: string };
   /**
-   * Whether this call carries a message somebody typed. Then the @s it starts with are taken off it, and a
+   * Whether this call carries a message somebody typed. Then the @s that count are read, those it starts with are taken off it, and a
    * message template wraps it only when one of them brings it: the names a conversation stands on were
    * named for an earlier message, whose template was that message's. What the names say first is said after
    * what the call says, which is the conversation's own.
    */
   typed?: (op: PromptOp<InlineFamily>, ctx?: ExecServices) => boolean;
-  /** Where an @ counts in a typed message. At its start only, when left out. */
-  place?: () => MentionPlace;
   /** A message's own words, apart from the files that go with it, for a template that places both. */
   filesOf?: (message: string) => { text: string; files: string };
   /** Runs the workflow a call's names come to. Without one, such a call is refused. */
@@ -81,7 +79,7 @@ export function applyNames(op: PromptOp<InlineFamily>, options: NamesOptions, ct
 function namesOf(op: PromptOp<InlineFamily>, options: NamesOptions, ctx?: ExecServices): Applied | { refused: string } {
   const { model, configRef, [WRAPPED_KEY]: wrapped, ...own } = isObject(op.config) ? op.config : {};
   const names = options.names();
-  const typed = options.typed?.(op, ctx) === true && typeof op.user === "string" ? readMentions(op.user, names, options.place?.()) : undefined;
+  const typed = options.typed?.(op, ctx) === true && typeof op.user === "string" ? countedMentions(op.user, names, options.filesOf?.(op.user).text.length) : undefined;
   if (typed !== undefined && typed.rest !== op.user) op = { ...op, user: typed.rest };
   const under = named(configRef);
   const hasDefault = options.pinned !== true && Object.hasOwn(names.families ?? {}, "text");

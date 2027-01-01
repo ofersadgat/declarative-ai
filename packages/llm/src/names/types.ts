@@ -71,6 +71,9 @@ export interface FamilyDoc {
   lines: FamilyLine[];
 }
 
+/** Where an @ counts: at the start of a message only, or anywhere in it. */
+export type MentionPlace = "start" | "anywhere";
+
 export interface NamesConfig {
   aliases?: Record<string, AliasDoc>;
   families?: Record<string, FamilyDoc>;
@@ -92,6 +95,8 @@ export interface Names extends NamesConfig {
   routes?: readonly string[];
   /** Models known here, with or without their route: `claude-cli/claude-opus-5-6`, `gpt-5.5`. */
   models?: readonly string[];
+  /** Where an @ counts in a message: at its start only, when left out. */
+  counts?: MentionPlace;
   /** Short names and the model each means here: `opus` → `claude-cli/opus`. */
   shorts?: Readonly<Record<string, string>>;
   /** What a model gives back, where the catalog says. */

@@ -1,9 +1,6 @@
 /** The @s of a message: who is asked. `@opus/checker @gpt-5.5, look at this` asks two. */
 import { splitNames } from "./split.js";
-import type { Names, Piece } from "./types.js";
-
-/** Where an @ counts: at the start of a message only, or anywhere in it. */
-export type MentionPlace = "start" | "anywhere";
+import type { MentionPlace, Names, Piece } from "./types.js";
 
 export type Mention = { written: string; from: number; to: number } & ({ pieces: Piece[] } | { unknown: string; near?: string });
 
@@ -39,4 +36,20 @@ export function readMentions(text: string, names: Names, place: MentionPlace = "
     }
   }
   return { mentions, rest };
+}
+
+/** Code is quoted, not addressed: an @ inside backticks asks nobody. Blanked to the same length, so places hold. */
+export const withoutCode = (text: string): string => text.replace(/```[\s\S]*?(?:```|$)/g, (code) => " ".repeat(code.length)).replace(/`[^`\n]*`/g, (code) => " ".repeat(code.length));
+
+/**
+ * The @s of a message that count here (`names.counts`). Further in than its start, one that is no name is
+ * only words, as a person's or a file's is, unless it goes on from a name that is: `@editor/opsu`. Nothing
+ * past `own` is read, where the message's own words end and the files that go with it begin.
+ */
+export function countedMentions(text: string, names: Names, own = text.length): Mentions {
+  const first = readMentions(text, names);
+  if (names.counts !== "anywhere") return first;
+  const all = readMentions(withoutCode(text.slice(0, own)), names, "anywhere").mentions.slice(first.mentions.length);
+  const further = all.filter((mention) => "pieces" in mention || (!mention.unknown.includes(".") && mention.written.includes("/") && "pieces" in splitNames(mention.written.split("/")[0]!, names)));
+  return { mentions: [...first.mentions, ...further], rest: further.some((mention) => "unknown" in mention) ? text : first.rest };
 }
