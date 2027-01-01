@@ -1,8 +1,9 @@
 /** Aliases, families and stacks of them (`names/`): reading, laying over, choosing, fitting. */
 import { describe, expect, it } from "vitest";
 import { isSubschema } from "../../validate/src/subtype.js";
+import { chooseFirstAvailable, chooseMostLeft } from "../src/presets.js";
 import {
-  conditionHolds, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit,
+  conditionHolds, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit, presetsAsNames,
   type Facts, type Names, type Piece, type Resolved, type WorkflowSignature,
 } from "../src/names/index.js";
 
@@ -183,7 +184,7 @@ describe("a family's lines", () => {
     const canAnswer = (model: string) => (model.includes("sonnet") ? { available: false as const, why: "signed out" } : { available: true as const, route: "x" });
     expect(refused("text", { canAnswer })).toBe("line 2 of 'text' chose everyday, and claude-sonnet-5-6 can't answer here: signed out");
     expect(refused("everyday", { canAnswer })).toBe("'everyday' is claude-sonnet-5-6, and claude-sonnet-5-6 can't answer here: signed out");
-    expect(resolved("everyday", { canAnswer }, { anyway: true }).model).toBe("claude-sonnet-5-6");
+    expect(resolved("everyday", { canAnswer }, { check: "none" }).model).toBe("claude-sonnet-5-6");
     expect(resolved("everyday/opus_deep", { canAnswer }).model).toBe("claude-opus-5-6");
   });
   it("refuse one of another kind, where it is used and on the page", () => {
@@ -203,10 +204,23 @@ describe("a family's lines", () => {
 describe("conditions stand in for the preset rules", () => {
   const ids = ["a-1", "b-2", "c-3"];
   const family = (lines: object[]): Names => ({ ...parseNames({ families: { f: { type: "text", lines } } }), models: ids });
-  const first = family([{ when: { canAnswer: "a-1" }, then: "a-1" }, { when: { canAnswer: "b-2" }, then: "b-2" }, { then: "c-3" }]);
-  const most = family([{ when: { left: "c-3", moreThan: ["a-1", "b-2"] }, then: "c-3" }, { when: { left: "b-2", moreThan: "a-1" }, then: "b-2" }, { then: "a-1" }]);
-  it("for every reading of three accounts", async () => {
-    const { chooseFirstAvailable, chooseMostLeft } = await import("../src/presets.js");
+  const moved = (choose: string, rest = {}) => presetsAsNames({ f: { model: { candidates: ids, choose }, ...rest } });
+  const first = family(moved("first-available").families["f"]!.lines);
+  const most = family(moved("most-left").families["f"]!.lines);
+  it("keep a preset's name and its settings, and are valid settings themselves", () => {
+    expect(moved("most-left", { temperature: 0 })).toEqual({
+      aliases: { f_a_1: { from: "a-1", set: { temperature: 0 } }, f_b_2: { from: "b-2", set: { temperature: 0 } }, f_c_3: { from: "c-3", set: { temperature: 0 } } },
+      families: { f: { type: "text", lines: [{ when: { left: "f_c_3", moreThan: ["f_a_1", "f_b_2"] }, then: "f_c_3" }, { when: { left: "f_b_2", moreThan: "f_a_1" }, then: "f_b_2" }, { then: "f_a_1" }] } },
+    });
+    expect(presetsAsNames({ one: { model: "x-1", seed: 1 }, none: { seed: 2 } }).aliases).toEqual({ one: { from: "x-1", set: { seed: 1 } }, none: { from: { type: "text" }, set: { seed: 2 } } });
+    expect(presetsAsNames({ f: { model: "x-1" } }, { aliases: { f: { from: "y-2" } } }).aliases["f"]).toEqual({ from: "y-2" });
+    expect(() => parseNames(moved("most-left", { temperature: 0 }))).not.toThrow();
+  });
+  it("say every one that was tried, when none can answer", () => {
+    const out = resolveNames("f", first, { facts: { canAnswer: (model) => ({ available: false, why: `no ${model}` }) } });
+    expect("refused" in out && out.refused).toBe("line 3 of 'f' chose c-3, and c-3 can't answer here: no c-3. Before it, a-1 can't answer here: no a-1; b-2 can't answer here: no b-2");
+  });
+  it("for every reading of three accounts", () => {
     const readings = [null, 0, 20, 60, "off"] as const;
     for (const a of readings) for (const b of readings) for (const c of readings) {
       const all: Record<string, (typeof readings)[number]> = { "a-1": a, "b-2": b, "c-3": c };

@@ -34,6 +34,8 @@ export interface PassedLine {
   why: string;
   /** It asked about something nobody knows. */
   unknown?: true;
+  /** It asked whether a model can answer, and the answer was no: part of why nothing did. */
+  cannot?: true;
 }
 
 /** How one family chose. */
@@ -63,8 +65,11 @@ export interface ResolveOptions {
   facts?: Facts;
   /** What the stack is laid over: the conversation's own model. */
   over?: { model?: string };
-  /** Skip asking whether the model can answer here: for a page that only shows what a name sets. */
-  anyway?: boolean;
+  /**
+   * Whose model is asked about before it is used: every one (as left out), only one a family's line chose, or
+   * none, for a page that shows what a name sets.
+   */
+  check?: "all" | "chosen" | "none";
 }
 
 class Refused extends Error {}
@@ -96,7 +101,7 @@ export function conditionHolds(when: Condition, facts: Facts, names: Names = {})
   return holds(when, { names, facts, picks: [] }, []);
 }
 
-type Held = { holds: boolean; why: string; unknown?: true };
+type Held = { holds: boolean; why: string; unknown?: true; cannot?: true };
 const said = (holds: boolean, why: string): Held => ({ holds, why });
 const unknown = (what: string): Held => ({ holds: false, why: `${what} is not known`, unknown: true });
 
@@ -132,7 +137,8 @@ function holds(when: Condition, walk: Walk, way: readonly string[]): Held {
     const name = "canAnswer" in when ? when.canAnswer : when.cannotAnswer;
     const answer = canAnswer(name, walk, way);
     if (answer === undefined) return unknown(`whether ${name} can answer here`);
-    return said(answer.can === "canAnswer" in when, answer.can ? `${name} can answer here` : `${name} can't answer here: ${answer.why}`);
+    if (answer.can) return said("canAnswer" in when, `${name} can answer here`);
+    return { holds: "cannotAnswer" in when, why: `${name} can't answer here: ${answer.why}`, cannot: true };
   }
   if ("moreThan" in when) {
     const score = (name: string): number => scoreOf(name, walk, way);
@@ -187,7 +193,7 @@ function chooseLine(lines: readonly FamilyLine[], walk: Walk, way: readonly stri
     if (line.when !== undefined) {
       const held = holds(line.when, walk, way);
       if (!held.holds) {
-        passed.push({ line: here, why: held.why, ...(held.unknown ? { unknown: true } : {}) });
+        passed.push({ line: here, why: held.why, ...(held.unknown ? { unknown: true } : {}), ...(held.cannot ? { cannot: true } : {}) });
         continue;
       }
     }
@@ -344,7 +350,8 @@ export function resolveNames(written: string | readonly Piece[] | undefined, nam
     }
     const model = modelOf(state);
     if (model !== undefined && state.id === undefined && state.route === undefined && state.fallback !== undefined) state.from["model"] = state.fallback.from;
-    if (model !== undefined && options.anyway !== true) {
+    const check = options.check ?? "all";
+    if (model !== undefined && (check === "all" || (check === "chosen" && walk.picks.length > 0))) {
       const answer = walk.facts.canAnswer?.(model);
       if (answer !== undefined && !answer.available) throw new Refused(cannot(model, answer.why, state.from["model"], walk.picks));
     }
@@ -366,7 +373,8 @@ export function resolveNames(written: string | readonly Piece[] | undefined, nam
 function cannot(model: string, why: string, from: string | undefined, picks: readonly Pick[]): string {
   const last = picks[picks.length - 1];
   const whose = last !== undefined ? `line ${lineWords(last.line)} of '${last.family}' chose ${last.then}, and ` : from !== undefined && from !== model ? `'${from}' is ${model}, and ` : "";
-  return `${whose}${model} can't answer here: ${why}`;
+  const tried = (last?.passed ?? []).filter((line) => line.cannot).map((line) => line.why);
+  return `${whose}${model} can't answer here: ${why}${tried.length > 0 ? `. Before it, ${tried.join("; ")}` : ""}`;
 }
 
 /** One line of what a name is, for a menu: `an alias`, `a family`. */

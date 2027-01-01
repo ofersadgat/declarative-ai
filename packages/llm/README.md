@@ -8,16 +8,31 @@ The direct call path is executor-free: `executeLlmCall(definition, environment)`
 npm i @declarative-ai/llm
 ```
 
-## Presets
+## Names
 
-`@declarative-ai/llm/presets` (pure, no imports) says what a preset's `model` may be — a model id, or
-`{ candidates, choose: "first-available" | "most-left" }` — and makes every choice over an availability
-predicate the host supplies. `withPresetModels` in `@declarative-ai/promptop` applies presets in front of
-a prompt tree.
+`@declarative-ai/llm/names` (pure, browser-safe) is one way to say what answers a call, wherever a model goes:
+
+- an **alias** starts from a name, from any model of a type, or from a workflow, and says what is set over it;
+- a **family** is a type and lines, "when x, then y", the last with no `when`;
+- `a/b` lays `b` over `a`, field by field. Agents, permission sets, routes and models can be pieces too.
+
+```json
+"aliases":  { "deep": { "from": "claude-opus-5-6", "set": { "reasoning": { "effort": "high" } } } },
+"families": { "text": { "type": "text", "lines": [{ "when": { "left": "deep", "under": 10 }, "then": "local/qwen3" }, { "then": "deep" }] } }
+```
+
+`resolveNames(written, names, { facts })` says what a name comes to, which name set each field, and why each
+line before the chosen one did not hold. A fact nobody knows never makes a line hold. A chosen model that can't
+answer is refused, naming the line; nothing goes on to the next by itself. `readMentions` reads the @s of a
+message, `grownStack` keeps a conversation's names from piling up, and `workflowFit` says whether a workflow can
+stand for a type. `withNames` in `@declarative-ai/promptop` applies names to a call: put it outside the router,
+the repair loop and the memo.
+
+`./presets` is the form before this one. `presetsAsNames` says a `presets` block as aliases and families.
 
 ## The models block
 
-`@declarative-ai/llm/models-config` reads an app's `models` settings block the same way in every app: `routes` says how each prefix (`anthropic`, `openai`, `openrouter`, `local`, `embedded`) is reached, and `presets` names prompt-op configurations. `parseModelsConfig(value)` refuses a field a route does not have, naming it; `modelRouterOptions(models, secret)` turns the routes into the router's options, looking each key up by the secret's name (a remote route that names none asks for its conventional variable, such as `ANTHROPIC_API_KEY`). It is pure, so a settings page can parse the block too.
+`@declarative-ai/llm/models-config` reads an app's `models` settings block the same way in every app: `routes` says how each prefix (`anthropic`, `openai`, `openrouter`, `local`, `embedded`) is reached, and `aliases` and `families` are the names above (`presets` is their old form). `parseModelsConfig(value)` refuses a field a route does not have, naming it; `modelRouterOptions(models, secret)` turns the routes into the router's options, looking each key up by the secret's name (a remote route that names none asks for its conventional variable, such as `ANTHROPIC_API_KEY`). It is pure, so a settings page can parse the block too.
 
 ## Where it sits
 
