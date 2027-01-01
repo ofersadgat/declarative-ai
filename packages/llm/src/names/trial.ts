@@ -12,6 +12,8 @@ export interface NameTrial {
   /** Through what, in the app's words: `Claude Code`. */
   through?: string;
   workflow?: string;
+  /** The alias that says how the workflow is asked: absent where it was named by its own id. */
+  alias?: string;
   set: CallSet;
   /** Which name set each field. */
   from: Record<string, string>;
@@ -34,7 +36,7 @@ export function tryNames(message: string, names: Names, facts: Facts, title: (ro
     asked,
     ...(out.model !== undefined ? { model: where?.available === true && out.model.startsWith(`${where.route}/`) ? out.model.slice(where.route.length + 1) : out.model } : {}),
     ...(where?.available === true ? { through: title(where.route) } : {}),
-    ...(out.workflow !== undefined ? { workflow: out.workflow.name } : {}),
+    ...(out.workflow !== undefined ? { workflow: out.workflow.name, ...(out.workflow.alias !== undefined ? { alias: out.workflow.alias } : {}) } : {}),
     set: out.set,
     from: out.from,
     picks: out.picks,

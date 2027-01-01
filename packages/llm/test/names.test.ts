@@ -393,6 +393,7 @@ describe("trying a message", () => {
   it("says what it would be sent as, through what, and why", () => {
     expect(tryNames("hello", names, facts, () => "The CLI")).toMatchObject({ asked: "text", model: "opus", through: "The CLI", set: { seed: 1 }, from: { model: "deep", seed: "deep" }, text: "hello", picks: [{ family: "text", line: [2] }] });
     expect(tryNames("@a-1 hello", names, facts)).toMatchObject({ asked: "a-1", refused: expect.stringContaining("no key"), text: "hello" });
+    expect(tryNames("@draw a fox", { ...names, aliases: { ...names.aliases, draw: { from: { workflow: "docs/illustrate" }, type: "image" } } }, facts)).toMatchObject({ workflow: "docs/illustrate", alias: "draw", text: "a fox" });
     expect(tryNames("@deeep hello", names, facts)).toMatchObject({ refused: expect.stringContaining("did you mean 'deep'"), text: "@deeep hello" });
   });
 });

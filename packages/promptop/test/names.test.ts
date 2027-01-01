@@ -49,6 +49,11 @@ describe("a call's names, applied", () => {
     expect(applied({ temperature: 1 }, { names: text, pinned: true }).config).toEqual({ temperature: 1 });
     expect(applied({ temperature: 1 }, { names: text }).config).toMatchObject({ model: "claude-opus-5-6" });
   });
+  it("come before what is for a call that says nothing", () => {
+    const unsaid = () => ({ reasoning: { effort: "low" }, maxOutputTokens: 50, temperature: 0.5, system: "Be brief." });
+    expect(applied({ model: "deep", temperature: 1 }, { unsaid })).toMatchObject({ system: "Be brief.", config: { reasoning: { effort: "high" }, maxOutputTokens: 9000, temperature: 1 } });
+    expect(applied({ model: "gpt-5.5" }, { unsaid }, { system: "Mine." })).toMatchObject({ system: "Mine.", config: { model: "gpt-5.5", reasoning: { effort: "low" }, temperature: 0.5 } });
+  });
   it("leave a call that names nothing to whoever fills it in, or to the fallback", () => {
     expect(applied({ temperature: 1 }).config).toEqual({ temperature: 1 });
     expect(applied({ temperature: 1 }, { fallback: "deep" }).config).toMatchObject({ model: "claude-opus-5-6", temperature: 1 });
