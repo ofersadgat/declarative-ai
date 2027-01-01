@@ -7,7 +7,7 @@
 import type { ModelAvailability } from "../presets.js";
 import type { SpeechConfig, SpeechRoute, SpeechTask } from "../engines/speechTypes.js";
 import { namesOver } from "./fromPresets.js";
-import { everyModel } from "./resolve.js";
+import { everyModel, resolveNames, type Facts } from "./resolve.js";
 import { SPEECH_ROUTE, type AliasDoc, type CallSet, type FamilyDoc, type Names, type NamesConfig } from "./types.js";
 
 export const SPEECH_TASKS: readonly SpeechTask[] = Object.freeze(["transcribe", "speak"]);
@@ -162,6 +162,24 @@ export function movedSpeech(speech: Record<string, unknown>, own: NamesConfig = 
     families = { ...families, ...write.families };
   }
   return { aliases, families, speech: kept };
+}
+
+/** What a dictation or a reading comes to: the speech model to ask (`route`) and how, or why it can't be. */
+export type SpeechCall = { options: ReturnType<typeof speechOptions> & { route: string } } | { refused: string; unset?: true };
+
+/**
+ * What answers a speech call: `model` by name, else what the task's family comes to now, with what its aliases
+ * set under the call's `own`. `text` is what is to be read, so a line may go by how much there is. `unset`:
+ * nothing does this task here.
+ */
+export function speechCall(task: SpeechTask, ask: { model?: string | undefined; own?: CallSet; text?: string }, names: Names, facts: Facts = {}): SpeechCall {
+  const model = ask.model === "" ? undefined : ask.model;
+  if (model === undefined && !has(names.families, task)) return { refused: `there is no family called '${task}'`, unset: true };
+  const out = resolveNames(model, names, { type: task, facts: { ...facts, ...(ask.text !== undefined ? { tokens: Math.ceil(ask.text.length / 4) } : {}) } });
+  if ("refused" in out) return { refused: out.refused };
+  const route = out.model === undefined ? undefined : speechNameIn(out.model);
+  if (route === undefined) return { refused: `'${out.workflow?.name ?? out.model ?? task}' is not a speech model here` };
+  return { options: { ...speechOptions(out.set, ask.own), route } };
 }
 
 /** A call's own settings over what its names bring, as the speech router takes them. */

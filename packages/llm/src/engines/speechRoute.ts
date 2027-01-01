@@ -214,3 +214,10 @@ export function speechRouteFor(engine: SpeechRouteEngine, model: CachedSpeechMod
     },
   };
 }
+
+/** What a served speech model needs that is gone from this machine, for `speechAnswers`. */
+export function speechMissing(route: SpeechRoute): string | undefined {
+  if (!existsSync(route.model)) return `its file is gone from this machine: ${route.model}`;
+  const { command } = route.serve;
+  return path.basename(command) !== command && !existsSync(command) ? `the engine it was served with is gone: ${command}` : undefined;
+}

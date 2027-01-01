@@ -85,6 +85,6 @@ export {
   type DownloadSpeechModelOptions,
   type DownloadRepoFilesLike,
 } from "./speechModels.js";
-export { speechRouteFor, linkSpeechModel, audioCppHome, type SpeechRouteOptions, type SpeechRouteEngine } from "./speechRoute.js";
+export { speechRouteFor, speechMissing, linkSpeechModel, audioCppHome, type SpeechRouteOptions, type SpeechRouteEngine } from "./speechRoute.js";
 export { createSpeechRouter, type SpeechRouterOptions, type SpeechRouterWithStatus } from "./speechRouter.js";
 export { readWav, resample, encodeWav16, wavTo16kMono, wavDurationMs, type PcmAudio } from "./speechWav.js";

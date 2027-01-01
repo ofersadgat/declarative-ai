@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SpeechRoute } from "../src/engines/speechTypes.js";
 import { speechModelCatalog } from "../src/engines/speechModels.js";
-import { movedSpeech, nameProblems, parseNames, resolveNames, speechAnswers, speechNameFor, speechOn, speechOptions, speechTaskOf, speechUsed, typeOfStack, withSpeech, type Names } from "../src/names/index.js";
+import { movedSpeech, nameProblems, parseNames, resolveNames, speechAnswers, speechCall, speechNameFor, speechOn, speechOptions, speechTaskOf, speechUsed, typeOfStack, withSpeech, type Names } from "../src/names/index.js";
 
 const whisper: SpeechRoute = { kind: "whisper", model: "C:/hub/ggml-small-q8_0.bin", entry: "whisper:small-q8_0", baseURL: "http://127.0.0.1:1/x", serve: { command: "w", args: [] } };
 const kokoro: SpeechRoute = {
@@ -39,6 +39,15 @@ describe("speech by name", () => {
     expect(speechAnswers("speech/kokoro-82m", speech, () => "its file is gone")).toEqual({ available: false, why: "its file is gone" });
     expect(speechAnswers("claude-opus-5-6", speech)).toBeUndefined();
     expect(nameProblems({ ...names, families: { transcribe: { type: "transcribe", lines: [{ then: "narrator" }] } } })[0]?.why).toContain("'narrator' is text in, sound out");
+  });
+
+  it("says which model a call asks and how, or why none can be", () => {
+    const names = here({ aliases: { narrator: { from: "speech/kokoro-82m", set: { voice: "af_heart", speed: 1.1 } }, long: { from: "narrator", set: { voice: "am_adam" } } }, families: { speak: { type: "speak", lines: [{ when: { tokens: { over: 10 } }, then: "long" }, { then: "narrator" }] } } });
+    expect(speechCall("speak", { text: "Short." }, names, facts)).toEqual({ options: { route: "kokoro-82m", voice: "af_heart", speed: 1.1 } });
+    expect(speechCall("speak", { text: "word ".repeat(40) }, names, facts)).toEqual({ options: { route: "kokoro-82m", voice: "am_adam", speed: 1.1 } });
+    expect(speechCall("speak", { model: "long", own: { voice: "bf_emma" } }, names, facts)).toMatchObject({ options: { voice: "bf_emma" } });
+    expect(speechCall("transcribe", {}, names, facts)).toMatchObject({ unset: true });
+    expect(speechCall("transcribe", { model: "narrator" }, names, facts)).toEqual({ refused: expect.stringContaining("this asks for sound in, text out") });
   });
 
   it("switches a family between two voices of one model", () => {
