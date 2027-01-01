@@ -8,6 +8,7 @@
  *  - `a/b` lays `b` over `a`, and may be written wherever one name may.
  */
 export * from "./types.js";
+export * from "./claude.js";
 export * from "./split.js";
 export * from "./parse.js";
 export * from "./resolve.js";

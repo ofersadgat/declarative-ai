@@ -16,7 +16,9 @@ export interface Mentions {
 
 /** What is written after an @, less the punctuation of the sentence around it: `@opus: look`. */
 function readAt(text: string, at: number, names: Names): Mention | undefined {
-  const written = /^[^\s,]+/.exec(text.slice(at + 1))?.[0].replace(/[.:;!?)\]}'"]+$/, "") ?? "";
+  const word = /^[^\s,]+/.exec(text.slice(at + 1))?.[0] ?? "";
+  // `sonnet[1m]` is a model's name: its bracket is its own.
+  const written = word.replace(word.includes("[") ? /[.:;!?)}'"]+$/ : /[.:;!?)\]}'"]+$/, "");
   return written === "" ? undefined : { written, from: at, to: at + 1 + written.length, ...splitNames(written, names) };
 }
 

@@ -3,6 +3,7 @@
  * `claude-cli/opus`), so a stack is split by the LONGEST name that exists, never at every slash.
  */
 import { modelFamilyOf } from "../presets.js";
+import { CLAUDE_ROUTES, claudeModelFor, isClaudeName } from "./claude.js";
 import { KIND_WORDS, type NameKind, type Names, type Piece } from "./types.js";
 
 export type Split = { pieces: Piece[] } | { unknown: string; near?: string };
@@ -31,6 +32,7 @@ function modelPiece(text: string, names: Names, after?: string): Piece | undefin
     // `openrouter/anthropic/claude-…`: after a route, a maker that is also a route is the maker.
     const first = maker.length === 2 ? kindOf(maker[0]!, names) : undefined;
     const loose = maker.length <= 2 && (first === undefined || first.kind === "route");
+    if (CLAUDE_ROUTES.includes(after) && isClaudeName(text)) return { kind: "model", name: text, id: claudeModelFor(after, text) };
     if (own(names.shorts, text.toLowerCase()) || text === "default" || (loose && modelFamilyOf(text) !== undefined)) return { kind: "model", name: text, id: text };
     return undefined;
   }
