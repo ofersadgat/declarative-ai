@@ -18,6 +18,8 @@
  */
 import type { EmbeddedModelConfig } from "./embedded.js";
 import type { SpeechConfig, SpeechRoute } from "./engines/speechTypes.js";
+import { parseNames } from "./names/parse.js";
+import type { AliasDoc, FamilyDoc } from "./names/types.js";
 import { candidatesOf, parsePresetModel, presetNameRefusal } from "./presets.js";
 import type { LocalServerConfig, ModelRouterOptions } from "./router.js";
 
@@ -71,6 +73,10 @@ export interface ModelsConfig {
   routes?: Record<string, RouteSettings>;
   /** Named prompt-op configurations; a preset's `model` is a model id, or candidates and a rule (`./presets`). */
   presets?: Record<string, Record<string, unknown>>;
+  /** A start and what is set over it, by name (`./names`). */
+  aliases?: Record<string, AliasDoc>;
+  /** Lines that choose between names, by name; the ones named after a type are its defaults. */
+  families?: Record<string, FamilyDoc>;
   /**
    * Speech on this machine: the server that turns speech into text (`transcribe`) and the one that reads
    * text aloud (`speak`), as `speechRouteFor` (`@declarative-ai/llm/engines`) writes them. Checked field
@@ -378,6 +384,7 @@ export function parseModelsConfig(value: unknown, where = "config.models"): Mode
     }
     models.presets = presets;
   }
+  Object.assign(models, parseNames(raw, where));
   if (raw["speech"] !== undefined) models.speech = parseSpeechConfig(raw["speech"], `${where}.speech`);
   return models;
 }

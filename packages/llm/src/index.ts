@@ -33,5 +33,6 @@ export * from "./costEstimate.js";
 export * from "./tokens.js";
 export * from "./plan.js";
 export * from "./presets.js";
+export * from "./names/index.js";
 export * from "./models-config.js";
 export * from "./servedRouters.js";

@@ -16,6 +16,7 @@
       "@declarative-ai/json": ["packages/json/src/index.ts"],
       "@declarative-ai/llm": ["packages/llm/src/index.ts"],
       "@declarative-ai/llm/model-catalog": ["packages/llm/src/model-catalog.ts"],
+      "@declarative-ai/llm/names": ["packages/llm/src/names/index.ts"],
       "@declarative-ai/llm/presets": ["packages/llm/src/presets.ts"],
       "@declarative-ai/llm/models-config": ["packages/llm/src/models-config.ts"],
       "@declarative-ai/llm/engines": ["packages/llm/src/engines/index.ts"],

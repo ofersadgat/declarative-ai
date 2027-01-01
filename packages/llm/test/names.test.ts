@@ -1,0 +1,293 @@
+/** Aliases, families and stacks of them (`names/`): reading, laying over, choosing, fitting. */
+import { describe, expect, it } from "vitest";
+import { isSubschema } from "../../validate/src/subtype.js";
+import {
+  conditionHolds, grownStack, nameProblems, nameRefusal, parseNames, readMentions, resolveNames, splitField, splitNames, stackText, workflowFit,
+  type Facts, type Names, type Piece, type Resolved, type WorkflowSignature,
+} from "../src/names/index.js";
+
+const config = parseNames({
+  aliases: {
+    everyday: { from: "claude-sonnet-5-6" },
+    opus_deep: { from: "claude-opus-5-6", set: { reasoning: { effort: "high" }, maxOutputTokens: 64000 } },
+    checker: { from: { type: "text" }, set: { system: "You check claims.", prompt: "Check this: {{text}}", permissions: "read-only" } },
+    brief: { from: { type: "text" }, set: { system: "Be brief." } },
+    careful: { from: "opus_deep/checker", set: { temperature: 0 } },
+    local_coder: { from: "ollama/qwen3-coder" },
+    illustrate: { from: { workflow: "docs/illustrate" }, type: "image", inputs: { subject: { from: "text" }, style: { value: "flat" } }, output: ".outputs.pictures[0]" },
+    image_final: { from: "openai/gpt-image-2" },
+  },
+  families: {
+    text: { type: "text", lines: [{ when: { left: "everyday", under: 10 }, then: "local_coder" }, { then: "everyday" }] },
+    coder: {
+      type: "text",
+      lines: [
+        { when: { tokens: { over: 200000 } }, then: "gemini-3-pro" },
+        { when: { askedBy: "workflow" }, then: [{ when: { online: false }, then: "local_coder" }, { then: "opus_deep/brief" }] },
+        { then: "opus_deep" },
+      ],
+    },
+    image: { type: "image", lines: [{ when: { gpu: "busy" }, then: "image_final" }, { then: "illustrate" }] },
+  },
+});
+
+const names: Names = {
+  ...config,
+  agents: { reviewer: { set: { system: "You review.", tools: ["read"] }, model: "claude-haiku-4-5" } },
+  permissionSets: ["read-only", "base/deny-all"],
+  workflows: ["docs/illustrate", "docs/summarize"],
+  routes: ["claude-cli", "openrouter", "ollama", "openai"],
+  models: ["claude-cli/claude-opus-5-6", "claude-cli/claude-sonnet-5-6", "ollama/qwen3-coder", "openai/gpt-image-2", "gpt-5.5"],
+  shorts: { opus: "claude-cli/claude-opus-5-6" },
+  typeOf: (model) => (model.includes("gpt-image") ? "image" : undefined),
+};
+
+const pieces = (written: string): Piece[] => {
+  const split = splitNames(written, names);
+  if ("unknown" in split) throw new Error(`unknown ${split.unknown}`);
+  return split.pieces;
+};
+const kinds = (written: string): string => pieces(written).map((piece) => `${piece.kind}:${piece.name}`).join(" ");
+const resolved = (written: string | undefined, facts: Facts = {}, more = {}): Resolved => {
+  const out = resolveNames(written, names, { facts, ...more });
+  if ("refused" in out) throw new Error(out.refused);
+  return out;
+};
+const refused = (written: string | undefined, facts: Facts = {}, more = {}, using = names): string => {
+  const out = resolveNames(written, using, { facts, ...more });
+  return "refused" in out ? out.refused : `it came to ${out.model}`;
+};
+
+describe("reading a stack", () => {
+  it("splits by the longest name there is, so names may hold slashes", () => {
+    expect(kinds("opus_deep/checker")).toBe("alias:opus_deep alias:checker");
+    expect(kinds("docs/illustrate")).toBe("workflow:docs/illustrate");
+    expect(kinds("opus_deep/base/deny-all")).toBe("alias:opus_deep permissions:base/deny-all");
+    expect(kinds("coder/reviewer/read-only")).toBe("family:coder agent:reviewer permissions:read-only");
+  });
+
+  it("reads a route and the model after it as that model on that route", () => {
+    expect(pieces("claude-cli/claude-opus-5-6")).toEqual([{ kind: "model", name: "claude-cli/claude-opus-5-6", id: "claude-opus-5-6", route: "claude-cli" }]);
+    expect(pieces("openrouter/gpt-5.5/checker")).toEqual([{ kind: "model", name: "openrouter/gpt-5.5", id: "gpt-5.5", route: "openrouter" }, { kind: "alias", name: "checker" }]);
+    expect(pieces("opus")).toEqual([{ kind: "model", name: "opus", id: "claude-opus-5-6", route: "claude-cli" }]);
+    expect(pieces("openrouter")).toEqual([{ kind: "route", name: "openrouter" }]);
+  });
+
+  it("does not mind case, and keeps a name as it is spelled", () => expect(stackText(pieces("Opus_Deep/CHECKER"))).toBe("opus_deep/checker"));
+
+  it("says which piece is no name, and the near one", () => {
+    expect(splitNames("opus_deep/cheker", names)).toEqual({ unknown: "cheker", near: "checker" });
+    expect(splitNames("zzzzzz", names)).toEqual({ unknown: "zzzzzz" });
+    expect(splitNames("opus_deep//checker", names)).toMatchObject({ unknown: "" });
+  });
+
+  it("lets a model field hold a model nothing has heard of, with names after it", () => {
+    expect(splitField("ollama/my-own:7b", names)).toEqual({ pieces: [{ kind: "model", name: "ollama/my-own:7b", id: "my-own:7b", route: "ollama" }] });
+    expect(splitField("openrouter/acme/newest-1/checker", names)).toMatchObject({ pieces: [{ kind: "model", id: "acme/newest-1", route: "openrouter" }, { kind: "alias", name: "checker" }] });
+    expect(splitField("brand-new-model", names)).toMatchObject({ pieces: [{ kind: "model", id: "brand-new-model" }] });
+    expect(splitField("opus_deep/cheker", names)).toEqual({ unknown: "cheker", near: "checker" });
+  });
+});
+
+describe("a new name", () => {
+  it("is a word, and no other name's", () => {
+    for (const good of ["planner", "fast_2"]) expect(nameRefusal(good, names)).toBeUndefined();
+    expect(nameRefusal("", names)).toContain("needs a name");
+    expect(nameRefusal("my-name", names)).toContain("a name is a word");
+    expect(nameRefusal("default", names)).toContain("own model");
+    expect(nameRefusal("Checker", names)).toBe("'checker' is already an alias");
+    expect(nameRefusal("coder", names)).toBe("'coder' is already a family");
+    expect(nameRefusal("reviewer", names)).toBe("'reviewer' is already an agent");
+    expect(nameRefusal("openrouter", names)).toBe("'openrouter' is already a route");
+    expect(nameRefusal("opus", names)).toContain("reads as a model");
+    expect(nameRefusal("o3", names)).toContain("reads as a model");
+  });
+  it("may not begin a name that holds a slash", () => expect(nameRefusal("docs", names)).toContain("docs/illustrate"));
+});
+
+describe("settings, read strictly", () => {
+  const fails = (raw: object, words: string): void => expect(() => parseNames(raw)).toThrow(words);
+  it("name the field at fault", () => {
+    fails({ aliases: { a: {} } }, "config.models.aliases.a.from must be a name");
+    fails({ aliases: { a: { from: "x", sett: {} } } }, "aliases.a.sett is not a field");
+    fails({ aliases: { a: { from: "x", output: ".outputs.y" } } }, "aliases.a.output is not a field");
+    fails({ aliases: { a: { from: { type: "video" } } } }, "aliases.a.from.type must be one of text, image");
+    fails({ aliases: { a: { from: { workflow: "w" } } } }, "aliases.a.type must be one of");
+    fails({ aliases: { a: { from: "x", set: { model: "y" } } } }, "aliases.a.set.model is not a setting");
+    fails({ aliases: { "a-b": { from: "x" } } }, "aliases.a-b: a name is a word");
+    fails({ aliases: { a: { from: "x" } }, families: { a: { type: "text", lines: [{ then: "x" }] } } }, "'a' is already an alias");
+    fails({ families: { f: { type: "text", lines: [] } } }, "families.f.lines must be a list of lines");
+    fails({ families: { f: { type: "text", lines: [{ then: "x" }, { then: "y" }] } } }, "lines[0] has no 'when'");
+    fails({ families: { f: { type: "text", lines: [{ when: { gpu: "free" }, then: "x" }] } } }, "lines[0] is the last line");
+    fails({ families: { f: { type: "text", lines: [{ when: { gpu: "free", online: true }, then: "x" }, { then: "y" }] } } }, "several things go in 'all'");
+    fails({ families: { f: { type: "text", lines: [{ when: { left: "x" }, then: "x" }, { then: "y" }] } } }, "one of under, over, moreThan");
+  });
+  it("refuse what comes back to itself, through lines and through what a line asks about", () => {
+    fails({ aliases: { a: { from: "b/c" }, b: { from: "a" } } }, "a → b → a comes back to itself");
+    fails({ families: { f: { type: "text", lines: [{ when: { canAnswer: "f" }, then: "x" }, { then: "y" }] } } }, "f → f comes back to itself");
+  });
+});
+
+describe("laying one over another", () => {
+  it("takes each field from the last that sets it, and says which", () => {
+    const out = resolved("opus_deep/checker");
+    expect(out.model).toBe("claude-opus-5-6");
+    expect(out.set).toEqual({ reasoning: { effort: "high" }, maxOutputTokens: 64000, system: "You check claims.", prompt: "Check this: {{text}}", permissions: "read-only" });
+    expect(out.from).toMatchObject({ model: "opus_deep", reasoning: "opus_deep", system: "checker", permissions: "checker" });
+    expect(resolved("opus_deep/checker/brief").set["system"]).toBe("Be brief.");
+    expect(resolved("checker/base/deny-all").set["permissions"]).toBe("base/deny-all");
+  });
+  it("names an alias for all that comes through it", () => expect(resolved("careful")).toMatchObject({ model: "claude-opus-5-6", set: { temperature: 0, system: "You check claims." }, from: { model: "careful" } }));
+  it("keeps route and model apart", () => {
+    expect(resolved("opus/openrouter").model).toBe("openrouter/claude-opus-5-6");
+    expect(resolved("opus/gpt-5.5").model).toBe("gpt-5.5");
+    expect(resolved("opus/openrouter/gpt-5.5").model).toBe("openrouter/gpt-5.5");
+    expect(resolved("openrouter").model).toBe("openrouter/default");
+  });
+  it("leaves the conversation's model alone when a name sets none", () => {
+    expect(resolved("checker", {}, { over: { model: "claude-cli/claude-opus-5-6" } }).model).toBe("claude-cli/claude-opus-5-6");
+    expect(resolved("openrouter", {}, { over: { model: "claude-cli/claude-opus-5-6" } }).model).toBe("openrouter/claude-opus-5-6");
+  });
+  it("asks the family of the type when nothing names a model, under what was said", () => {
+    expect(resolved("checker")).toMatchObject({ model: "claude-sonnet-5-6", set: { system: "You check claims." }, picks: [{ family: "text", line: [2] }] });
+    expect(resolved(undefined).model).toBe("claude-sonnet-5-6");
+    expect(refused(undefined, {}, { type: "speak" })).toContain("there is no family called 'speak'");
+  });
+  it("asks an agent's own model only when nothing else names one", () => {
+    expect(resolved("reviewer")).toMatchObject({ model: "claude-haiku-4-5", from: { model: "reviewer" } });
+    expect(resolved("reviewer/opus_deep").model).toBe("claude-opus-5-6");
+    expect(resolved("opus_deep/reviewer")).toMatchObject({ model: "claude-opus-5-6", set: { system: "You review." } });
+  });
+});
+
+describe("a family's lines", () => {
+  it("are read in order, and the first that holds answers", () => {
+    const out = resolved("coder", { tokens: 300000 });
+    expect(out.model).toBe("gemini-3-pro");
+    expect(out.picks).toEqual([{ family: "coder", line: [1], then: "gemini-3-pro", passed: [] }]);
+  });
+  it("may hold lists, and say why each line before did not hold", () => {
+    const out = resolved("coder", { tokens: 10, askedBy: { kind: "workflow" } });
+    expect(out.picks[0]).toMatchObject({ line: [2, 2], then: "opus_deep/brief" });
+    expect(out.picks[0]!.passed).toEqual([
+      { line: [1], why: "10 tokens go in, and the line is for over 200000" },
+      { line: [2, 1], why: "whether this machine is online is not known", unknown: true },
+    ]);
+  });
+  it("never hold on something unknown", () => expect(resolved("coder").picks[0]!.passed.every((line) => line.unknown)).toBe(true));
+  it("read what an account has left", () => {
+    const left = (model: string): number | null => (model.includes("sonnet") ? 4 : null);
+    expect(resolved(undefined, { left }).model).toBe("ollama/qwen3-coder");
+  });
+  it("do not go on past a model that can't answer: that is an error, naming the line", () => {
+    const canAnswer = (model: string) => (model.includes("sonnet") ? { available: false as const, why: "signed out" } : { available: true as const, route: "x" });
+    expect(refused("text", { canAnswer })).toBe("line 2 of 'text' chose everyday, and claude-sonnet-5-6 can't answer here: signed out");
+    expect(refused("everyday", { canAnswer })).toBe("'everyday' is claude-sonnet-5-6, and claude-sonnet-5-6 can't answer here: signed out");
+    expect(resolved("everyday", { canAnswer }, { anyway: true }).model).toBe("claude-sonnet-5-6");
+    expect(resolved("everyday/opus_deep", { canAnswer }).model).toBe("claude-opus-5-6");
+  });
+  it("refuse one of another kind, where it is used and on the page", () => {
+    const mixed: Names = { ...names, families: { ...names.families, odd: { type: "text", lines: [{ then: "image_final" }] }, gone: { type: "text", lines: [{ then: "docs/illustrate" }] }, typo: { type: "text", lines: [{ then: "opus_dep" }] } } };
+    expect(refused("odd", {}, {}, mixed)).toContain("text in, an image out; the family is a conversation in, text out");
+    expect(refused("image", {}, { type: "text" })).toContain("this asks for a conversation in, text out");
+    expect(nameProblems(mixed).map((p) => [p.name, p.line])).toEqual([["odd", [1]], ["gone", [1]], ["typo", [1]]]);
+    expect(nameProblems(names)).toEqual([]);
+  });
+  it("may come to a workflow, with what its inputs are", () => {
+    expect(resolved("image", { gpu: "free" })).toMatchObject({ type: "image", workflow: { name: "docs/illustrate", alias: "illustrate", doc: { output: ".outputs.pictures[0]" } } });
+    expect(resolved("image", { gpu: "busy" }).model).toBe("openai/gpt-image-2");
+  });
+});
+
+/** The old `first-available` and `most-left` presets, said as lines: step 3 rewrites them this way. */
+describe("conditions stand in for the preset rules", () => {
+  const ids = ["a-1", "b-2", "c-3"];
+  const family = (lines: object[]): Names => ({ ...parseNames({ families: { f: { type: "text", lines } } }), models: ids });
+  const first = family([{ when: { canAnswer: "a-1" }, then: "a-1" }, { when: { canAnswer: "b-2" }, then: "b-2" }, { then: "c-3" }]);
+  const most = family([{ when: { left: "c-3", moreThan: ["a-1", "b-2"] }, then: "c-3" }, { when: { left: "b-2", moreThan: "a-1" }, then: "b-2" }, { then: "a-1" }]);
+  it("for every reading of three accounts", async () => {
+    const { chooseFirstAvailable, chooseMostLeft } = await import("../src/presets.js");
+    const readings = [null, 0, 20, 60, "off"] as const;
+    for (const a of readings) for (const b of readings) for (const c of readings) {
+      const all: Record<string, (typeof readings)[number]> = { "a-1": a, "b-2": b, "c-3": c };
+      const canAnswer = (model: string) => (all[model] === "off" ? { available: false as const, why: "off" } : { available: true as const, route: "r" });
+      const left = (model: string): number | null => (typeof all[model] === "number" ? (all[model] as number) : null);
+      for (const [using, old] of [[first, chooseFirstAvailable(ids, canAnswer)], [most, chooseMostLeft(ids, canAnswer, left)]] as const) {
+        const now = resolveNames("f", using, { facts: { canAnswer, left } });
+        expect("refused" in now ? "none" : now.model, JSON.stringify(all)).toBe("refused" in old ? "none" : old.model);
+      }
+    }
+  });
+  it("says a comparison nobody can make is unknown", () => expect(conditionHolds({ left: "a-1", moreThan: "b-2" }, {}, first)).toMatchObject({ holds: false, unknown: true }));
+});
+
+describe("a conversation's stack", () => {
+  const grown = (under: string, over: string): string => stackText(grownStack(under === "" ? [] : pieces(under), pieces(over), names));
+  it("drops what a later name has wholly replaced, and nothing else", () => {
+    expect(grown("checker", "brief")).toBe("checker/brief");
+    expect(grown("brief", "checker")).toBe("checker");
+    expect(grown("opus", "gpt-5.5")).toBe("gpt-5.5");
+    expect(grown("opus", "openrouter")).toBe("opus/openrouter");
+    expect(grown("read-only", "base/deny-all")).toBe("base/deny-all");
+    expect(grown("opus_deep", "opus")).toBe("opus_deep/claude-opus-5-6".replace("claude-opus-5-6", "opus"));
+    expect(grown("coder", "opus")).toBe("coder/opus");
+  });
+  it("does not grow with the same names moved to again and again", () => {
+    let stack = "opus_deep";
+    for (let i = 0; i < 20; i++) stack = grown(stack, i % 2 === 0 ? "checker" : "opus_deep");
+    expect(stack).toBe("checker/opus_deep");
+  });
+});
+
+describe("the @s of a message", () => {
+  const read = (text: string, place?: "start" | "anywhere") => {
+    const { mentions, rest } = readMentions(text, names, place);
+    return [mentions.map((one) => ("unknown" in one ? `?${one.unknown}` : stackText(one.pieces))), rest];
+  };
+  it("count at the start, several asking several", () => {
+    expect(read("@opus_deep/checker is this so?")).toEqual([["opus_deep/checker"], "is this so?"]);
+    expect(read("@opus, @gpt-5.5 look")).toEqual([["opus", "gpt-5.5"], "look"]);
+    expect(read("@opus: look. ask @coder")).toEqual([["opus"], "look. ask @coder"]);
+    expect(read("look @opus")).toEqual([[], "look @opus"]);
+    expect(read("@gpt-5.5.")).toEqual([["gpt-5.5"], "."]);
+    expect(read("@gemini-notes.md what is this?")[0]).toEqual(["?gemini-notes.md"]);
+    expect(read("me@x.com")).toEqual([[], "me@x.com"]);
+    expect(read("@ nobody")).toEqual([[], "@ nobody"]);
+  });
+  it("leave the message whole when one is no name here", () => {
+    expect(read("@cheker is this so?")).toEqual([["?cheker"], "@cheker is this so?"]);
+    expect(readMentions("@cheker hi", names).mentions[0]).toMatchObject({ near: "checker", from: 0, to: 7 });
+  });
+  it("count anywhere when the setting says so", () => {
+    expect(read("@opus look, then (@coder) and me@opus", "anywhere")).toEqual([["opus", "coder"], "look, then (@coder) and me@opus"]);
+    expect(read("what does @checker, say", "anywhere")[0]).toEqual(["checker"]);
+  });
+});
+
+describe("a workflow standing for a type", () => {
+  const picture = { type: "string", contentMediaType: "image/png" };
+  const workflow: WorkflowSignature = {
+    inputs: { subject: { schema: { type: "string" }, required: true }, style: { schema: { type: "string", enum: ["flat", "ink"] } }, count: { schema: { type: "integer" }, required: true } },
+    outputs: { pictures: { schema: { type: "array", items: picture } }, notes: { schema: { type: "string" } } },
+  };
+  const why = (inputs: object, output?: string, type: "image" | "text" | "image_edit" = "image"): string[] =>
+    workflowFit({ inputs: inputs as never, ...(output !== undefined ? { output } : {}) }, type, workflow, isSubschema).problems.map((p) => `${"input" in p ? p.input : p.output}: ${p.why}`);
+  const good = { subject: { from: "text" }, count: { value: 1 } };
+  it("fits when its inputs are bound and one output is the answer", () => {
+    expect(why(good, ".outputs.pictures[0]")).toEqual([]);
+    expect(why(good, ".outputs.notes", "text")).toEqual([]);
+    expect(why(good, "first(.outputs.pictures)")).toEqual([]);
+  });
+  it("says what does not fit, in words", () => {
+    expect(why({ subject: { from: "text" } }, ".outputs.pictures[0]")).toEqual(["count: it needs a value, and nothing gives it one"]);
+    expect(why({ ...good, style: { value: "oil" } }, ".outputs.pictures[0]")[0]).toContain('style: it can\'t be "oil"');
+    expect(why({ ...good, style: { from: "text" } }, ".outputs.pictures[0]")[0]).toContain("style: it does not take just any text");
+    expect(why({ ...good, tone: { value: 1 } }, ".outputs.pictures[0]")).toEqual(["tone: the workflow has no such input"]);
+    expect(why({ subject: { value: "a cat" }, count: { value: 1 } }, ".outputs.pictures[0]")[0]).toContain("no input gets the message");
+    expect(why(good, ".outputs.pictures")).toEqual([".outputs.pictures: it is a list; .outputs.pictures[0] is the first of it"]);
+    expect(why(good, ".outputs.notes")).toEqual([".outputs.notes: it gives text, and the answer has to be a picture"]);
+    expect(why(good, ".outputs.gone")[0]).toContain("no such thing");
+    expect(why(good)[0]).toContain("say which is the answer");
+    expect(why(good, ".outputs.pictures[0]", "image_edit")).toEqual([": no input gets the picture"]);
+  });
+});
