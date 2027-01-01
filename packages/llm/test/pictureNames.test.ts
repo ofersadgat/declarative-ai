@@ -33,7 +33,9 @@ const FOUR: WorkflowSignature = { inputs: { subject: { schema: { type: "string" 
 describe("a model that does several things", () => {
   it("is what it is asked for, where it does that", () => {
     expect(resolveNames("both", names, { type: "image" })).toMatchObject({ model: "openrouter/google/both", type: "image" });
-    expect(resolveNames("both", names)).toMatchObject({ type: "text" });
+    expect(resolveNames("both", names, { type: "text" })).toMatchObject({ type: "text" });
+    expect(resolveNames("both", names)).toMatchObject({ type: "image" });
+    expect(typeOfStack("both", names)).toBe("image");
     expect(resolveNames("both", names, { type: "image_edit" })).toMatchObject({ refused: expect.stringContaining("this asks for text and an image in") as string });
     expect(resolveNames("draw", names, { type: "image_edit" })).toMatchObject({ type: "image_edit", set: { quality: "high" } });
   });

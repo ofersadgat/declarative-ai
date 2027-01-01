@@ -252,9 +252,8 @@ export interface PictureEndpoint {
   fetch?: typeof globalThis.fetch;
 }
 
-/** A refusal, carrying what `classifyError` reads. */
+/** A refusal, carrying what `classifyError` reads. It has no name of its own: a person is told the provider's words. */
 class PictureError extends Error {
-  override name = "PictureError";
   constructor(
     message: string,
     readonly statusCode: number,

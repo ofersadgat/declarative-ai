@@ -8,17 +8,17 @@ export interface SeenModel {
   pictures?: PictureAbility;
 }
 
-/** Everything a model does. Nothing at all when its row does not say. */
+/** Everything a model does, what it is for first: one that makes pictures and writes is for pictures. Nothing when its row does not say. */
 export function typesOf({ modalities, pictures }: SeenModel): CallType[] {
   const writes = modalities?.output?.includes("text") === true;
   return [
-    ...(writes ? (["text"] as const) : []),
     ...(pictures !== undefined && (pictures.from?.min ?? 0) === 0 ? (["image"] as const) : []),
     ...(pictures?.from !== undefined ? (["image_edit"] as const) : []),
+    ...(writes ? (["text"] as const) : []),
   ];
 }
 
-/** What a model is where `wanted` is asked for: that, when it does it, else what it mostly does. */
+/** What a model is where `wanted` is asked for: that, when it does it, else what it is for. */
 export function typeFor(row: SeenModel | undefined, wanted?: CallType): CallType | undefined {
   if (row === undefined) return undefined;
   const types = typesOf(row);
