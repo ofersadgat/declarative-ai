@@ -2,7 +2,8 @@
  * A preset's MODEL — which model a call that picks the preset runs on, and how it is chosen
  * (`@declarative-ai/llm/presets`: pure, with no imports, so a browser or native client can read
  * presets too). Nothing runs a preset any more: `./names` took its place, and `movedNames` there says an
- * old block as names. What is left is what a settings page that still writes presets (topodiff's) reads.
+ * old block as names. What is left is what reads an old block, and the two ways it chose, which the tests of
+ * that move hold the new lines to.
  *
  * A preset's `model` is one of two things:
  *
@@ -14,20 +15,8 @@
  *      would hit first. No reading ranks after a figure and before an account known to be spent;
  *      among equals the list's order decides — so with no readings at all it IS `first-available`.
  *
- * ## When the choice is made, and how long it holds
- *
- * When a SESSION is created: the first call of a conversation chooses, and every later call in the
- * same conversation keeps that model — a conversation that started on Opus does not continue on GPT-5
- * because a CLI was signed out halfway through. A resumed session reads the choice off its record
- * ({@link keptCandidate}), and the next NEW session chooses again.
- *
- * ## A preset's name where a model goes
- *
- * A model field may name a preset: a value that is EXACTLY the name of a configured preset means that
- * preset's model — its model only. That can only be unambiguous if a preset's name can never be read
- * as a model id, so {@link presetNameRefusal} refuses every name that could: one with a dash, a slash,
- * a dot or a colon (every model id has at least one, save the few a family claims — `o3` — which are
- * refused by family), and `default`, the word a route reads as "its own default".
+ * A preset's name can never be read as a model id: {@link presetNameRefusal} refuses every name that could
+ * (one with a dash, a slash, a dot or a colon; the few a family claims, such as `o3`; and `default`).
  */
 
 /** The rules a candidate list may be chosen from by. See the module comment. */
@@ -121,18 +110,6 @@ export function presetModelOf(preset: unknown): PresetModel | undefined {
   }
 }
 
-/**
- * What a MODEL FIELD's value means: a model id, or — when it is exactly the name of a configured
- * preset — that preset's model. `presetless` is the preset named but stating no model: nothing to
- * resolve to, and not a model id either, so the caller says so rather than sending a preset's name to a
- * router as if it were a model.
- */
-export function resolveModelField(value: string, presets: Record<string, unknown> | undefined): { model: PresetModel; preset?: string } | { presetless: string } {
-  if (presets === undefined || !Object.prototype.hasOwnProperty.call(presets, value)) return { model: value };
-  const model = presetModelOf(presets[value]);
-  return model === undefined ? { presetless: value } : { model, preset: value };
-}
-
 /** Whether a route can take a call right now — the host's probe, as far as it has one. */
 export type RouteHealth = (route: string) => { ok: true } | { ok: false; why: string };
 
@@ -196,24 +173,6 @@ export function chooseMostLeft(
 }
 
 /**
- * Which candidate a RECORDED model is, if any — how a resumed session keeps the model it started on.
- * The record holds what the transport REPORTED, under the route it ran on (`claude-cli/claude-opus-5-5`)
- * or as a dated snapshot of the id asked for (`claude-haiku-4-5-20251001`). So the route is dropped and a
- * candidate matches exactly, or as the stem of a dated id. Nothing looser: `gpt-5` is not `gpt-5-mini`.
- */
-export function keptCandidate(candidates: readonly string[], recorded: string | undefined): string | undefined {
-  if (recorded === undefined || recorded.length === 0) return undefined;
-  const bare = (id: string): string => (id.includes("/") ? id.slice(id.lastIndexOf("/") + 1) : id);
-  const was = bare(recorded);
-  const exact = candidates.find((c) => bare(c) === was);
-  if (exact !== undefined) return exact;
-  return candidates.find((c) => {
-    const stem = bare(c);
-    return was.startsWith(`${stem}-`) && /^\d{6,}$/.test(was.slice(stem.length + 1));
-  });
-}
-
-/**
  * A model id as a person says it — `claude-opus-5-5` → `opus`, `claude-cli/claude-haiku-4-5` → `haiku`;
  * anything that is not a Claude family id is itself, less its route.
  */
@@ -223,9 +182,3 @@ export function shortModelName(id: string): string {
   return claude !== null ? claude[1]! : bare;
 }
 
-/** One line for a preset's model: `first available: opus · gpt-5.6-terra`. */
-export function presetModelSummary(model: PresetModel | undefined): string {
-  if (model === undefined) return "not set";
-  if (typeof model === "string") return model;
-  return `${model.choose === "most-left" ? "most left" : "first available"}: ${model.candidates.map(shortModelName).join(" · ")}`;
-}

@@ -1,18 +1,15 @@
 /**
- * A preset's model (`presets.ts`): what a preset's `model` may hold, what a model field naming a preset
- * means, and the choices — `first-available` and `most-left` — as pure functions over an availability
+ * A preset's model (`presets.ts`): what a preset's `model` may hold,
+ * and the choices — `first-available` and `most-left` — as pure functions over an availability
  * predicate. From JaiRA's `presetModels.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 import {
   chooseFirstAvailable,
   chooseMostLeft,
-  keptCandidate,
   modelFamilyOf,
   parsePresetModel,
-  presetModelSummary,
   presetNameRefusal,
-  resolveModelField,
   shortModelName,
   type ModelAvailability,
 } from "../src/presets.js";
@@ -51,14 +48,6 @@ describe("a preset's name", () => {
     expect(presetNameRefusal("default")).toContain("its own model");
     // A host with families of its own says so.
     expect(presetNameRefusal("phi4", (m) => (m.startsWith("phi") ? "microsoft" : undefined))).toContain("microsoft");
-  });
-
-  it("in a model field means that preset's model — and anything else is a model id", () => {
-    const presets = { simple: { model: { candidates: ["claude-haiku-4-5", "gpt-5.6-luna"], choose: "first-available" } }, bare: { temperature: 0 } };
-    expect(resolveModelField("simple", presets)).toEqual({ model: { candidates: ["claude-haiku-4-5", "gpt-5.6-luna"], choose: "first-available" }, preset: "simple" });
-    expect(resolveModelField("claude-sonnet-5", presets)).toEqual({ model: "claude-sonnet-5" });
-    expect(resolveModelField("simple", undefined)).toEqual({ model: "simple" });
-    expect(resolveModelField("bare", presets)).toEqual({ presetless: "bare" });
   });
 });
 
@@ -122,30 +111,11 @@ describe("most-left", () => {
   });
 });
 
-describe("a session keeping its choice", () => {
-  it("matches what the record says answered — under its route, or as a dated snapshot — and nothing looser", () => {
-    const simple = ["claude-haiku-4-5", "gpt-5.6-luna"];
-    expect(keptCandidate(simple, "claude-cli/claude-haiku-4-5")).toBe("claude-haiku-4-5");
-    expect(keptCandidate(simple, "anthropic/claude-haiku-4-5-20251001")).toBe("claude-haiku-4-5");
-    expect(keptCandidate(simple, "codex-cli/gpt-5.6-luna")).toBe("gpt-5.6-luna");
-    expect(keptCandidate(["gpt-5"], "gpt-5-mini")).toBeUndefined();
-    expect(keptCandidate(simple, "claude-cli/claude-sonnet-5")).toBeUndefined();
-    expect(keptCandidate(simple, undefined)).toBeUndefined();
-  });
-});
-
 describe("saying it", () => {
   it("shortens a Claude family id to the family, and leaves the rest as they are", () => {
     expect(shortModelName("claude-opus-5-5")).toBe("opus");
     expect(shortModelName("claude-cli/claude-haiku-4-5")).toBe("haiku");
     expect(shortModelName("gpt-5")).toBe("gpt-5");
     expect(shortModelName("openrouter/openai/gpt-5.6-sol")).toBe("gpt-5.6-sol");
-  });
-
-  it("summarises a candidate list as its rule and its names", () => {
-    expect(presetModelSummary({ candidates: ["claude-opus-5-5", "gpt-5.6-terra"], choose: "first-available" })).toBe("first available: opus · gpt-5.6-terra");
-    expect(presetModelSummary({ candidates: ["claude-opus-5-5"], choose: "most-left" })).toBe("most left: opus");
-    expect(presetModelSummary("claude-cli/opus")).toBe("claude-cli/opus");
-    expect(presetModelSummary(undefined)).toBe("not set");
   });
 });
